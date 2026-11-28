@@ -476,6 +476,49 @@ installed app, not for a browser tab, and Android only.
 
 Sidebar page `loans` (`#loansPage`, `loadLoansPage` in `pfm_analytics.js`): summary cards, two hand-drawn SVG charts (balance line, stacked principal/interest bars, `data-chart-tip` hover), a collapsible yearly table, the payments-vs-bank table and a debounced what-if panel. The budget editor's link picker (`budgetLinkOptions`, `parseBudgetLink` in `pfm_features.js`) offers manual liabilities and loans. Details: `mortgage.md`.
 
+## Calm shell, accessibility and phone layouts (2026-11-28)
+
+From an Impeccable design critique (score 25/40). What changed and the
+conventions it set:
+
+- **KPI tiles are neutral** (`.card.kpi-card`): body background, secondary
+  label text. Colour is only on the signed figure: JS sets
+  `card.dataset.tone = 'pos' | 'neg'` (`--pfm-pos` / `--pfm-neg`, themed), never
+  a background. The first Dashboard tile is `.kpi-card-lead` (larger value).
+  Rated metric tiles (`.pfm-metric-*`) and stat chips (`.pfm-stat-*`) have no
+  coloured side border; the rating word carries the verdict.
+- **Sidebar** is a neutral surface in both themes; the current page is a tinted
+  pill (`--bs-primary-bg-subtle`). Desktop sidebar and mobile offcanvas share the
+  `.sidebar-nav-link` rules. Log out is not red.
+- **Keyboard and screen readers:** one `:focus-visible` ring, a skip link
+  (`.pfm-skip-link` → `#mainContent`), `showPage` writes the page name to
+  `#pfmLiveRegion` and `document.title`. `labelIconControls()` (pfm_core.js,
+  MutationObserver) copies `title` to `aria-label` on buttons/links with no text,
+  so new icon buttons only need a `title`. Decorative transitions stop under
+  `prefers-reduced-motion`.
+- **Phone tables** (`.pfm-cardtable` + `--pfm-m-cols` on the table): below 576px
+  each row is a grid card. Cells place themselves with `pfm-m-c1/c2/c3` or
+  `pfm-m-hide`; `grid-auto-flow: dense` packs each column top-down. Used by
+  Assets (2 columns) and Spending transactions (3).
+- **Tap targets** are at least 24px (WCAG 2.5.8); small buttons are 32px on
+  `pointer: coarse`.
+- **Dashboard fold:** `_dashApplyFold()` hides visible blocks past the first
+  `DASH_FOLD_KEEP` (6) behind "Show N more sections" (`#dashFold`, not a
+  `.dash-block`), remembered in `localStorage.pfmDashShowAll`. Edit mode shows
+  every block. `dashFoldedIds(layout, keep)` is the pure part.
+- **Net Worth** has Overview / Manage tabs (`#nwPaneOverview`,
+  `#nwPaneManage`); the setup-checklist count shows on the Manage tab
+  (`#nwManageBadge`). Code that jumps to a Manage form from the Overview calls
+  `nwShowManage()` first.
+- **Action Items** with "All" render one `<details>` per severity
+  (`groupActionItemsBySeverity`), only High open (`_aiState.openSev`).
+- **Assets table:** name first, then symbol/ISIN; type is the chart swatch +
+  `vizTypeLabel` (no uppercase enum badges); every amount via `Fmt.money` in the
+  asset's currency. Budget labels drop the `Spend > ` / `Income > ` root
+  (`_bgLabel`).
+- Dark mode tints Bootstrap's contextual table rows (`.table-warning` etc.),
+  which otherwise keep their light fills.
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this
@@ -513,7 +556,12 @@ Full reference (dashboard layout, chart helpers, page-by-page wiring):
 - A new Dashboard block is a `.dash-block` wrapper with its own `data-block` id
   directly inside `#dashBlocks`; never rename an existing id (saved layouts
   reference it).
-- Check new pages at 390px width for horizontal overflow.
+- Check new pages at 390px width for horizontal overflow. Wide tables get
+  `.pfm-cardtable` with `pfm-m-*` cell classes rather than sideways scrolling.
+- KPI tiles: `.kpi-card` plus `dataset.tone`; never a coloured card background.
+  No coloured `border-left` accents on cards or list rows.
+- Icon-only buttons need a `title` (it becomes the `aria-label`); tap targets
+  at least 24px.
 - Installed app (PWA): `manifest.json` shortcuts open `/?page=<name>`; a shared
   statement is a `POST /share-target` answered by `sw.js`, never the backend, and
   imported through the `import-file` endpoints (never a second import path).

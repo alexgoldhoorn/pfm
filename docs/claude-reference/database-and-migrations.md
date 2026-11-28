@@ -6,6 +6,15 @@ SQLite by default (`portfolio.db`), PostgreSQL via `DATABASE_URL` env var. Use `
 
 **Current schema version: 47.** Migrations run automatically on startup.
 
+**Connections (SQLite).** `get_connection()` opens a connection per call.
+`PRAGMA journal_mode = WAL` is persistent in the file, so `_open_connection()`
+sets it once per path per process (`_WAL_SET`); on every connection it cost
+~1.5 ms. `Database.reuse_connection()` makes `get_connection()` hand out one
+connection per thread for the block (nested blocks reuse it; other threads get
+their own); a new connection re-reads the schema (~1.4 ms here), which adds up
+in read-heavy aggregates. Use it for read-mostly work such as
+`get_action_items`; writes inside it must still commit explicitly.
+
 Migration history (condensed — see `_migrate_to_vN` for full schema detail):
 - v5: `bookings` table (deposits/withdrawals); `tax` on `transactions`
 - v6: per-tx `currency` | v7: `allocation_targets`, `price_targets`, `research_reports`

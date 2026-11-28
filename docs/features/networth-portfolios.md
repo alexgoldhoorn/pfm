@@ -109,6 +109,16 @@ Answers one question: if the household keeps living at today's financial level, 
 **Managed portfolios (`portfolios.is_managed`, schema v38, 2026-11-01).** A portfolio where someone else makes the trades (Indexa) is flagged managed in the Portfolios form ("Managed by the broker"), on create or update (`PortfolioCreate`/`PortfolioUpdate.is_managed`; list rows carry `is_managed`). Its holdings still count in net worth, exposure and attribution, but raise no price-target alerts and no stale-research nags (`research-rebalance.md`). The MCP `list_portfolios` prints `[managed: no price signals]` on such rows. The rebalance planner never trades them (`research-rebalance.md`, Rebalance API).
 
 
+## Net Worth page tabs (2026-11-28)
+
+The page has two tabs. **Overview**: balance sheet, history and what changed,
+retirement. **Manage**: setup checklist, add asset/liability, the items table,
+loans, account valuations, bank accounts, fixed deposits, monthly cash flow.
+The open checklist count shows on the Manage tab (`#nwManageBadge`, set in
+`_renderChecklist`). The balance sheet's pencil calls `nwShowManage()` before
+scrolling to the editor; do the same for any new Overview → Manage jump. The
+"since the first snapshot" window label states its length in days.
+
 ## Loans & Mortgage page (2026-11-15)
 
 A read-only page per loan (overview, equity, payments vs bank, what-if) now sits on top of the loans described above, and `PUT /networth/loans/{id}` takes a partial body. Reference: `mortgage.md`.

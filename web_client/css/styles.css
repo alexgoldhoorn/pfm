@@ -1292,3 +1292,20 @@ button[onclick^="showPageHelp"] { min-width: 24px; min-height: 24px; }
 
 /* Action Items: one collapsible section per severity. */
 .ai-sev-summary { font-weight: 600; font-size: 1rem; cursor: pointer; padding: .25rem 0; min-height: 24px; }
+
+/* Bootstrap's contextual table rows keep their light-mode fills under
+   data-bs-theme="dark" (a bright yellow band on a dark page). Tint instead. */
+[data-bs-theme="dark"] .table-warning { --bs-table-bg: rgba(255, 193, 7, 0.12); --bs-table-hover-bg: rgba(255, 193, 7, 0.18); }
+[data-bs-theme="dark"] .table-danger { --bs-table-bg: rgba(220, 53, 69, 0.14); --bs-table-hover-bg: rgba(220, 53, 69, 0.2); }
+[data-bs-theme="dark"] .table-success { --bs-table-bg: rgba(25, 135, 84, 0.14); --bs-table-hover-bg: rgba(25, 135, 84, 0.2); }
+[data-bs-theme="dark"] .table-info { --bs-table-bg: rgba(13, 202, 240, 0.12); --bs-table-hover-bg: rgba(13, 202, 240, 0.18); }
+[data-bs-theme="dark"] .table-warning, [data-bs-theme="dark"] .table-danger,
+[data-bs-theme="dark"] .table-success, [data-bs-theme="dark"] .table-info {
+    --bs-table-color: var(--bs-body-color); --bs-table-hover-color: var(--bs-body-color);
+    --bs-table-border-color: var(--bs-border-color);
+}
+
+/* Assets: long fund names wrapped to four lines at desktop width. */
+@media (min-width: 576px) {
+    #assetsTable td:first-child { min-width: 15rem; }
+}

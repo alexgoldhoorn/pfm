@@ -640,6 +640,9 @@ def test_cost_control3_views_render_against_real_data(page, server_url):
                 link_page: 'research', status: 'open', ack: null, children: kids,
             }];
             _aiState.expanded = new Set();
+            // the group is medium: open its severity section (only High
+            // starts open)
+            _aiState.openSev = new Set(['high', 'medium']);
             _renderActionItems();
         }"""
         )

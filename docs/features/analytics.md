@@ -131,6 +131,23 @@ GIPS 2020.
 `metricTile({...})` renders one tile with the word beside the colour and the
 bands in the tooltip. Low-confidence history greys rated tiles out.
 
+#### Performance card: two questions, each with its method (2026-11-28)
+
+`performanceCardHtml(d, period, benchmark)` (pfm_analytics.js) renders
+"Your money, since <inception>" (total return as the lead figure, gain and
+income, money-weighted IRR per year, invested, value now: lifetime, ignores the
+period buttons) and "Your investments against the market, <period>,
+time-weighted" (period TWR, annualised TWR under it for All, the benchmark in
+EUR, the difference in points). A `<details>` "Why these numbers can disagree"
+explains the two methods; `performanceTimingNote(d)` adds one sentence from
+this portfolio's IRR minus annualised TWR (higher: more money was in during
+the up periods; lower: money arrived before the down periods; within 0.5 pt:
+little difference; opposite signs called out). Over 5 points it adds that a
+gap that large can also mean the daily history misses deposits or transfers
+(a missing flow counts as a loss in the TWR), so the note never asserts timing
+alone. The Dashboard Return tile's subline names its method the same way
+("IRR … a year" for All, "Time-weighted, YTD" for a window).
+
 ### Return attribution (`portf_manager/services/attribution.py`, 2026-11-01)
 
 `GET /analytics/attribution?period=1m|3m|ytd|1y|all&start=&end=&portfolio_id=`
@@ -310,6 +327,8 @@ hypothetical moves.
 - Web: "Report PDF" button on the Analytics page header opens `#portfolioReportModal` (a section checkbox picker), downloads via the existing `apiClient.downloadBlob()`.
 
 ## Must-know gotchas before editing
+
+- The Performance card's top row is lifetime and money-weighted; only the second row follows the period buttons. Keep every return label naming its method (money-weighted / time-weighted); unlabelled "Return" figures with different signs side by side were the critique's top trust issue.
 
 _Area: Analytics, fund look-through, PDF reports. Kept here from the CLAUDE.md feature table._
 

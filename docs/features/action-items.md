@@ -55,7 +55,21 @@
 - **Priority.** `priority(item, today)` = severity (high 300, medium 200, low 100) + a category weight from one table (`CATEGORY_WEIGHT`: tax, data quality, retirement 40 down to watchlist 0, always below the gap between two severities) + urgency (0 to 50, from `context.days_left` or a `due`/`due_date` within 45 days). The year-end tax item carries `days_left` in its context. Ties keep the check order.
 - **API.** Every item in `GET /action-items/` now has `priority` and `family` (the family name, or `null` when in none; grouped or not, so a client can filter a family that is below the grouping size). With `grouped=true`, `items` is the folded, priority-sorted list, `top` holds the first 5 open entries and `summary.open_entries` the folded open count; `summary` otherwise still counts single items. `POST /action-items/ack` with `id: "group:<family>"` applies the ack to every currently open child, stores nothing under the group id and returns `{id, status, children: [ids]}` (422 for an unknown family). A child that appears later is open.
 
+### Speed and page layout (2026-11-28)
+
+`get_action_items` runs its checks inside `db.reuse_connection()` (when the
+adapter has it): the ~20 checks make thousands of small reads, and a new
+SQLite connection re-reads the schema each time. Same items, about 7 s down to
+under 1 s on a real database. A thread pool was tried and gained nothing (the
+work is CPU-bound Python). The research check's title is "N holding(s) without
+a research review in 90+ days": it counts research notes, not prices, and the
+old "not re-valued" wording contradicted Diagnostics' stale-price count. The
+page groups items by severity (`groupActionItemsBySeverity`, High open), and
+the follow-up buttons read "Mark checked" / "Mark all checked".
+
 ## Must-know gotchas before editing
+
+- A new check that writes must still commit explicitly: inside `reuse_connection()` all checks share one connection, so an uncommitted write would leak into later checks' reads instead of being discarded on close.
 
 _Area: Action Items, Diagnostics follow-up. Kept here from the CLAUDE.md feature table._
 
