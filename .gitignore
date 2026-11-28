@@ -88,3 +88,6 @@ service-account.json
 
 # DB safety backups (never commit — contain real data)
 *.db.bak-*
+
+# Impeccable design-critique snapshots (local, may describe real data)
+.impeccable/
