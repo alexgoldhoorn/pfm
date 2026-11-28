@@ -4104,6 +4104,14 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         </div>
                     </div>
 
+                    <ul class="nav nav-tabs mb-3" id="nwTabs" role="tablist">
+                        <li class="nav-item" role="presentation"><button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#nwPaneOverview" id="nwTabOverview" role="tab"><i class="bi bi-journal-text me-1"></i>Overview</button></li>
+                        <li class="nav-item" role="presentation"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#nwPaneManage" id="nwTabManage" role="tab"><i class="bi bi-pencil-square me-1"></i>Manage <span class="badge rounded-pill pfm-chip ms-1" id="nwManageBadge" style="display:none;"></span></button></li>
+                    </ul>
+                    <!-- Overview reads the balance sheet; Manage holds the checklist and every add/edit form. -->
+                    <div class="tab-content">
+                    <div class="tab-pane fade show active" id="nwPaneOverview" role="tabpanel">
+
                     <!-- Balance sheet -->
                     <div class="card mb-4" id="nwBalanceSheet">
                         <div class="card-header fw-semibold d-flex align-items-center justify-content-between">
@@ -4183,6 +4191,9 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             </form>
                         </div>
                     </div>
+
+                    </div><!-- /nwPaneOverview -->
+                    <div class="tab-pane fade" id="nwPaneManage" role="tabpanel">
 
                     <!-- Setup checklist -->
                     <div class="row g-3 mb-4" id="nwChecklistWrap" style="display:none;">
@@ -4552,6 +4563,8 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             </div>
                         </div>
                     </div>
+                    </div><!-- /nwPaneManage -->
+                    </div><!-- /tab-content -->
                 </div>
 
 

@@ -1069,3 +1069,22 @@ test("performanceTimingNote: a gap over 5 points flags a possible history gap", 
     assert.match(c.performanceTimingNote({ money_weighted_irr_pct: 8.8, annualised_twr_pct: -7.6 }), /misses some deposits or transfers/);
     assert.doesNotMatch(c.performanceTimingNote({ money_weighted_irr_pct: 4.0, annualised_twr_pct: 6.0 }), /misses some deposits/);
 });
+
+test("dashFoldedIds: visible blocks past the first N, hidden ones skipped", () => {
+    const c = loadAppIntoContext();
+    const layout = { order: ["a", "b", "c", "d", "e"], hidden: ["b"] };
+    assert.deepEqual([...c.dashFoldedIds(layout, 2)], ["d", "e"]);
+    assert.deepEqual([...c.dashFoldedIds(layout, 10)], []);
+    assert.deepEqual([...c.dashFoldedIds(null, 2)], []);
+});
+
+test("groupActionItemsBySeverity: fixed order, keeps item order, drops empty", () => {
+    const c = loadAppIntoContext();
+    const items = [
+        { id: "1", severity: "low" }, { id: "2", severity: "high" },
+        { id: "3", severity: "low" }, { id: "4", severity: "info" },
+    ];
+    const g = c.groupActionItemsBySeverity(items);
+    assert.deepEqual([...g.map(x => x.severity)], ["high", "low", "info"]);
+    assert.deepEqual([...g[1].items.map(i => i.id)], ["1", "3"]);
+});

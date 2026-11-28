@@ -952,7 +952,21 @@ function renderDashThisWeek(report) {
 window.renderDashThisWeek = renderDashThisWeek;
 
 // Page state: every item (annotated with status/ack) plus the filters.
-const _aiState = { items: [], acks: {}, severity: 'all', showResolved: false, expanded: new Set() };
+const _aiState = { items: [], acks: {}, severity: 'all', showResolved: false, expanded: new Set(), openSev: new Set(['high']) };
+
+const AI_SEVERITY_ORDER = ['high', 'medium', 'low'];
+const AI_SEVERITY_LABEL = { high: 'High', medium: 'Medium', low: 'Low' };
+
+/** Entries split by severity (high, medium, low, then anything else), each
+ *  keeping its incoming priority order. Empty sections are left out. */
+function groupActionItemsBySeverity(items) {
+    const order = AI_SEVERITY_ORDER.slice();
+    (items || []).forEach(i => { if (!order.includes(i.severity)) order.push(i.severity); });
+    return order
+        .map(sev => ({ severity: sev, items: (items || []).filter(i => i.severity === sev) }))
+        .filter(g => g.items.length);
+}
+window.groupActionItemsBySeverity = groupActionItemsBySeverity;
 
 function _renderActionItems() {
     const wrap = document.getElementById('actionItemsList');
@@ -967,7 +981,26 @@ function _renderActionItems() {
         wrap.innerHTML = `<div class="alert alert-success"><i class="bi bi-check-circle me-1"></i>All clear — nothing needs your attention${_aiState.severity !== 'all' ? ' at this severity' : ''}.${hint}</div>`;
         return;
     }
-    wrap.innerHTML = items.map(item => _aiEntryHtml(item)).join('');
+    // One severity picked: a flat list. All: a section per severity, only
+    // High open by default so the page starts on what matters most.
+    if (_aiState.severity !== 'all') {
+        wrap.innerHTML = items.map(item => _aiEntryHtml(item)).join('');
+        return;
+    }
+    wrap.innerHTML = groupActionItemsBySeverity(items).map(g => {
+        const open = _aiState.openSev.has(g.severity);
+        const label = AI_SEVERITY_LABEL[g.severity] || g.severity;
+        return `<details class="ai-sev-section mb-3" data-ai-sev-section="${esc(g.severity)}"${open ? ' open' : ''}>
+            <summary class="ai-sev-summary">${esc(label)} <span class="text-muted fw-normal">· ${g.items.length}</span></summary>
+            <div class="mt-2">${g.items.map(item => _aiEntryHtml(item)).join('')}</div>
+        </details>`;
+    }).join('');
+    wrap.querySelectorAll('details[data-ai-sev-section]').forEach(d => {
+        d.addEventListener('toggle', () => {
+            if (d.open) _aiState.openSev.add(d.dataset.aiSevSection);
+            else _aiState.openSev.delete(d.dataset.aiSevSection);
+        });
+    });
 }
 
 // One entry: a plain item card, or a group card that expands to its children.
@@ -14235,8 +14268,59 @@ function applyDashLayout(saved) {
             eye.innerHTML = `<i class="bi ${off ? 'bi-eye-slash' : 'bi-eye'}"></i>`;
         }
     });
+    _dashApplyFold();
 }
 window.applyDashLayout = applyDashLayout;
+
+// ── Dashboard fold: the first few sections, the rest one tap away ───────────
+const DASH_FOLD_KEEP = 6;
+const DASH_FOLD_PREF = 'pfmDashShowAll';
+
+/** Ids of the visible blocks past the first `keep`, in layout order. */
+function dashFoldedIds(layout, keep) {
+    if (!layout) return [];
+    const visible = layout.order.filter(id => !layout.hidden.includes(id));
+    return visible.slice(keep);
+}
+window.dashFoldedIds = dashFoldedIds;
+
+function _dashShowAll() {
+    try { return localStorage.getItem(DASH_FOLD_PREF) === '1'; } catch (e) { return false; }
+}
+
+function _dashApplyFold() {
+    const root = document.getElementById('dashBlocks');
+    if (!root || !_dashLayout.current) return;
+    const extra = dashFoldedIds(_dashLayout.current, DASH_FOLD_KEEP);
+    const showAll = _dashShowAll();
+    const folded = new Set(showAll ? [] : extra);
+    const els = _dashBlockEls();
+    els.forEach(el => el.classList.toggle('dash-block-folded', folded.has(el.dataset.block)));
+    let fold = document.getElementById('dashFold');
+    if (!extra.length) { if (fold) fold.remove(); return; }
+    if (!fold) {
+        fold = document.createElement('div');
+        fold.id = 'dashFold';
+        fold.className = 'dash-fold';
+        fold.addEventListener('click', e => {
+            if (!e.target.closest('button')) return;
+            try { localStorage.setItem(DASH_FOLD_PREF, _dashShowAll() ? '0' : '1'); } catch (err) { /* private mode */ }
+            _dashApplyFold();
+        });
+    }
+    const titles = extra.map(id => {
+        const el = els.find(x => x.dataset.block === id);
+        return el ? (el.dataset.blockTitle || id) : id;
+    });
+    fold.innerHTML = showAll
+        ? `<button type="button" class="btn btn-sm btn-outline-secondary" aria-expanded="true"><i class="bi bi-chevron-up me-1"></i>Show fewer sections</button>`
+        : `<button type="button" class="btn btn-sm btn-outline-secondary" aria-expanded="false"><i class="bi bi-chevron-down me-1"></i>Show ${extra.length} more sections</button>
+           <div class="small text-muted mt-1">${esc(titles.join(' · '))}</div>`;
+    // Sits after the last section shown: before the first folded one, or at the end.
+    const firstFolded = els.find(el => folded.has(el.dataset.block));
+    if (firstFolded) root.insertBefore(fold, firstFolded);
+    else root.appendChild(fold);
+}
 
 async function _dashLayoutSave() {
     const layout = _dashLayout.current;

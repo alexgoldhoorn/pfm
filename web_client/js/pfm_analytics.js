@@ -155,6 +155,16 @@ function _renderChecklist(nwData, cfData, bankAccounts) {
     const { checklist, attention, missingBalanceAccounts, duplicateWarning } = computeNetWorthChecklist(
         nwData.items, (cfData && cfData.items) || [], nwData.deposits, bankAccounts || []
     );
+    // The checklist lives on the Manage tab; its count shows on the tab so
+    // open setup work stays visible from Overview.
+    const open = checklist.filter(c => !c.done).length + attention.length
+        + missingBalanceAccounts.length + (duplicateWarning ? 1 : 0);
+    const badge = document.getElementById('nwManageBadge');
+    if (badge) {
+        badge.textContent = open ? String(open) : '';
+        badge.style.display = open ? '' : 'none';
+        badge.title = open ? `${open} setup item${open === 1 ? '' : 's'} to look at` : '';
+    }
     if (!checklist.length && !attention.length && !missingBalanceAccounts.length && !duplicateWarning) {
         wrap.style.display = 'none';
         return;
@@ -1224,10 +1234,20 @@ function _wireNetworthForm() {
     }
 }
 
+// Net Worth's forms and lists sit on the Manage tab; switch to it before
+// jumping to one of them from the Overview.
+function nwShowManage() {
+    const btn = document.getElementById('nwTabManage');
+    if (!btn || btn.classList.contains('active')) return;
+    if (window.bootstrap && bootstrap.Tab) bootstrap.Tab.getOrCreateInstance(btn).show();
+}
+window.nwShowManage = nwShowManage;
+
 // Sheet pencil: the editor lives in the manage table, so bring it into view.
 window.editManualAssetFromSheet = function (id) {
     const cell = document.getElementById(`nwAmtCell${id}`);
     if (!cell) { notify('Line not found in the manage table', 'warning'); return; }
+    nwShowManage();
     cell.scrollIntoView({ block: 'center' });
     window.editManualAssetAmount(id);
     const input = document.getElementById(`nwAmtInput${id}`);

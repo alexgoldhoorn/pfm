@@ -1174,6 +1174,11 @@ svg[tabindex]:focus-visible { outline: 2px solid var(--viz-1); outline-offset: 4
 #dashEditBar.dash-edit-on { display: block; }
 .dash-block-bar { display: none; }
 .dash-block.dash-block-off { display: none; }
+/* Folded past the first sections (see _dashApplyFold); edit mode shows all. */
+.dash-block.dash-block-folded { display: none; }
+#dashBlocks.dash-editing .dash-block.dash-block-folded { display: block; }
+.dash-fold { text-align: center; margin: .25rem 0 1.5rem; }
+#dashBlocks.dash-editing .dash-fold { display: none; }
 #dashBlocks.dash-editing .dash-block {
     display: block; margin-bottom: .5rem; border: 1px dashed var(--bs-border-color);
     border-radius: .5rem; background: var(--bs-body-bg);
@@ -1284,3 +1289,6 @@ button[onclick^="showPageHelp"] { min-width: 24px; min-height: 24px; }
     .btn-group-sm > .btn, .btn-sm { min-height: 2rem; }
     .card-header a.small, .card-header .btn-link.small { min-height: 2rem; line-height: 2rem; }
 }
+
+/* Action Items: one collapsible section per severity. */
+.ai-sev-summary { font-weight: 600; font-size: 1rem; cursor: pointer; padding: .25rem 0; min-height: 24px; }
