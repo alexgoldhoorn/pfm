@@ -35,6 +35,31 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("asyncio").setLevel(logging.WARNING)
 
 
+def pytest_configure(config):
+    """Keep ``tmp_path`` on a RAM disk (``/dev/shm``) when there is one.
+
+    Tests write many small SQLite commits and each one syncs to disk; on tmpfs
+    a sync is free (~3x faster on DB-heavy files). An explicit ``--basetemp``
+    still wins. The directory is per-process and removed in
+    ``pytest_unconfigure``, so nothing piles up in RAM.
+    """
+    shm = Path("/dev/shm")
+    if config.option.basetemp or not (shm.is_dir() and os.access(shm, os.W_OK)):
+        return
+    base = shm / f"pfm-pytest-{os.getuid()}-{os.getpid()}"
+    config.option.basetemp = str(base)
+    config._pfm_shm_basetemp = base
+
+
+def pytest_unconfigure(config):
+    """Remove the RAM-disk basetemp made by ``pytest_configure``."""
+    import shutil
+
+    base = getattr(config, "_pfm_shm_basetemp", None)
+    if base is not None:
+        shutil.rmtree(base, ignore_errors=True)
+
+
 def pytest_collection_modifyitems(config, items):
     """Mark tests unit/integration/e2e by directory."""
     for item in items:
@@ -50,6 +75,64 @@ def _isolated_home(tmp_path_factory, monkeypatch):
     home = tmp_path_factory.mktemp("home")
     monkeypatch.setenv("HOME", str(home))
     return home
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _template_database(tmp_path_factory):
+    """Give every fresh SQLite ``Database`` a copy of one pre-built schema.
+
+    Building the schema runs ~70 DDL statements, each its own commit and disk
+    sync (~0.35 s); about half the suite does that once per test. Here it runs
+    once per session and each new DB file starts as a copy of the result
+    (~8 ms). The copy is the output of ``_create_all_tables`` at
+    ``DATABASE_VERSION``, so a fresh DB looks exactly as it would otherwise.
+    Paths that already exist (migration tests seed an old schema first) and
+    ``:memory:`` take the normal path.
+    """
+    import shutil
+
+    from portf_manager.database import Database
+
+    template = tmp_path_factory.mktemp("db_template") / "template.db"
+    Database(str(template))
+    original_init = Database._initialize_database
+
+    def _initialize_from_template(self):
+        path = self.db_path
+        if str(path) != ":memory:" and not path.exists():
+            shutil.copyfile(template, path)
+        original_init(self)
+
+    patcher = pytest.MonkeyPatch()
+    patcher.setattr(Database, "_initialize_database", _initialize_from_template)
+    yield template
+    patcher.undo()
+
+
+class _FastPbkdf2:
+    """``hashlib`` stand-in whose PBKDF2 uses 1 iteration instead of 100k."""
+
+    def __getattr__(self, name):
+        import hashlib
+
+        return getattr(hashlib, name)
+
+    @staticmethod
+    def pbkdf2_hmac(hash_name, password, salt, iterations, dklen=None):
+        import hashlib
+
+        return hashlib.pbkdf2_hmac(hash_name, password, salt, 1, dklen)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _fast_password_hash():
+    """Password hashing in tests uses 1 PBKDF2 round (register + login cost
+    two 100k-round hashes, ~0.1 s, in every authenticated test). Hash and
+    verify both go through the patched call, so they still agree."""
+    patcher = pytest.MonkeyPatch()
+    patcher.setattr("portf_manager.auth.hashlib", _FastPbkdf2())
+    yield
+    patcher.undo()
 
 
 @pytest.fixture(autouse=True)

@@ -54,7 +54,7 @@ If the project `.venv` is root-owned (Docker-created), run tooling with
 ### Running Tests
 
 ```bash
-# Unit suite (what CI runs; ~1.9k tests, under a minute)
+# Unit suite (what CI runs; ~2.9k tests, ~4 min)
 uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e
 
 # Integration + e2e (each spawns the real app on a temp DB; e2e needs Chromium)
@@ -149,7 +149,7 @@ Key configuration options in `pytest.ini` (the section header must be
 ```ini
 [pytest]
 minversion = 6.0
-addopts = -ra --ignore=mcp --strict-config --strict-markers --tb=short -v
+addopts = -ra --ignore=mcp --strict-config --strict-markers --tb=short
 testpaths = tests tests/unit tests/integration tests/e2e
 python_files = test_*.py *_test.py
 markers =
@@ -176,6 +176,13 @@ test:
 - every test gets its own empty `HOME` (the CLI writes `~/.portf_session`);
   write test files under `tmp_path`, never the working directory
 - `PORTF_LLM_RETRY_DELAY=0` so LLM retry tests do not sleep
+- a fresh SQLite `Database` file starts as a copy of one session-built schema
+  (`_template_database`, ~8 ms instead of ~0.35 s); an existing path (migration
+  tests seed an old schema first) and `:memory:` take the normal path
+- password hashing uses 1 PBKDF2 round (`_fast_password_hash`)
+- `tmp_path` lives on `/dev/shm` when it exists (SQLite syncs are free there);
+  pass `--basetemp` to override. Live logs are off (`log_cli = false`); captured
+  logs still show on failure, `-o log_cli=true` brings them back
 - the €STR (`risk_free.py`) and HICP (`inflation.py`) fetchers are stubbed
 - **a network guard fails any real HTTP call**, even one the app swallows;
   mock at the seam (`portf_manager.market._fetch_quote_live`,
@@ -558,7 +565,7 @@ This comprehensive testing suite ensures high code quality, reliability, and mai
 ## Rules summary (from CLAUDE.md)
 
 - Unit: `uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e`
-  (~1.9k tests, 1–2 min; also passes as root). JS: `make test-js`.
+  (~2.9k tests, ~4 min; also passes as root). JS: `make test-js`.
 - Integration + e2e: `uv run pytest tests/integration tests/e2e` (~30s). Each
   starts the real app in a **spawned** (not forked — a fork inherits
   already-imported settings) process on a temp DB with `SERVER_API_KEY` seeded.
@@ -572,6 +579,9 @@ This comprehensive testing suite ensures high code quality, reliability, and mai
   `PFM_LIVE_NETWORK_TESTS=1`. Loopback is allowed only in integration/e2e.
 - Every test gets its own empty `HOME` (the CLI writes `~/.portf_session`). Write
   test files under `tmp_path`, never the working directory.
+- Speed fixtures (conftest): a new SQLite DB is a copy of a session template
+  schema, PBKDF2 runs 1 round, `tmp_path` is on `/dev/shm`. A test that needs the
+  real `_create_all_tables` run or the real hash must call it explicitly.
 - `pytest.ini` must start with `[pytest]` — `[tool:pytest]` is silently ignored.
   Unknown-key warnings are hidden by `filterwarnings`; check with `-W default`.
   `timeout = 300` needs the `pytest-timeout` dev dep.
