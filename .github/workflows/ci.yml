@@ -35,7 +35,7 @@ jobs:
       - name: Sync dependencies
         run: uv sync --frozen
       - name: Unit tests
-        run: uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e -q
+        run: uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e -q -n auto
 
   test-js:
     runs-on: ubuntu-latest

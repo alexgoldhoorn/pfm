@@ -54,7 +54,7 @@ If the project `.venv` is root-owned (Docker-created), run tooling with
 ### Running Tests
 
 ```bash
-# Unit suite (what CI runs; ~2.9k tests, ~4 min)
+# Unit suite (what CI runs with -n auto; ~2.9k tests, ~4 min serial, ~2 min on 4 cores)
 uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e
 
 # Integration + e2e (each spawns the real app on a temp DB; e2e needs Chromium)
@@ -565,7 +565,8 @@ This comprehensive testing suite ensures high code quality, reliability, and mai
 ## Rules summary (from CLAUDE.md)
 
 - Unit: `uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e`
-  (~2.9k tests, ~4 min; also passes as root). JS: `make test-js`.
+  (~2.9k tests, ~4 min; also passes as root). Parallel: `-n auto` (pytest-xdist,
+  ~2 min on 4 cores; CI and the pre-push hook use it). JS: `make test-js`.
 - Integration + e2e: `uv run pytest tests/integration tests/e2e` (~30s). Each
   starts the real app in a **spawned** (not forked — a fork inherits
   already-imported settings) process on a temp DB with `SERVER_API_KEY` seeded.

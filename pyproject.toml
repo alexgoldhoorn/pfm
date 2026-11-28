@@ -57,6 +57,7 @@ dev-dependencies = [
     "flake8>=7.3.0",
     "ruff",
     "mypy",
+    "pytest-xdist>=3.8.0",
 ]
 
 [tool.black]

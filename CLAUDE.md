@@ -74,7 +74,7 @@ Cross-cutting rule: route ordering — single-segment GETs (`/summary`, `/prefil
 Full rules (Bootstrap `d-flex` hiding, colours, help text, dashboard blocks, PWA share target, 390px check): `docs/features/web-client.md`, section "Rules summary".
 
 ## Testing
-- Unit: `uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e` (~2.9k tests, ~4 min). JS: `make test-js`. Integration + e2e: `uv run pytest tests/integration tests/e2e` (~30 s, needs Chromium).
+- Unit: `uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e` (~2.9k tests, ~4 min; add `-n auto` for ~2 min on 4 cores). JS: `make test-js`. Integration + e2e: `uv run pytest tests/integration tests/e2e` (~30 s, needs Chromium).
 - Tests can't reach the network (autouse guard); mock at the seam. Write files under `tmp_path`. Assert the exact outcome, never "any of 200/403/500".
 - DB version bump: update every `== 47` assertion in `tests/test_database.py` and check `tests/unit/test_schema_v*.py`.
 - More (seams to mock, live-network marker, pytest.ini traps, Node version for JS tests): `docs/TESTING.md`, section "Rules summary".
