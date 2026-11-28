@@ -292,8 +292,8 @@ def check_stale_research(db: Any, today: date | None = None) -> list[dict]:
             "category": "errors",
             "severity": "low",
             "title": (
-                f"{len(stale_symbols)} holding(s) not re-valued in "
-                f"{STALE_RESEARCH_DAYS}+ days"
+                f"{len(stale_symbols)} holding(s) without a research review "
+                f"in {STALE_RESEARCH_DAYS}+ days"
             ),
             "detail": ", ".join(stale_labels[i] for i in order),
             "link_page": "research",

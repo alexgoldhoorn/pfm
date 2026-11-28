@@ -1753,7 +1753,7 @@ async function loadDiagnosticsPage() {
         } else {
             runsBody.innerHTML = runs.map(r => {
                 const when = r.finished_at ? Fmt.date(String(r.finished_at).replace(' ', 'T')) : '—';
-                const dur = r.duration_seconds != null ? `${r.duration_seconds}s` : '—';
+                const dur = r.duration_seconds != null ? `${Fmt.num(parseFloat(r.duration_seconds), 1, 1)} s` : '—';
                 const errCls = r.error_count > 0 ? 'text-danger fw-semibold' : '';
                 const failed = r.error_symbols || [];
                 const apiErrors = r.api_errors || [];
@@ -1792,7 +1792,7 @@ function _dqActionButtons(id, status, ack, extraHtml) {
             + `<button type="button" class="btn btn-outline-primary btn-sm dq-chat" data-id="${esc(id)}" title="Ask AI"><i class="bi bi-robot"></i></button>`;
     }
     return (extraHtml || '')
-        + `<button type="button" class="btn btn-outline-success btn-sm dq-ack" data-id="${esc(id)}" data-status="checked" title="Mark checked (looked at, fine)"><i class="bi bi-check2"></i><span class="d-none d-md-inline ms-1">Checked</span></button>`
+        + `<button type="button" class="btn btn-outline-success btn-sm dq-ack" data-id="${esc(id)}" data-status="checked" title="Mark checked (looked at, fine)"><i class="bi bi-check2"></i><span class="d-none d-md-inline ms-1">Mark checked</span></button>`
         + `<button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" title="Snooze"><i class="bi bi-alarm"></i></button>`
         + `<ul class="dropdown-menu dropdown-menu-end">`
         + `<li><button type="button" class="dropdown-item dq-ack" data-id="${esc(id)}" data-status="snoozed" data-days="7">Snooze 7 days</button></li>`

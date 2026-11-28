@@ -1026,3 +1026,46 @@ test("_bookingDupBadge: tooltip carries the escaped reason", () => {
     assert.match(badge, /title="Matches same amount on 2024-03-04 \(#101\)/);
     assert.ok(!badge.includes("<b>"));
 });
+
+// ── Performance card: method-naming copy ────────────────────────────────────
+
+test("performanceTimingNote: says nothing without both returns", () => {
+    const c = loadAppIntoContext();
+    assert.equal(c.performanceTimingNote({ money_weighted_irr_pct: 5, annualised_twr_pct: null }), "");
+    assert.equal(c.performanceTimingNote({ money_weighted_irr_pct: null, annualised_twr_pct: 3 }), "");
+});
+
+test("performanceTimingNote: IRR above TWR credits timing and flags opposite signs", () => {
+    const c = loadAppIntoContext();
+    const t = c.performanceTimingNote({ money_weighted_irr_pct: 2.0, annualised_twr_pct: -1.5 });
+    assert.match(t, /3\.5 points per year higher/);
+    assert.match(t, /during the periods that went up/);
+    assert.match(t, /one is positive and the other negative/);
+});
+
+test("performanceTimingNote: IRR below TWR, same sign, no sign sentence", () => {
+    const c = loadAppIntoContext();
+    const t = c.performanceTimingNote({ money_weighted_irr_pct: 4.0, annualised_twr_pct: 6.0 });
+    assert.match(t, /2\.0 points per year lower/);
+    assert.match(t, /just before periods that went down/);
+    assert.doesNotMatch(t, /positive and the other negative/);
+});
+
+test("performanceTimingNote: a small gap says timing made little difference", () => {
+    const c = loadAppIntoContext();
+    assert.match(c.performanceTimingNote({ money_weighted_irr_pct: 5.2, annualised_twr_pct: 5.0 }), /little difference/);
+});
+
+test("_bgLabel strips the Spend/Income root only", () => {
+    const c = loadAppIntoContext();
+    assert.equal(c._bgLabel("Spend > Food > Groceries"), "Food > Groceries");
+    assert.equal(c._bgLabel("Income > Salary"), "Salary");
+    assert.equal(c._bgLabel("Groceries"), "Groceries");
+    assert.equal(c._bgLabel(null), "");
+});
+
+test("performanceTimingNote: a gap over 5 points flags a possible history gap", () => {
+    const c = loadAppIntoContext();
+    assert.match(c.performanceTimingNote({ money_weighted_irr_pct: 8.8, annualised_twr_pct: -7.6 }), /misses some deposits or transfers/);
+    assert.doesNotMatch(c.performanceTimingNote({ money_weighted_irr_pct: 4.0, annualised_twr_pct: 6.0 }), /misses some deposits/);
+});

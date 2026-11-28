@@ -495,7 +495,7 @@ window.PAGE_HELP = {
       <ul class="mb-2 small">
         <li><strong>Broker Imports</strong>: a broker/portfolio with transaction history but no activity in 60+ days.</li>
         <li><strong>Data Quality</strong>: possible duplicate transactions or suspicious patterns (same checks as the Diagnostics Data Quality tab).</li>
-        <li><strong>Errors</strong>: the most recent price-update run had failures, or held positions haven't been re-valued in 90+ days.</li>
+        <li><strong>Errors</strong>: the most recent price-update run had failures, or held positions have no research note from the last 90 days. That is about your own review of the holding, not its price: stale prices show on Diagnostics.</li>
         <li><strong>Goals</strong>: a savings goal is projected to miss its target.</li>
         <li><strong>Price Alerts</strong>: a watchlist symbol dropped into its buy zone, or a held position crossed a saved price target.</li>
         <li><strong>Net Worth</strong>: setup gaps (missing bank balance, income, etc.) or a fixed deposit past maturity — same checklist as the Net Worth page.</li>

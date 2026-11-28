@@ -1013,7 +1013,7 @@ function _aiRowHtml(item, isChild, grp) {
     const noteHtml = ack.note ? `<div class="small text-muted"><i class="bi bi-chat-left-text me-1"></i>${esc(ack.note)}</div>` : '';
     const followUp = resolved
         ? `<button class="btn btn-sm btn-outline-secondary" data-ai-ack="open" data-ai-id="${esc(item.id)}" title="Reopen"><i class="bi bi-arrow-counterclockwise"></i></button>`
-        : `<button class="btn btn-sm btn-outline-success" data-ai-ack="checked" data-ai-id="${esc(item.id)}" title="${grp ? 'Mark all checked (looked at, fine)' : 'Mark checked (looked at, fine)'}"><i class="bi bi-check2"></i><span class="d-none d-md-inline ms-1">${grp ? 'Check all' : 'Checked'}</span></button>
+        : `<button class="btn btn-sm btn-outline-success" data-ai-ack="checked" data-ai-id="${esc(item.id)}" title="${grp ? 'Mark all checked (looked at, fine)' : 'Mark checked (looked at, fine)'}"><i class="bi bi-check2"></i><span class="d-none d-md-inline ms-1">${grp ? 'Mark all checked' : 'Mark checked'}</span></button>
            <div class="btn-group btn-group-sm">
                <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" title="${grp ? 'Snooze all' : 'Snooze'}"><i class="bi bi-alarm"></i></button>
                <ul class="dropdown-menu dropdown-menu-end">
@@ -9173,6 +9173,13 @@ function _wireSpendingTablePagination() {
     }
 }
 
+// Budget line labels arrive as full paths ("Spend > Food > Groceries"). The
+// root says nothing on a budget page, so show "Food > Groceries".
+function _bgLabel(label) {
+    return String(label || '').replace(/^(Spend|Income) > /, '');
+}
+window._bgLabel = _bgLabel;
+
 function _categoryFullPath(tree, name) {
     const byName = new Map(tree.map(c => [c.name, c]));
     const parts = [name];
@@ -10907,7 +10914,7 @@ function _renderBgVariance() {
             return `
             <tr>
                 <td>
-                    <div>${esc(line.label)}
+                    <div>${esc(_bgLabel(line.label))}
                         ${line.tier ? tierBadgeHtml(line.tier) : ''}
                         ${line.period === 'yearly' ? ` <span class="badge text-bg-info" title="${escapeForAttr((window.METRIC_HELP || {}).budgetYearly || '')}">yearly</span>` : ''}
                         ${line.rollover && line.period !== 'yearly' ? ` <span class="badge text-bg-info" title="${escapeForAttr((window.METRIC_HELP || {}).budgetRollover || '')}">carry over</span>` : ''}
@@ -10938,7 +10945,7 @@ function _renderBgVariance() {
         // adds up — the whole point of showing them.
         const unbudgeted = section.unbudgeted.map(item => `
             <tr class="table-warning-subtle">
-                <td class="text-muted"><i class="bi bi-exclamation-circle me-1"></i>${esc(item.label)} ${item.tier ? tierBadgeHtml(item.tier) : ''} <span class="badge text-bg-light">not budgeted</span></td>
+                <td class="text-muted"><i class="bi bi-exclamation-circle me-1"></i>${esc(_bgLabel(item.label))} ${item.tier ? tierBadgeHtml(item.tier) : ''} <span class="badge text-bg-light">not budgeted</span></td>
                 <td class="text-end text-muted">—</td>
                 <td class="text-end">${_bgEur(item.actual_total)}</td>
                 <td class="text-end text-muted">—</td>
@@ -11010,7 +11017,7 @@ function _renderBgLines() {
         return `<tr data-line-id="${line.id}">
             <td>${typeCell}</td>
             <td>
-                ${esc(line.label)}
+                ${esc(_bgLabel(line.label))}
                 ${line.line_type === 'debt' ? _bgLiabilitySelect(line) : ''}
             </td>
             <td class="text-end">
@@ -11467,7 +11474,7 @@ function openBudgetOverrides(lineId) {
     tr.id = 'bgOverrideRow';
     tr.dataset.lineId = String(lineId);
     tr.innerHTML = `<td colspan="5" class="bg-body-tertiary">
-        <div class="small text-muted mb-2">Per-month amounts for <strong>${esc(line.label)}</strong>. A month left at the default (${_bgEur(line.monthly_amount)}) stores no override.</div>
+        <div class="small text-muted mb-2">Per-month amounts for <strong>${esc(_bgLabel(line.label))}</strong>. A month left at the default (${_bgEur(line.monthly_amount)}) stores no override.</div>
         <div class="row g-2">${cells}</div>
         <div class="mt-2 d-flex gap-2">
             <button class="btn btn-sm btn-primary" onclick="saveBudgetOverrides(${lineId})">Save months</button>
@@ -11628,7 +11635,7 @@ async function _bgLoadSeedProposals() {
             const startAmount = m.period === 'yearly' ? m.yearlyAmount : p.monthly_amount;
             return `<tr>
                 <td class="bg-seed-pick"><input type="checkbox" class="form-check-input bg-seed-check" data-index="${i}" ${already ? '' : 'checked'}></td>
-                <td class="text-break bg-seed-label">${esc(p.label)}${already ? ' <span class="badge text-bg-light">already budgeted</span>' : ''}</td>
+                <td class="text-break bg-seed-label">${esc(_bgLabel(p.label))}${already ? ' <span class="badge text-bg-light">already budgeted</span>' : ''}</td>
                 <td data-label="Treat as">${typeCell}</td>
                 <td data-label="Period">${periodCell}</td>
                 <td class="text-end" data-label="Amount"><input type="number" step="0.01" min="0" class="form-control form-control-sm text-end bg-seed-amount" data-index="${i}" value="${escapeForAttr(String(startAmount))}" style="width:7rem;"></td>
@@ -13651,7 +13658,9 @@ function nwChangeWindows(history) {
     return [
         { key: '1m', label: 'Last month', start: _isoPlusDays(last, -30) },
         { key: '3m', label: 'Last 3 months', start: _isoPlusDays(last, -91) },
-        { key: 'all', label: 'Since the first snapshot', start: first },
+        // Name the length: a red figure over ten days reads very differently
+        // from one over five years.
+        { key: 'all', label: `Since the first snapshot (${Math.round((Date.parse(last) - Date.parse(first)) / 86400000)} days)`, start: first },
     ].map(w => ({ ...w, end: last, available: w.start >= first }));
 }
 window.nwChangeWindows = nwChangeWindows;

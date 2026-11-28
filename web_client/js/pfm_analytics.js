@@ -1710,13 +1710,18 @@ async function loadDashboardReturn(period) {
             : 'Total gain (price, sales, dividends, interest) ÷ everything bought';
         // The per-year figure is the money-weighted return (IRR): it accounts
         // for when you added money, which a simple annualised total can't.
+        // The subline names the method, matching the Analytics card: the
+        // lifetime figure is money-weighted, named windows are time-weighted.
         const irrEl = document.getElementById('dashCagrLine');
         if (irrEl) {
-            if (d.money_weighted_irr_pct != null) {
+            if (period && period !== 'all') {
+                irrEl.textContent = 'Time-weighted, ' + anPeriodLabel(period);
+                irrEl.title = METRIC_HELP.periodReturn;
+            } else if (d.money_weighted_irr_pct != null) {
                 // Plain white text: the tile itself is already green/red, so a
                 // text-success span here was green-on-green and unreadable.
                 const irrN = parseFloat(d.money_weighted_irr_pct);
-                irrEl.innerHTML = 'IRR <span class="fw-semibold">' + (irrN >= 0 ? '+' : '') + irrN.toFixed(1) + '%/yr</span>';
+                irrEl.innerHTML = '<span class="fw-semibold">' + (irrN >= 0 ? '+' : '') + irrN.toFixed(1) + '% a year</span> money-weighted';
                 irrEl.title = METRIC_HELP.irr;
             } else {
                 irrEl.textContent = '';
@@ -1753,6 +1758,123 @@ function anPeriodLabel(period) {
     return ({ all: 'All-Time', ytd: 'YTD', '1y': '1Y', '3y': '3Y', '5y': '5Y', '1m': '1M' }[period] || 'All-Time');
 }
 
+// Signed percentage, or null when the API had no figure.
+function _perfPct(v, digits, suffix) {
+    if (v == null || isNaN(parseFloat(v))) return null;
+    const n = parseFloat(v);
+    return (n >= 0 ? '+' : '') + n.toFixed(digits) + '%' + (suffix || '');
+}
+
+function _perfCls(v) {
+    const n = parseFloat(v);
+    if (!(n > 0 || n < 0)) return '';
+    return n > 0 ? 'text-success' : 'text-danger';
+}
+
+// One sentence on why the money-weighted and time-weighted figures differ,
+// computed from this portfolio's own IRR and annualised TWR. Returns '' when
+// either is missing, so nothing is claimed without the numbers behind it.
+function performanceTimingNote(d) {
+    if (d.money_weighted_irr_pct == null || d.annualised_twr_pct == null) return '';
+    const irr = parseFloat(d.money_weighted_irr_pct);
+    const twr = parseFloat(d.annualised_twr_pct);
+    if (isNaN(irr) || isNaN(twr)) return '';
+    const gap = irr - twr;
+    if (Math.abs(gap) < 0.5) {
+        return 'Over your history the two methods land within half a point per year of each other, so the timing of your deposits has made little difference.';
+    }
+    const dir = gap > 0 ? 'higher' : 'lower';
+    const why = gap > 0
+        ? 'more of your money was invested during the periods that went up'
+        : 'more of your money arrived just before periods that went down';
+    let text = `Over your history your money-weighted return is ${Math.abs(gap).toFixed(1)} points per year ${dir} than the time-weighted one: ${why}.`;
+    if ((irr >= 0) !== (twr >= 0)) {
+        text += ' That is why one is positive and the other negative.';
+    }
+    // Timing rarely explains more than a few points a year. A bigger gap more
+    // often means the daily history is missing a deposit or transfer, which
+    // counts as a loss in the time-weighted figure, so say so.
+    if (Math.abs(gap) > 5) {
+        text += ' A gap this large is unusual: it can also mean the daily history misses some deposits or transfers. Diagnostics and Rebuild history on the Net Worth page can check that.';
+    }
+    return text;
+}
+window.performanceTimingNote = performanceTimingNote;
+
+// Analytics Performance card. Two clearly separated questions, each with its
+// method named: "how did my money do" (lifetime, money-weighted) and "how did
+// the investments do against the market" (selected window, time-weighted).
+function performanceCardHtml(d, period, benchmark) {
+    const label = anPeriodLabel(period);
+    const totalTxt = _perfPct(d.total_return_pct, 2) || '—';
+    const irrTxt = _perfPct(d.money_weighted_irr_pct, 1, ' a year');
+    const twrYearTxt = _perfPct(d.annualised_twr_pct, 1, ' a year');
+    const periodTxt = _perfPct(d.period_return_pct, 2);
+    const benchTxt = _perfPct(d.benchmark_return_pct, 2);
+    const benchName = esc(d.benchmark_label || d.benchmark || benchmark);
+    const since = d.inception_date ? `since ${esc(Fmt.date(d.inception_date))}` : 'since your first trade';
+    let diffHtml;
+    if (periodTxt && benchTxt) {
+        const diff = parseFloat(d.period_return_pct) - parseFloat(d.benchmark_return_pct);
+        const word = diff >= 0 ? 'ahead of the benchmark' : 'behind the benchmark';
+        diffHtml = `<div class="fs-5 fw-bold ${_perfCls(diff)}">${(diff >= 0 ? '+' : '') + diff.toFixed(2)} pts</div><div class="small text-muted">${word}</div>`;
+    } else {
+        const why = periodTxt
+            ? 'Benchmark data is unavailable right now.'
+            : 'Daily history doesn\'t cover this window yet. Rebuild history on the Net Worth page.';
+        diffHtml = `<div class="fs-5 fw-bold text-muted">—</div><div class="small text-muted">${why}</div>`;
+    }
+    const note = performanceTimingNote(d);
+    return `
+        <section aria-labelledby="perfMoneyHead">
+            <h3 class="h6 text-muted mb-2" id="perfMoneyHead">Your money, ${since}</h3>
+            <div class="row g-3 align-items-end mb-1">
+                <div class="col-12 col-md-5">
+                    <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.totalReturn)}">Total return</div>
+                    <div class="display-6 fw-bold font-tabular ${_perfCls(d.total_return_pct)}">${totalTxt}</div>
+                    <div class="small text-muted">Gain ${anFmtEur(d.total_gain_eur)} on everything you bought, incl. ${anFmtEur(d.income_eur)} dividends &amp; interest</div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.irr)}">Per year, money-weighted (IRR)</div>
+                    <div class="fs-5 fw-bold ${_perfCls(d.money_weighted_irr_pct)}">${irrTxt || '—'}</div>
+                </div>
+                <div class="col-6 col-md-2">
+                    <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.invested)}">Invested</div>
+                    <div class="fs-6 fw-semibold">${anFmtEur(d.invested_eur)}</div>
+                </div>
+                <div class="col-6 col-md-2">
+                    <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.netWorth)}">Value now</div>
+                    <div class="fs-6 fw-semibold">${anFmtEur(d.current_value_eur)}</div>
+                </div>
+            </div>
+        </section>
+        <hr class="my-3">
+        <section aria-labelledby="perfMarketHead">
+            <h3 class="h6 text-muted mb-2" id="perfMarketHead">Your investments against the market, ${esc(label)}, time-weighted</h3>
+            <div class="row g-3">
+                <div class="col-6 col-md-3">
+                    <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.periodReturn)}">You</div>
+                    <div class="fs-5 fw-bold ${_perfCls(d.period_return_pct)}">${periodTxt || '—'}</div>
+                    ${period === 'all' && twrYearTxt ? `<div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.annualisedTwr)}">${twrYearTxt}</div>` : ''}
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="small text-muted text-truncate" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.benchmark)}">${benchName}</div>
+                    <div class="fs-5 fw-bold">${benchTxt || '—'}</div>
+                    <div class="small text-muted">in EUR</div>
+                </div>
+                <div class="col-12 col-md-6">
+                    <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.vsBenchmark)}">Difference</div>
+                    ${diffHtml}
+                </div>
+            </div>
+        </section>
+        <details class="mt-3 small">
+            <summary class="text-primary">Why these numbers can disagree</summary>
+            <p class="mt-2 mb-1">The top row is <strong>money-weighted</strong>: it counts when you added money, gains on positions you already sold, and dividends. The comparison with the market is <strong>time-weighted</strong>: it measures the holdings as if one euro had been invested from the start, which is how funds and indices report.</p>
+            ${note ? `<p class="mb-0">${esc(note)}</p>` : ''}
+        </details>`;
+}
+
 async function loadAnalyticsPerformance() {
     const body = document.getElementById('anPerformanceBody');
     const select = document.getElementById('anBenchmark');
@@ -1767,91 +1889,7 @@ async function loadAnalyticsPerformance() {
         </div>`;
     try {
         const d = await window.apiClient.getPerformance(benchmark, period);
-        const totalPct = parseFloat(d.total_return_pct || 0);
-        const totalCls = totalPct >= 0 ? 'text-success' : 'text-danger';
-        const irrPct = parseFloat(d.money_weighted_irr_pct || 0);
-        const irrCls = irrPct >= 0 ? 'text-success' : 'text-danger';
-        // Period-scoped return (null when history is too short)
-        const periodPct = d.period_return_pct;
-        const periodHas = periodPct != null;
-        const periodVal = parseFloat(periodPct || 0);
-        const periodCls = periodHas ? (periodVal >= 0 ? 'text-success' : 'text-danger') : 'text-muted';
-        const periodTxt = periodHas ? anFmtPct(periodVal) : '—';
-        const benchHas = d.benchmark_return_pct != null;
-        const benchReturn = parseFloat(d.benchmark_return_pct || 0);
-        // Only a time-weighted return is comparable with a benchmark; with no
-        // TWR for the window there's no comparison rather than a wrong one.
-        const beat = periodVal - benchReturn;
-        const beatCls = beat >= 0 ? 'text-success' : 'text-danger';
-        const beatWord = beat >= 0 ? 'ahead of' : 'behind';
-        body.innerHTML = `
-            <div class="row g-3 mb-3">
-                <div class="col-6 col-md-3">
-                    <div class="border rounded p-3 h-100">
-                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="${METRIC_HELP.invested}">Invested</div>
-                        <div class="fs-5 fw-bold">${anFmtEur(d.invested_eur)}</div>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="border rounded p-3 h-100">
-                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="${METRIC_HELP.netWorth}">Current Value</div>
-                        <div class="fs-5 fw-bold">${anFmtEur(d.current_value_eur)}</div>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="border rounded p-3 h-100">
-                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="${METRIC_HELP.totalReturn}">Total Return</div>
-                        <div class="fs-5 fw-bold ${totalCls}">${anFmtPct(totalPct)}</div>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="border rounded p-3 h-100">
-                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="${METRIC_HELP.irr}">Money-Weighted IRR</div>
-                        <div class="fs-5 fw-bold ${irrCls}">${anFmtPct(irrPct)}</div>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="border border-primary rounded p-3 h-100">
-                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="${METRIC_HELP.periodReturn}">Return (${anPeriodLabel(period)})</div>
-                        <div class="fs-5 fw-bold ${periodCls}" ${periodHas ? '' : 'title="Not enough history for this period"'}>${periodTxt}</div>
-                    </div>
-                </div>
-            </div>
-            <div class="small">
-                <i class="bi bi-flag me-1"></i>
-                vs <strong data-bs-toggle="tooltip" title="${esc(METRIC_HELP.benchmark)}">${esc(d.benchmark_label || d.benchmark || benchmark)}</strong>${
-                    periodHas && benchHas
-                        ? ` (${anFmtPct(benchReturn)} in EUR, ${anPeriodLabel(period)}): <span class="${beatCls} fw-semibold">${anFmtPct(beat)} ${beatWord} benchmark</span>`
-                        : `: <span class="text-muted">no comparison — ${periodHas ? 'benchmark data unavailable' : 'daily history doesn\'t cover this window (Rebuild history on the Net worth tab)'}</span>`
-                }
-            </div>
-            <div class="row g-3 mt-1">
-                <div class="col-6 col-md-4">
-                    <div class="border rounded p-3 h-100">
-                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="${METRIC_HELP.totalGain}">Total gain</div>
-                        <div class="fs-5 fw-bold ${d.total_gain_eur >= 0 ? 'text-success' : 'text-danger'}">${anFmtEur(d.total_gain_eur)}</div>
-                        <div class="small text-muted">incl. ${anFmtEur(d.income_eur)} dividends &amp; interest</div>
-                    </div>
-                </div>
-                <div class="col-6 col-md-4">
-                    <div class="border rounded p-3 h-100">
-                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="${METRIC_HELP.annualisedTwr}">Time-weighted, per year</div>
-                        ${(() => {
-                            const v = d.annualised_twr_pct;
-                            if (v == null) return '<div class="fs-5 fw-bold text-muted">—</div><div class="small text-muted">Needs a year of daily history from your first trade</div>';
-                            const n = parseFloat(v);
-                            const cls = n >= 0 ? 'text-success' : 'text-danger';
-                            return '<div class="fs-5 fw-bold ' + cls + '">' + (n >= 0 ? '+' : '') + n.toFixed(2) + '%/yr</div>';
-                        })()}
-                    </div>
-                </div>
-                <div class="col-6 col-md-4">
-                    <div class="border rounded p-3 h-100">
-                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="${METRIC_HELP.inception}">Inception Date</div>
-                        <div class="fs-5 fw-bold">${d.inception_date ? Fmt.date(d.inception_date) : '—'}</div>
-                    </div>
-                </div>
-            </div>`;
+        body.innerHTML = performanceCardHtml(d, period, benchmark);
     } catch (err) {
         body.innerHTML = `<div class="text-danger small">Error loading performance: ${esc(err.message)}</div>`;
     }

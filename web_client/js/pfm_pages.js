@@ -216,14 +216,15 @@ function createPageManager() {
 
                 const fmt = (n) => n !== undefined ? parseFloat(n).toLocaleString(Fmt.loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
                 const el = id => document.getElementById(id);
-                if (el('holdingsTotalValue')) el('holdingsTotalValue').textContent = fmt(summary.total_value);
-                if (el('holdingsTotalCost'))  el('holdingsTotalCost').textContent  = fmt(summary.total_cost);
+                // Totals are in EUR: whole euros with the sign, like every other KPI.
+                if (el('holdingsTotalValue')) el('holdingsTotalValue').textContent = summary.total_value !== undefined ? fmtEurWhole(summary.total_value) : '—';
+                if (el('holdingsTotalCost'))  el('holdingsTotalCost').textContent  = summary.total_cost !== undefined ? fmtEurWhole(summary.total_cost) : '—';
 
                 const pnl = summary.total_pnl || 0;
                 const pnlPct = summary.total_pnl_pct || 0;
                 const pnlCard = el('holdingsPnlCard');
                 const pnlEl = el('holdingsTotalPnl');
-                if (pnlEl) pnlEl.textContent = `${pnl >= 0 ? '+' : ''}${fmt(pnl)} (${pnlPct >= 0 ? '+' : ''}${fmt(pnlPct)}%)`;
+                if (pnlEl) pnlEl.textContent = `${pnl >= 0 ? '+' : ''}${fmtEurWhole(pnl)} (${pnlPct >= 0 ? '+' : ''}${fmt(pnlPct)}%)`;
                 if (pnlCard) {
                     pnlCard.className = `card text-white ${pnl >= 0 ? 'bg-success' : 'bg-danger'}`;
                 }
@@ -291,28 +292,29 @@ function createPageManager() {
             this._assetsRows = combined;
             const emptyMsg = '<tr><td colspan="13" class="text-center text-muted py-4">No assets match the current filters.</td></tr>';
             const fmt = (n) => (n !== undefined && n !== null) ? parseFloat(n).toLocaleString(Fmt.loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
+            // Prices and values are in the asset's own currency; show its sign.
+            const money = (n, cur) => (n !== undefined && n !== null) ? Fmt.money(parseFloat(n), cur || 'EUR', 2) : '—';
             const renderRow = (row) => {
                 const pnlClass = (row.pnl_amount || 0) >= 0 ? 'text-success' : 'text-danger';
-                const typeBadge = { stock: 'bg-primary', etf: 'bg-info', index: 'bg-success', crypto: 'bg-warning text-dark', bond: 'bg-secondary', p2p: 'bg-dark' }[row.asset_type] || 'bg-secondary';
                 const symArg = esc(JSON.stringify(row.symbol || ''));
                 const nameArg = esc(JSON.stringify(row.name || ''));
                 const dash = '<span class="text-muted">—</span>';
                 return `
                     <tr>
-                        <td><strong>${esc(row.symbol || 'N/A')}</strong></td>
-                        <td>${esc(row.name || 'N/A')}</td>
-                        <td><span class="badge ${typeBadge}">${esc((row.asset_type || '').toUpperCase())}</span></td>
+                        <td class="ps-3"><strong>${esc(row.name || row.symbol || '—')}</strong></td>
+                        <td class="small text-muted">${esc(row.symbol || '—')}</td>
+                        <td><span class="d-inline-flex align-items-center gap-1 small text-nowrap"><span class="pfm-swatch" style="background:${vizTypeColor(row.asset_type)}"></span>${esc(vizTypeLabel(row.asset_type))}</span></td>
                         <td>${esc(row.exchange || 'N/A')}</td>
                         <td>${esc(row.currency || '')}</td>
                         <td class="text-end">${row.owned ? parseFloat(row.quantity).toLocaleString(Fmt.loc(), { maximumFractionDigits: 4 }) : dash}</td>
-                        <td class="text-end">${row.owned ? fmt(row.avg_price) : dash}</td>
+                        <td class="text-end">${row.owned ? money(row.avg_price, row.currency) : dash}</td>
                         <td class="text-end">
-                            ${row.current_price > 0 ? fmt(row.current_price) : dash}
+                            ${row.current_price > 0 ? money(row.current_price, row.currency) : dash}
                             ${row.auto_price === false ? '<span class="badge bg-secondary ms-1" title="Manual price — the daily cron will not overwrite it">manual</span>' : ''}
                             <button class="btn btn-sm btn-link p-0 ms-1 align-baseline" title="Set a manual price" onclick="setAssetPrice(${row.id}, ${symArg}, ${esc(JSON.stringify(row.currency || ''))})"><i class="bi bi-pencil-square"></i></button>
                         </td>
-                        <td class="text-end fw-bold">${row.owned ? fmt(row.total_value) : dash}</td>
-                        <td class="text-end ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_amount >= 0 ? '+' : '') + fmt(row.pnl_amount) : dash}</td>
+                        <td class="text-end fw-bold">${row.owned ? money(row.total_value, row.currency) : dash}</td>
+                        <td class="text-end ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_amount >= 0 ? '+' : '') + money(row.pnl_amount, row.currency) : dash}</td>
                         <td class="text-end ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_pct >= 0 ? '+' : '') + fmt(row.pnl_pct) + '%' : dash}</td>
                         <td class="text-center text-nowrap">${assetLinks(row.symbol)}</td>
                         <td class="text-end pe-3">
@@ -325,7 +327,7 @@ function createPageManager() {
             this._assetsST = this._assetsST || makeSortableTable({
                 table: document.getElementById('assetsTable'),
                 columns: [
-                    { key: 'symbol', type: 'text' }, { key: 'name', type: 'text' },
+                    { key: 'name', type: 'text' }, { key: 'symbol', type: 'text' },
                     { key: 'asset_type', type: 'text' }, { key: 'exchange', type: 'text' },
                     { key: 'currency', type: 'text' },
                     { key: 'quantity', type: 'num' }, { key: 'avg_price', type: 'num' },
