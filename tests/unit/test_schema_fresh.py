@@ -112,3 +112,16 @@ def test_fresh_db_is_current_and_has_schema_object(
     assert table in fresh_schema["tables"]
     assert columns <= fresh_schema["tables"][table]["columns"]
     assert indexes <= fresh_schema["tables"][table]["indexes"]
+
+
+def test_fresh_reports_table_has_exactly_its_columns(fresh_schema: dict) -> None:
+    """v42's reports table has no stray columns (the cases above only check
+    that the listed ones are present)."""
+    assert fresh_schema["tables"]["reports"]["columns"] == {
+        "id",
+        "title",
+        "content_md",
+        "source_session_id",
+        "created_at",
+        "updated_at",
+    }
