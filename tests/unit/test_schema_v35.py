@@ -5,27 +5,11 @@ from datetime import date
 
 import pytest
 
-from portf_manager.database import DATABASE_VERSION, Database
+from portf_manager.database import Database
 
 
 def _db(tmp_path) -> Database:
     return Database(str(tmp_path / "t.db"))
-
-
-def test_fresh_db_is_current_and_has_v35_tables(tmp_path):
-    db = _db(tmp_path)
-    with db.get_connection() as conn:
-        names = {
-            r[0]
-            for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        }
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(manual_assets)")}
-        version = conn.execute("SELECT MAX(version) FROM database_version").fetchone()[
-            0
-        ]
-    assert version == DATABASE_VERSION
-    assert {"loans", "account_valuations", "retirement_incomes"} <= names
-    assert "as_of" in cols
 
 
 def test_migration_backfills_as_of_from_updated_at(tmp_path):

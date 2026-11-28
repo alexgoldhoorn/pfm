@@ -37,7 +37,7 @@ def _make_client(tmp_path):
 
 def test_requires_api_key(tmp_path):
     client, _ = _make_client(tmp_path)
-    assert client.get(BASE).status_code in (401, 403)
+    assert client.get(BASE).status_code == 401
 
 
 def test_create_list_get_delete(tmp_path):

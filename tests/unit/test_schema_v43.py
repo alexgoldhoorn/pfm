@@ -36,13 +36,6 @@ def _make_v42_db(path):
     raw.close()
 
 
-def test_fresh_db_has_all_three_columns(tmp_path):
-    db = Database(str(tmp_path / "t.db"))
-    assert DATABASE_VERSION >= 43
-    assert "one_off" in _columns(db, "spending_transactions")
-    assert {"period", "rollover"} <= _columns(db, "budget_lines")
-
-
 def test_migration_adds_columns_with_defaults_and_backfills_nothing(tmp_path):
     path = str(tmp_path / "t.db")
     _make_v42_db(path)

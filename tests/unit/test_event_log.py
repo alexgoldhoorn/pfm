@@ -144,7 +144,7 @@ async def test_logs_endpoint(
 @pytest.mark.asyncio
 async def test_logs_endpoint_requires_auth(async_test_client: AsyncClient):
     resp = await async_test_client.get("/api/v1/system/logs")
-    assert resp.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
+    assert resp.status_code == status.HTTP_401_UNAUTHORIZED
 
 
 def test_migration_adds_app_logs_to_a_v30_database(tmp_path):

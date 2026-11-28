@@ -18,7 +18,7 @@ async def _make_fund(client, auth_headers, symbol="IE0000000001"):
             "currency": "EUR",
         },
     )
-    assert resp.status_code in (status.HTTP_200_OK, status.HTTP_201_CREATED)
+    assert resp.status_code == status.HTTP_201_CREATED
     return resp.json()["id"]
 
 

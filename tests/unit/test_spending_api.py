@@ -2880,7 +2880,7 @@ def test_compare_endpoint_validates_input(tmp_path):
         "baseline_months=0",
     ):
         r = client.get(f"/api/v1/spending/compare?{query}", headers=HEADERS)
-        assert r.status_code in (400, 422), query
+        assert r.status_code == 422, query
     future = (date.today().replace(day=1) + timedelta(days=40)).strftime("%Y-%m")
     r = client.get(f"/api/v1/spending/compare?month={future}", headers=HEADERS)
     assert r.status_code == 400

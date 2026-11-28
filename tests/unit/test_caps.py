@@ -181,7 +181,7 @@ class TestRouter:
     @pytest.mark.asyncio
     async def test_requires_auth(self, async_test_client: AsyncClient):
         resp = await async_test_client.get("/api/v1/caps/status")
-        assert resp.status_code in (401, 403)
+        assert resp.status_code == 401
 
 
 def test_chat_tool_returns_status(held):

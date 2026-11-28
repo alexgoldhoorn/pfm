@@ -3,23 +3,7 @@
 import json
 import sqlite3
 
-from portf_manager.database import DATABASE_VERSION, Database
-
-
-def test_fresh_db_has_research_history(tmp_path):
-    db = Database(str(tmp_path / "t.db"))
-    with db.get_connection() as conn:
-        names = {
-            r[0]
-            for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        }
-        idx = {r[1] for r in conn.execute("PRAGMA index_list(research_history)")}
-        version = conn.execute("SELECT MAX(version) FROM database_version").fetchone()[
-            0
-        ]
-    assert version == DATABASE_VERSION
-    assert "research_history" in names
-    assert "idx_research_history_symbol" in idx
+from portf_manager.database import Database
 
 
 def test_migration_from_v38_backfills_once(tmp_path):

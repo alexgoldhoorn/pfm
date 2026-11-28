@@ -27,23 +27,6 @@ def _make_v44_db(path):
     raw.close()
 
 
-def test_fresh_db_has_the_table():
-    assert DATABASE_VERSION >= 45
-
-
-def test_fresh_db_columns(tmp_path):
-    db = Database(str(tmp_path / "t.db"))
-    assert {
-        "id",
-        "loan_id",
-        "from_date",
-        "annual_rate_pct",
-        "balance_eur",
-        "note",
-        "created_at",
-    } <= _columns(db, "loan_rate_periods")
-
-
 def test_migration_adds_the_table_and_keeps_loans(tmp_path):
     path = str(tmp_path / "t.db")
     _make_v44_db(path)

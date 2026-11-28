@@ -514,7 +514,7 @@ def test_scenario_endpoints_reject_bad_input(client):
         "/api/v1/scenarios/market-crash", params={"scenario": "nope"}, headers=HEADERS
     )
     assert r.status_code == 422
-    assert client.get("/api/v1/scenarios/job-loss").status_code in (401, 403)
+    assert client.get("/api/v1/scenarios/job-loss").status_code == 401
 
 
 def test_scenario_chat_tools(db, fx_patches):

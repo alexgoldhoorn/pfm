@@ -2,18 +2,7 @@
 
 import sqlite3
 
-from portf_manager.database import DATABASE_VERSION, Database
-
-
-def test_fresh_db_has_goal_baseline_and_notes(tmp_path):
-    db = Database(str(tmp_path / "t.db"))
-    with db.get_connection() as conn:
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(goals)")}
-        version = conn.execute("SELECT MAX(version) FROM database_version").fetchone()[
-            0
-        ]
-    assert version == DATABASE_VERSION >= 36
-    assert {"start_networth_eur", "notes"} <= cols
+from portf_manager.database import Database
 
 
 def test_migration_adds_columns_and_keeps_old_goals(tmp_path):

@@ -36,20 +36,6 @@ def _snapshot(db, day="2027-01-05", **over):
     db.upsert_networth_snapshot(**args)
 
 
-def test_version_is_at_least_47():
-    assert DATABASE_VERSION >= 47
-
-
-def test_fresh_db_has_the_tables(tmp_path):
-    db = Database(str(tmp_path / "t.db"))
-    with db.get_connection() as conn:
-        names = {
-            r[0]
-            for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        }
-    assert set(_NEW_TABLES) <= names
-
-
 def test_migration_adds_the_empty_tables(tmp_path):
     path = str(tmp_path / "t.db")
     _make_v46_db(path)

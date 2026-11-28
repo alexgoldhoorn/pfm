@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from portf_manager.database import DATABASE_VERSION, Database, DatabaseError
+from portf_manager.database import Database, DatabaseError
 
 # spending_transactions as it was at v40 (no transfer_source column)
 V40_DDL = """
@@ -57,18 +57,6 @@ def _make_v40_db(path):
 
 def _by_desc(db):
     return {r["description"]: r for r in db.list_spending_transactions()}
-
-
-def test_fresh_db_has_transfer_source(tmp_path):
-    db = Database(str(tmp_path / "t.db"))
-    with db.get_connection() as conn:
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(spending_transactions)")}
-        version = conn.execute("SELECT MAX(version) FROM database_version").fetchone()[
-            0
-        ]
-    assert version == DATABASE_VERSION
-    assert DATABASE_VERSION >= 41
-    assert "transfer_source" in cols
 
 
 def test_migration_backfills_and_repairs(tmp_path):

@@ -337,7 +337,7 @@ class TestSavedReports:
         assert bad.status_code == 422
         bad = client.post(base, json={"title": "t"}, headers=HEADERS)
         assert bad.status_code == 422
-        assert client.get(base).status_code in (401, 403)
+        assert client.get(base).status_code == 401
 
     def test_the_pdf_report_route_is_still_there(self, client):
         from portf_server.app import app

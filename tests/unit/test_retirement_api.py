@@ -166,7 +166,7 @@ def test_readiness_endpoint_four_scenarios_and_warnings(tmp_path):
     assert body["status"] == "ok"
     assert len(body["scenarios"]) == 4
     assert any("No state pension" in w for w in body["warnings"])
-    assert client.get("/api/v1/retirement/readiness").status_code in (401, 403)
+    assert client.get("/api/v1/retirement/readiness").status_code == 401
 
 
 def test_readiness_endpoint_needs_setup(tmp_path):

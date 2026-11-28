@@ -835,9 +835,9 @@ def test_seed_proposals_write_nothing(tmp_path):
 
 def test_every_budget_endpoint_requires_auth(tmp_path):
     client, _db = _make_client(tmp_path)
-    assert client.get("/api/v1/budgets/").status_code in (401, 403)
-    assert client.get("/api/v1/budgets/summary").status_code in (401, 403)
-    assert client.post("/api/v1/budgets/", json={"name": "X"}).status_code in (401, 403)
+    assert client.get("/api/v1/budgets/").status_code == 401
+    assert client.get("/api/v1/budgets/summary").status_code == 401
+    assert client.post("/api/v1/budgets/", json={"name": "X"}).status_code == 401
 
 
 # ── yearly lines, rollover, pace in the responses (cost-control batch B) ────

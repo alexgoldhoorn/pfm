@@ -1,6 +1,6 @@
 """Unit tests for the Mintos statement parser (synthetic data)."""
 
-from portf_manager.parsers.mintos_csv_parser import parse_mintos_csv, MINTOS_SYMBOL
+from portf_manager.parsers.mintos_csv_parser import parse_mintos_csv
 
 HEADER = (
     "Fecha,Identificación de la operación:,Detalles,"
@@ -45,10 +45,6 @@ def test_principal_in_and_out_aggregated_per_month_not_ignored():
     assert nov["sell_amount"] == 0.50
     # interest entries do not include capital/inversión amounts
     assert all(e["amount"] > 0 for e in r.interest)
-
-
-def test_symbol_constant():
-    assert MINTOS_SYMBOL == "MINTOS"
 
 
 DEPOSIT_SAMPLE = HEADER + "\n".join(

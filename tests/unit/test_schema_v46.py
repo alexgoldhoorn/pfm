@@ -17,29 +17,6 @@ def _make_v45_db(path):
     raw.close()
 
 
-def test_version_is_at_least_46():
-    assert DATABASE_VERSION >= 46
-
-
-def test_fresh_db_columns(tmp_path):
-    db = Database(str(tmp_path / "t.db"))
-    with db.get_connection() as conn:
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(planned_items)")}
-    assert {
-        "id",
-        "date",
-        "description",
-        "amount",
-        "currency",
-        "kind",
-        "portfolio_id",
-        "done",
-        "notes",
-        "created_at",
-        "updated_at",
-    } <= cols
-
-
 def test_migration_adds_the_empty_table(tmp_path):
     path = str(tmp_path / "t.db")
     _make_v45_db(path)

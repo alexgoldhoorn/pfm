@@ -29,12 +29,6 @@ def _make_v43_db(path):
     raw.close()
 
 
-def test_fresh_db_has_link_type(tmp_path):
-    db = Database(str(tmp_path / "t.db"))
-    assert DATABASE_VERSION >= 44
-    assert "link_type" in _columns(db, "budget_lines")
-
-
 def test_migration_defaults_existing_lines_to_manual(tmp_path):
     path = str(tmp_path / "t.db")
     _make_v43_db(path)

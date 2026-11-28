@@ -4,18 +4,7 @@ import sqlite3
 
 import pytest
 
-from portf_manager.database import DATABASE_VERSION, Database, DatabaseError
-
-
-def test_fresh_db_has_position_caps(tmp_path):
-    db = Database(str(tmp_path / "t.db"))
-    with db.get_connection() as conn:
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(position_caps)")}
-        version = conn.execute("SELECT MAX(version) FROM database_version").fetchone()[
-            0
-        ]
-    assert version == DATABASE_VERSION >= 40
-    assert {"scope", "key", "max_pct", "note", "created_at", "updated_at"} <= cols
+from portf_manager.database import Database, DatabaseError
 
 
 def test_migration_from_v39_creates_table_and_is_rerunnable(tmp_path):

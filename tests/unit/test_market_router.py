@@ -72,10 +72,7 @@ class TestMarketQuotes:
     @pytest.mark.asyncio
     async def test_requires_auth(self, async_test_client: AsyncClient):
         resp = await async_test_client.get("/api/v1/market/quotes?symbols=NVDA")
-        assert resp.status_code in (
-            status.HTTP_401_UNAUTHORIZED,
-            status.HTTP_403_FORBIDDEN,
-        )
+        assert resp.status_code == status.HTTP_401_UNAUTHORIZED
 
     @pytest.mark.asyncio
     async def test_max_age_floored_to_60(

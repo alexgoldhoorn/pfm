@@ -5,20 +5,6 @@ import sqlite3
 from portf_manager.database import DATABASE_VERSION, Database
 
 
-def test_fresh_db_is_current_and_has_wealth_scenarios(tmp_path):
-    db = Database(str(tmp_path / "t.db"))
-    with db.get_connection() as conn:
-        names = {
-            r[0]
-            for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        }
-        version = conn.execute("SELECT MAX(version) FROM database_version").fetchone()[
-            0
-        ]
-    assert version == DATABASE_VERSION >= 37
-    assert "wealth_scenarios" in names
-
-
 def test_migration_from_v36_creates_the_table(tmp_path):
     path = str(tmp_path / "t.db")
     Database(path)

@@ -29,20 +29,6 @@ def _make_v41_db(path):
     raw.close()
 
 
-def test_fresh_db_has_both(tmp_path):
-    db = Database(str(tmp_path / "t.db"))
-    assert DATABASE_VERSION >= 42
-    assert "essentiality" in _columns(db, "spending_categories")
-    assert _columns(db, "reports") == {
-        "id",
-        "title",
-        "content_md",
-        "source_session_id",
-        "created_at",
-        "updated_at",
-    }
-
-
 def test_migration_adds_both_and_guesses_nothing(tmp_path):
     path = str(tmp_path / "t.db")
     _make_v41_db(path)

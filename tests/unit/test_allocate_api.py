@@ -71,7 +71,7 @@ def test_deployable_endpoint_shape(tmp_path, monkeypatch):
     ):
         assert key in body
     assert body["status"] == "insufficient_data"
-    assert client.get(f"{URL}/deployable").status_code in (401, 403)
+    assert client.get(f"{URL}/deployable").status_code == 401
 
 
 def test_next_euro_endpoint(tmp_path):
@@ -152,4 +152,4 @@ def test_candidates_endpoint_all_buckets_and_404(tmp_path, monkeypatch):
     assert body["bucket"] is None and len(body["candidates"]) == 3
     r = client.get(f"{URL}/candidates?bucket=nope", headers=HEADERS)
     assert r.status_code == 404
-    assert client.get(f"{URL}/candidates").status_code in (401, 403)
+    assert client.get(f"{URL}/candidates").status_code == 401
