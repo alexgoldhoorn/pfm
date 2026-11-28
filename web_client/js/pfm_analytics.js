@@ -1889,7 +1889,7 @@ async function loadAnalyticsPerformance() {
         const d = await window.apiClient.getPerformance(benchmark, period);
         body.innerHTML = performanceCardHtml(d, period, benchmark);
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">Error loading performance: ${esc(err.message)}</div>`;
+        body.innerHTML = `<div class="text-danger small">Couldn't load performance: ${esc(err.message)}. Pick a period again to retry.</div>`;
     }
     initTooltips();
     loadAttributionCard();

@@ -2784,12 +2784,18 @@ function setupChatPage() {
         const pending = window._chatPendingContext;
         window._chatPendingContext = null;
 
-        if (pending) {
-            await openPendingContext(pending);
-        } else if (sessions.length) {
-            await activateSession(sessions[0].id);
-        } else {
-            await createAndActivateSession('New Chat 1');
+        // Runs at page load, before an API key may exist: a failure here
+        // shows in the chat panel instead of an uncaught rejection.
+        try {
+            if (pending) {
+                await openPendingContext(pending);
+            } else if (sessions.length) {
+                await activateSession(sessions[0].id);
+            } else {
+                await createAndActivateSession('New Chat 1');
+            }
+        } catch (e) {
+            sessionsList.innerHTML = '<div class="list-group-item text-muted small py-2">Could not start a chat thread. Check the API key in Settings, then open AI Chat again.</div>';
         }
     })();
 

@@ -7,6 +7,7 @@ including asset tracking, transaction recording, price history, and configuratio
 
 import json
 import sqlite3
+import threading
 import re
 import logging
 from contextlib import contextmanager
@@ -89,6 +90,10 @@ def normalize_asset_name(name: Optional[str]) -> str:
     return " ".join(words)
 
 
+# Database paths whose journal mode this process has already set to WAL.
+_WAL_SET: set[str] = set()
+
+
 class DatabaseError(Exception):
     """Custom exception for database-related errors."""
 
@@ -151,29 +156,80 @@ class Database:
             self.logger.error(f"Failed to initialize database: {e}")
             raise DatabaseError(f"Database initialization failed: {e}")
 
+    def _open_connection(self) -> sqlite3.Connection:
+        """Open and configure a new connection (row factory, pragmas, fold)."""
+        conn = sqlite3.connect(str(self.db_path))
+        conn.row_factory = sqlite3.Row
+        # Accent- and case-insensitive search helper (see fold_for_search).
+        conn.create_function("pfm_fold", 1, fold_for_search, deterministic=True)
+        # Enable foreign key constraints
+        conn.execute("PRAGMA foreign_keys = ON")
+        # WAL lets readers and a writer run concurrently (vs. the default
+        # rollback journal, which blocks readers during a write) — needed
+        # because the server runs multiple gunicorn workers against one DB.
+        # The mode is stored in the database file, so it is set once per
+        # path per process: setting it on every connection cost ~1.5 ms
+        # each, and one /action-items request opens thousands.
+        # busy_timeout makes a connection wait (rather than immediately
+        # raising "database is locked") when another holds the write lock.
+        path_key = str(self.db_path)
+        if path_key not in _WAL_SET:
+            conn.execute("PRAGMA journal_mode = WAL")
+            _WAL_SET.add(path_key)
+        conn.execute("PRAGMA busy_timeout = 5000")
+        return conn
+
+    def _shared_state(self) -> threading.local:
+        state = self.__dict__.get("_shared_conn_state")
+        if state is None:
+            state = threading.local()
+            self.__dict__["_shared_conn_state"] = state
+        return state
+
+    @contextmanager
+    def reuse_connection(self):
+        """Hand out one connection per thread for the duration of the block.
+
+        Each new SQLite connection re-reads the schema (~1.4 ms here), and a
+        read-heavy aggregate such as the action-items checks opens thousands.
+        Inside this block ``get_connection()`` yields the same connection
+        instead of opening and closing one per call. Nested blocks reuse the
+        outer one. Meant for read-mostly work; writes still commit explicitly
+        as they do today.
+        """
+        state = self._shared_state()
+        if getattr(state, "conn", None) is not None:
+            yield
+            return
+        state.conn = self._open_connection()
+        try:
+            yield
+        finally:
+            conn, state.conn = state.conn, None
+            conn.close()
+
     @contextmanager
     def get_connection(self):
         """
         Context manager for database connections.
 
         Yields:
-            sqlite3.Connection: Database connection with row factory
+            sqlite3.Connection: Database connection with row factory. Inside
+            ``reuse_connection()`` this is the shared connection, which stays
+            open after the call.
         """
+        shared = getattr(self._shared_state(), "conn", None)
+        if shared is not None:
+            try:
+                yield shared
+            except Exception as e:
+                shared.rollback()
+                self.logger.error(f"Database connection error: {e}")
+                raise DatabaseError(f"Database connection failed: {e}")
+            return
         conn = None
         try:
-            conn = sqlite3.connect(str(self.db_path))
-            conn.row_factory = sqlite3.Row
-            # Accent- and case-insensitive search helper (see fold_for_search).
-            conn.create_function("pfm_fold", 1, fold_for_search, deterministic=True)
-            # Enable foreign key constraints
-            conn.execute("PRAGMA foreign_keys = ON")
-            # WAL lets readers and a writer run concurrently (vs. the default
-            # rollback journal, which blocks readers during a write) — needed
-            # because the server runs multiple gunicorn workers against one DB.
-            # busy_timeout makes a connection wait (rather than immediately
-            # raising "database is locked") when another holds the write lock.
-            conn.execute("PRAGMA journal_mode = WAL")
-            conn.execute("PRAGMA busy_timeout = 5000")
+            conn = self._open_connection()
             yield conn
         except Exception as e:
             if conn:

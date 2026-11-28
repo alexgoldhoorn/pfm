@@ -412,6 +412,9 @@ function createPageManager() {
                 window.apiClient.getNetworth().catch(() => null)
             ]).catch(err => {
                 console.error('Error loading dashboard data:', err);
+                // Without this the tiles fall back to zeros, which reads as
+                // "you own nothing" rather than "the server didn't answer".
+                notify(`Couldn't load your holdings: ${err.message}. The figures below are incomplete; press Refresh to try again.`, 'danger');
                 return [{ holdings: [], summary: {} }, [], null, null];
             });
 
