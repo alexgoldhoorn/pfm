@@ -964,7 +964,7 @@
                     <div class="card">
                         <div class="card-body p-0">
                             <div class="table-responsive">
-                                <table class="table table-hover mb-0" id="assetsTable">
+                                <table class="table table-hover mb-0 pfm-cardtable" id="assetsTable" style="--pfm-m-cols: minmax(0, 1fr) auto;">
                                     <thead>
                                         <tr>
                                             <th class="ps-3" data-key="name" data-type="text">Name</th>
@@ -1384,7 +1384,7 @@
                     <div class="card mb-4">
                         <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <span><i class="bi bi-speedometer2 me-2 text-primary"></i>Performance</span>
-                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <div class="d-flex align-items-center gap-2 flex-wrap" style="min-width:0;max-width:100%;">
                                 <div class="btn-group btn-group-sm" role="group" aria-label="Return period" id="anPeriodGroup">
                                     <input type="radio" class="btn-check" name="anPeriod" id="anPeriodAll" value="all" autocomplete="off" checked>
                                     <label class="btn btn-outline-secondary" for="anPeriodAll">All</label>
@@ -1400,7 +1400,7 @@
                                     <label class="btn btn-outline-secondary" for="anPeriod1m">1M</label>
                                 </div>
                                 <label class="small text-muted mb-0" for="anBenchmark">Benchmark</label>
-                                <select class="form-select form-select-sm" id="anBenchmark" style="width:auto;">
+                                <select class="form-select form-select-sm" id="anBenchmark" style="width:auto;max-width:100%;min-width:0;flex:0 1 auto;">
                                     <option value="VWCE.DE">FTSE All-World, EUR, dividends reinvested (VWCE.DE)</option>
                                     <option value="IWDA.AS">MSCI World, EUR, dividends reinvested (IWDA.AS)</option>
                                     <option value="^GSPC">S&amp;P 500, price only (^GSPC)</option>
@@ -3647,9 +3647,9 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 <div id="spSuggestReviewPanel" class="px-3 pb-2" style="display:none;"></div>
                                 <datalist id="spCategoryList"></datalist>
                                 <div class="table-responsive">
-                                    <table class="table table-hover mb-0">
+                                    <table class="table table-hover mb-0 pfm-cardtable" style="--pfm-m-cols: auto minmax(0, 1fr) auto;">
                                         <thead><tr>
-                                            <th class="ps-3" style="width:2.5rem;"><input type="checkbox" class="form-check-input" id="spSelectAll"></th>
+                                            <th class="ps-3" style="width:2.5rem;"><input type="checkbox" class="form-check-input" id="spSelectAll" aria-label="Select all transactions"></th>
                                             <th data-key="date">Date</th>
                                             <th data-key="portfolio_name">Account</th>
                                             <th data-key="description">Description</th>

@@ -875,7 +875,7 @@ function dashAttentionSet(slotId, part) {
                     ${part.summaryHtml}
                     <i class="bi bi-chevron-${_dashAttn.open === slotId ? 'up' : 'down'} small"></i>
                 </button>
-                <button type="button" class="btn-close" style="font-size:.55rem;" aria-label="Dismiss" title="Hide until something changes"></button>
+                <button type="button" class="btn-close" style="font-size:.65rem;padding:.5rem;" aria-label="Dismiss" title="Hide until something changes"></button>
             </span>`;
         slot.querySelector('.pfm-attn-toggle').addEventListener('click', () => {
             _dashAttn.open = _dashAttn.open === slotId ? null : slotId;

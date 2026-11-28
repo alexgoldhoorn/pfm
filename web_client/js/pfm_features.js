@@ -8113,7 +8113,7 @@ function spDescriptionCellHtml(row) {
     const desc = row.description || '';
     const merchant = (row.merchant || '').trim();
     if (!merchant || merchant === desc) return esc(desc);
-    return `${esc(merchant)}<div class="small text-muted">${esc(desc)}</div>`;
+    return `${esc(merchant)}<div class="small text-muted sp-raw-desc">${esc(desc)}</div>`;
 }
 window.spDescriptionCellHtml = spDescriptionCellHtml;
 
@@ -9102,13 +9102,13 @@ async function _fetchAndRenderSpendingTable() {
     if (tbody) {
         tbody.innerHTML = rows.length ? rows.map(r => `
             <tr>
-                <td class="ps-3"><input type="checkbox" class="form-check-input sp-row-check" data-id="${r.id}"></td>
-                <td>${Fmt.date(r.date)}</td>
-                <td>${esc(r.portfolio_name || '')}</td>
-                <td>${spDescriptionCellHtml(r)}${spOneOffBadgeHtml(r)}</td>
-                <td class="sp-cat-cell" data-id="${r.id}" title="Click to change category" style="cursor:pointer;">${spCategoryCellInnerHtml(r)}</td>
-                <td class="text-end ${r.amount < 0 ? 'text-danger' : 'text-success'}">${Fmt.money(r.amount, r.currency, 2)}</td>
-                <td class="pe-3 text-end">${spOneOffButtonHtml(r)}</td>
+                <td class="ps-3 pfm-m-c1"><input type="checkbox" class="form-check-input sp-row-check" data-id="${r.id}" aria-label="Select transaction"></td>
+                <td class="pfm-m-c2 pfm-m-meta">${Fmt.date(r.date)}</td>
+                <td class="pfm-m-hide">${esc(r.portfolio_name || '')}</td>
+                <td class="pfm-m-c2">${spDescriptionCellHtml(r)}${spOneOffBadgeHtml(r)}</td>
+                <td class="sp-cat-cell pfm-m-c2" data-id="${r.id}" title="Click to change category" style="cursor:pointer;">${spCategoryCellInnerHtml(r)}</td>
+                <td class="text-end text-nowrap pfm-m-c3 ${r.amount < 0 ? 'text-danger' : 'text-success'}">${Fmt.money(r.amount, r.currency, 2)}</td>
+                <td class="pe-3 text-end pfm-m-c3">${spOneOffButtonHtml(r)}</td>
             </tr>`).join('') : '<tr><td colspan="7" class="text-center text-muted py-3">No transactions match the current filters.</td></tr>';
     }
     _updateSpBulkBar();

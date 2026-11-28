@@ -10,7 +10,7 @@ test("spDescriptionCellHtml shows merchant first and raw description muted", () 
         description: "123456789012EXAMPLE SHOP 0100",
         merchant: "EXAMPLE SHOP",
     });
-    assert.match(html, /^EXAMPLE SHOP<div class="small text-muted">123456789012EXAMPLE SHOP 0100<\/div>$/);
+    assert.match(html, /^EXAMPLE SHOP<div class="small text-muted sp-raw-desc">123456789012EXAMPLE SHOP 0100<\/div>$/);
 });
 
 test("spDescriptionCellHtml shows only the description when merchant equals it", () => {

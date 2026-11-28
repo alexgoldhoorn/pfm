@@ -300,23 +300,23 @@ function createPageManager() {
                 const dash = '<span class="text-muted">—</span>';
                 return `
                     <tr>
-                        <td class="ps-3"><strong>${esc(row.name || row.symbol || '—')}</strong></td>
-                        <td class="small text-muted">${esc(row.symbol || '—')}</td>
-                        <td><span class="d-inline-flex align-items-center gap-1 small text-nowrap"><span class="pfm-swatch" style="background:${vizTypeColor(row.asset_type)}"></span>${esc(vizTypeLabel(row.asset_type))}</span></td>
-                        <td>${esc(row.exchange || 'N/A')}</td>
-                        <td>${esc(row.currency || '')}</td>
-                        <td class="text-end">${row.owned ? parseFloat(row.quantity).toLocaleString(Fmt.loc(), { maximumFractionDigits: 4 }) : dash}</td>
-                        <td class="text-end">${row.owned ? money(row.avg_price, row.currency) : dash}</td>
-                        <td class="text-end">
+                        <td class="ps-3 pfm-m-c1"><strong>${esc(row.name || row.symbol || '—')}</strong></td>
+                        <td class="small text-muted pfm-m-hide">${esc(row.symbol || '—')}</td>
+                        <td class="pfm-m-c1"><span class="d-inline-flex align-items-center gap-1 small text-nowrap"><span class="pfm-swatch" style="background:${vizTypeColor(row.asset_type)}"></span>${esc(vizTypeLabel(row.asset_type))}</span></td>
+                        <td class="pfm-m-hide">${esc(row.exchange || 'N/A')}</td>
+                        <td class="pfm-m-hide">${esc(row.currency || '')}</td>
+                        <td class="text-end pfm-m-hide">${row.owned ? parseFloat(row.quantity).toLocaleString(Fmt.loc(), { maximumFractionDigits: 4 }) : dash}</td>
+                        <td class="text-end pfm-m-hide">${row.owned ? money(row.avg_price, row.currency) : dash}</td>
+                        <td class="text-end pfm-m-hide">
                             ${row.current_price > 0 ? money(row.current_price, row.currency) : dash}
                             ${row.auto_price === false ? '<span class="badge bg-secondary ms-1" title="Manual price — the daily cron will not overwrite it">manual</span>' : ''}
                             <button class="btn btn-sm btn-link p-0 ms-1 align-baseline" title="Set a manual price" onclick="setAssetPrice(${row.id}, ${symArg}, ${esc(JSON.stringify(row.currency || ''))})"><i class="bi bi-pencil-square"></i></button>
                         </td>
-                        <td class="text-end fw-bold">${row.owned ? money(row.total_value, row.currency) : dash}</td>
-                        <td class="text-end ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_amount >= 0 ? '+' : '') + money(row.pnl_amount, row.currency) : dash}</td>
-                        <td class="text-end ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_pct >= 0 ? '+' : '') + fmt(row.pnl_pct) + '%' : dash}</td>
-                        <td class="text-center text-nowrap">${assetLinks(row.symbol)}</td>
-                        <td class="text-end pe-3">
+                        <td class="text-end fw-bold pfm-m-c2">${row.owned ? money(row.total_value, row.currency) : dash}</td>
+                        <td class="text-end pfm-m-c2 ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_amount >= 0 ? '+' : '') + money(row.pnl_amount, row.currency) : dash}</td>
+                        <td class="text-end pfm-m-hide ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_pct >= 0 ? '+' : '') + fmt(row.pnl_pct) + '%' : dash}</td>
+                        <td class="text-center text-nowrap pfm-m-hide">${assetLinks(row.symbol)}</td>
+                        <td class="text-end pe-3 pfm-m-hide">
                             <div class="btn-group btn-group-sm">
                                 <button class="btn btn-outline-primary" title="Research / Valuation" onclick="openResearchModal(${symArg}, ${nameArg})"><i class="bi bi-graph-up"></i></button>
                             </div>

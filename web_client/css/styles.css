@@ -1249,3 +1249,38 @@ a:focus-visible, button:focus-visible, summary:focus-visible,
 }
 .pfm-chip-good { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); border-color: var(--bs-success-border-subtle); }
 .pfm-chip-bad { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); border-color: var(--bs-danger-border-subtle); }
+
+/* Phone tables (.pfm-cardtable): each row becomes a compact card. Cells say
+   where they go with pfm-m-c1/c2/c3 (column) or pfm-m-hide; dense flow packs
+   them top-down per column. Columns come from --pfm-m-cols on the table. */
+@media (max-width: 575.98px) {
+    .pfm-cardtable thead { display: none; }
+    .pfm-cardtable tbody tr {
+        display: grid; grid-template-columns: var(--pfm-m-cols, minmax(0, 1fr) auto);
+        grid-auto-flow: dense; column-gap: .75rem; row-gap: .1rem;
+        padding: .6rem .75rem; border-bottom: 1px solid var(--bs-border-color);
+    }
+    .pfm-cardtable tbody td { display: block; padding: 0; border: 0; text-align: left; min-width: 0; }
+    .pfm-cardtable tbody td.ps-3 { padding-left: 0 !important; }
+    .pfm-cardtable tbody td.pe-3 { padding-right: 0 !important; }
+    .pfm-cardtable tbody td[colspan] { grid-column: 1 / -1; text-align: center; padding: .75rem 0; }
+    .pfm-cardtable .pfm-m-hide { display: none; }
+    .pfm-cardtable .pfm-m-c1 { grid-column: 1; }
+    .pfm-cardtable .pfm-m-c2 { grid-column: 2; }
+    .pfm-cardtable .pfm-m-c3 { grid-column: 3; text-align: right; }
+    /* Two-column tables: the c2 cells are the right-hand figures. */
+    #assetsTable .pfm-m-c2 { text-align: right; }
+    .pfm-cardtable td:first-child.pfm-m-c1:has(> input) { grid-row: span 3; padding-top: .15rem; }
+    .pfm-cardtable .pfm-m-meta { font-size: .8rem; color: var(--bs-secondary-color); }
+    /* The raw bank descriptor doubles each row; the merchant is enough here. */
+    .pfm-cardtable .sp-raw-desc { display: none; }
+}
+
+/* Tap targets: at least 24x24 CSS px everywhere (WCAG 2.5.8), roomier on
+   touch screens. The page-title "?" and small card-header links were 16-21px. */
+button[onclick^="showPageHelp"] { min-width: 24px; min-height: 24px; }
+.card-header a.small, .card-header .btn-link.small { display: inline-block; min-height: 24px; line-height: 24px; }
+@media (pointer: coarse) {
+    .btn-group-sm > .btn, .btn-sm { min-height: 2rem; }
+    .card-header a.small, .card-header .btn-link.small { min-height: 2rem; line-height: 2rem; }
+}
