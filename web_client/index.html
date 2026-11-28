@@ -35,6 +35,8 @@
     </style>
 </head>
 <body>
+    <a class="pfm-skip-link" href="#mainContent">Skip to content</a>
+    <div id="pfmLiveRegion" class="visually-hidden" role="status" aria-live="polite"></div>
     <!-- Login Modal -->
     <div class="modal fade" id="loginModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered">
@@ -129,11 +131,11 @@
 
     <!-- Offcanvas Sidebar (mobile) -->
     <div class="offcanvas offcanvas-start" tabindex="-1" id="sidebarOffcanvas" aria-labelledby="sidebarOffcanvasLabel" style="width:240px;">
-        <div class="offcanvas-header bg-primary text-white">
+        <div class="offcanvas-header border-bottom">
             <h6 class="offcanvas-title fw-bold" id="sidebarOffcanvasLabel">
                 <i class="bi bi-graph-up me-2"></i>Portfolio Manager
             </h6>
-            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
         </div>
         <div class="offcanvas-body p-0">
             <nav class="nav flex-column py-2">
@@ -193,8 +195,8 @@
                 <a class="sidebar-nav-link" href="#" id="settingsBtnOffcanvas">
                     <i class="bi bi-gear me-2"></i>Settings
                 </a>
-                <a class="sidebar-nav-link text-danger" href="#" id="logoutBtnOffcanvas">
-                    <i class="bi bi-box-arrow-right me-2"></i>Logout
+                <a class="sidebar-nav-link" href="#" id="logoutBtnOffcanvas">
+                    <i class="bi bi-box-arrow-right me-2"></i>Log out
                 </a>
             </nav>
         </div>
@@ -266,8 +268,8 @@
                 <a class="sidebar-nav-link" href="#" id="settingsBtn">
                     <i class="bi bi-gear me-2"></i>Settings
                 </a>
-                <a class="sidebar-nav-link text-danger" href="#" id="logoutBtn">
-                    <i class="bi bi-box-arrow-right me-2"></i>Logout
+                <a class="sidebar-nav-link" href="#" id="logoutBtn">
+                    <i class="bi bi-box-arrow-right me-2"></i>Log out
                 </a>
             </div>
         </aside>
@@ -288,7 +290,7 @@
             </div>
 
             <!-- Page content -->
-            <div class="app-content" id="mainContent">
+            <div class="app-content" id="mainContent" role="main" tabindex="-1">
 
                 <!-- Dashboard Page -->
                 <div id="dashboardPage" class="page-content">
@@ -315,7 +317,7 @@
                     <!-- Row 1: KPI tiles -->
                     <div class="row g-3 mb-3 row-cols-2 row-cols-md-3 row-cols-xl-5">
                         <div class="col">
-                            <div class="card bg-primary text-white h-100">
+                            <div class="card kpi-card kpi-card-lead h-100">
                                 <div class="card-body py-3">
                                     <div class="d-flex justify-content-between align-items-start">
                                         <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Total value: current value of your invested positions plus all idle cash (brokerage cash and bank account balances), in EUR at live FX rates. The Invested card shows what the positions are worth now; the Cash card breaks down the cash part.">Total value</div>
@@ -327,7 +329,7 @@
                             </div>
                         </div>
                         <div class="col">
-                            <div class="card bg-secondary text-white h-100">
+                            <div class="card kpi-card h-100">
                                 <div class="card-body py-3">
                                     <div class="d-flex justify-content-between align-items-start">
                                         <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Invested: cost basis of your currently-held positions (what you paid, in EUR). The line below is what those positions are worth now.">Invested</div>
@@ -339,7 +341,7 @@
                             </div>
                         </div>
                         <div class="col">
-                            <div class="card text-white h-100" style="background:#6f42c1;">
+                            <div class="card kpi-card h-100">
                                 <div class="card-body py-3">
                                     <div class="d-flex justify-content-between align-items-start">
                                         <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Cash: idle cash across everything — uninvested cash in your brokerage/investment accounts (deposits, withdrawals, sells, dividends, interest not yet reinvested) plus your bank account balances (see the Bank Accounts card below for the per-account breakdown).">Cash</div>
@@ -351,12 +353,12 @@
                             </div>
                         </div>
                         <div class="col">
-                            <div class="card text-white h-100" id="dashPnlCard" style="background:#6c757d;">
+                            <div class="card kpi-card h-100" id="dashPnlCard">
                                 <div class="card-body py-3">
                                     <div class="d-flex justify-content-between align-items-start">
                                         <div class="d-flex align-items-center gap-1 mb-1">
                                             <div class="kpi-label" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Return: for 'All', your total gain (price changes, sales, dividends and interest) as a share of everything you've bought, with your money-weighted return per year (IRR) below it. YTD/1Y are time-weighted returns from daily snapshots. The P&L line below is unrealised gain on positions you still hold.">Return</div>
-                                            <select class="form-select form-select-sm py-0 ps-1 border-0 bg-transparent text-white" id="dashReturnPeriod" style="width:auto;font-size:.72rem;" title="Return timeframe">
+                                            <select class="form-select form-select-sm py-0 ps-1 border-0 bg-transparent" id="dashReturnPeriod" style="width:auto;font-size:.72rem;" title="Return timeframe">
                                                 <option value="all">All</option>
                                                 <option value="ytd">YTD</option>
                                                 <option value="1y">1Y</option>
@@ -371,7 +373,7 @@
                             </div>
                         </div>
                         <div class="col">
-                            <div class="card bg-info text-white h-100">
+                            <div class="card kpi-card h-100">
                                 <div class="card-body py-3">
                                     <div class="d-flex justify-content-between align-items-start">
                                         <div class="kpi-label mb-1">Open positions</div>
@@ -876,7 +878,7 @@
                     <!-- Summary Cards -->
                     <div class="row g-3 mb-4">
                         <div class="col-12 col-md-4">
-                            <div class="card bg-primary text-white">
+                            <div class="card kpi-card">
                                 <div class="card-body py-3">
                                     <div class="d-flex justify-content-between align-items-center">
                                         <div>
@@ -889,7 +891,7 @@
                             </div>
                         </div>
                         <div class="col-12 col-md-4">
-                            <div class="card bg-secondary text-white">
+                            <div class="card kpi-card">
                                 <div class="card-body py-3">
                                     <div class="d-flex justify-content-between align-items-center">
                                         <div>
@@ -902,7 +904,7 @@
                             </div>
                         </div>
                         <div class="col-12 col-md-4">
-                            <div class="card text-white" id="holdingsPnlCard">
+                            <div class="card kpi-card" id="holdingsPnlCard">
                                 <div class="card-body py-3">
                                     <div class="d-flex justify-content-between align-items-center">
                                         <div>
@@ -1004,7 +1006,7 @@
                                 <div class="row g-4">
                                     <!-- Target allocation form -->
                                     <div class="col-12 col-lg-5">
-                                        <h6 class="fw-semibold mb-2"><i class="bi bi-bullseye me-2"></i>Target Allocation</h6>
+                                        <h5 class="h6 fw-semibold mb-2"><i class="bi bi-bullseye me-2"></i>Target Allocation</h5>
                                         <p class="text-muted small mb-2">Set a target percentage for each asset type. Targets should sum to 100%.</p>
                                         <form id="rebalanceTargetsForm">
                                             <div id="rebalanceTargetsRows">
@@ -2270,7 +2272,7 @@
                                     <div id="phScores" class="row g-2 mb-3"></div>
                                     <!-- Summary -->
                                     <div class="mb-3">
-                                        <h6 class="text-muted text-uppercase small mb-1">Summary</h6>
+                                        <h5 class="h6 text-muted text-uppercase small mb-1">Summary</h5>
                                         <p id="phSummaryText" class="mb-0"></p>
                                     </div>
                                     <!-- Recommendations -->
@@ -2764,7 +2766,7 @@
                             <!-- Summary Cards Row 1 -->
                             <div class="row g-3" id="fcSummaryRow" style="display:none !important;">
                                 <div class="col-6 col-md-3">
-                                    <div class="card bg-primary text-white">
+                                    <div class="card kpi-card">
                                         <div class="card-body py-3">
                                             <div class="small opacity-75 mb-1">Liquid Assets (Mean)</div>
                                             <div class="fs-5 fw-bold" id="fcSumMean">—</div>
@@ -2773,7 +2775,7 @@
                                     </div>
                                 </div>
                                 <div class="col-6 col-md-3">
-                                    <div class="card bg-dark text-white">
+                                    <div class="card kpi-card">
                                         <div class="card-body py-3">
                                             <div class="small opacity-75 mb-1">Net Worth (Mean)</div>
                                             <div class="fs-5 fw-bold" id="fcSumNetWorth">—</div>
@@ -2782,7 +2784,7 @@
                                     </div>
                                 </div>
                                 <div class="col-6 col-md-3">
-                                    <div class="card bg-secondary text-white">
+                                    <div class="card kpi-card">
                                         <div class="card-body py-3">
                                             <div class="small opacity-75 mb-1">Total Interest Paid</div>
                                             <div class="fs-5 fw-bold" id="fcSumInterest">—</div>
@@ -2791,7 +2793,7 @@
                                     </div>
                                 </div>
                                 <div class="col-6 col-md-3">
-                                    <div class="card bg-success text-white">
+                                    <div class="card kpi-card">
                                         <div class="card-body py-3">
                                             <div class="small opacity-75 mb-1">Investment Gains</div>
                                             <div class="fs-5 fw-bold" id="fcSumGains">—</div>
@@ -2829,7 +2831,7 @@
                                 </div>
                                 <div class="collapse" id="fcMethodologyBody">
                                     <div class="card-body">
-                                        <h6 class="fw-semibold">Geometric Brownian Motion (GBM)</h6>
+                                        <h5 class="h6 fw-semibold">Geometric Brownian Motion (GBM)</h5>
                                         <p class="small text-muted mb-2">Each asset class is projected independently using a simplified GBM model. The <em>mean</em> path is deterministic compound interest; the confidence bands scale with time:</p>
                                         <pre class="bg-light p-3 rounded small mb-3">mean(t)  = S&#x2080; &times; (1 + r)^t
 upper(t) = mean(t) &times; e^(+z &times; &sigma; &times; &radic;t)
@@ -4135,7 +4137,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             <div id="nwHistoryNote" class="small text-muted mb-2">Loading…</div>
                             <div style="position: relative; height: 240px;" id="nwHistChartWrap"><canvas id="nwHistChart"></canvas></div>
                             <div id="nwHistLegend" class="small text-muted mt-2"></div>
-                            <h6 class="mt-4 mb-2">What changed <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="nwChangeHelp"></i></h6>
+                            <h5 class="h6 mt-4 mb-2">What changed <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="nwChangeHelp"></i></h5>
                             <div class="row g-2" id="nwChangeRow"></div>
                         </div>
                     </div>
@@ -4456,7 +4458,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             </div>
                                         </div>
                                         <div class="col-12 col-md-4">
-                                            <div class="card h-100 text-white" id="cfNetCard" style="background:#0d6efd;">
+                                            <div class="card kpi-card h-100" id="cfNetCard">
                                                 <div class="card-body py-2">
                                                     <div class="small opacity-75 mb-1">Net / month</div>
                                                     <div class="fs-6 fw-bold" id="cfNet">—</div>

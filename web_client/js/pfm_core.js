@@ -1017,9 +1017,9 @@ async function loadDashboardAlerts() {
         const chip = (n, label, cls) => n ? `<span class="badge ${cls}">${n} ${label}</span>` : '';
         dashAttentionSet('dashAlerts', {
             summaryHtml: `<span>Price signals</span>`
-                + chip(buyItems.length, 'buy', 'text-bg-success')
-                + chip(sellItems.length, 'sell', 'text-bg-danger')
-                + chip(watchItems.length, 'watch', 'text-bg-info')
+                + chip(buyItems.length, 'buy', 'pfm-chip pfm-chip-good')
+                + chip(sellItems.length, 'sell', 'pfm-chip pfm-chip-bad')
+                + chip(watchItems.length, 'watch', 'pfm-chip')
                 + (dataItem ? '<span class="badge text-bg-warning">stale prices</span>' : ''),
             detailHtml: `
                 <div class="fw-semibold mb-1">Price signals</div>
@@ -5488,3 +5488,25 @@ function openChatWithContext(threadName, openingMessage) {
 }
 
 // ---------------------------------------------------------------------------
+// Icon-only buttons and links carry their meaning in `title`, which screen
+// readers don't reliably announce. Copy it to aria-label wherever the control
+// has no visible text, on load and for everything rendered later.
+function labelIconControls(root) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('button[title]:not([aria-label]), a[title]:not([aria-label])').forEach(el => {
+        if (!el.textContent.trim()) el.setAttribute('aria-label', el.getAttribute('title'));
+    });
+}
+window.labelIconControls = labelIconControls;
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+    document.addEventListener('DOMContentLoaded', () => {
+        labelIconControls(document.body);
+        let queued = false;
+        new MutationObserver(() => {
+            // Batch bursts of re-renders into one pass per frame.
+            if (queued) return;
+            queued = true;
+            requestAnimationFrame(() => { queued = false; labelIconControls(document.body); });
+        }).observe(document.body, { childList: true, subtree: true });
+    });
+}

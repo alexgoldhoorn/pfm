@@ -225,9 +225,8 @@ function createPageManager() {
                 const pnlCard = el('holdingsPnlCard');
                 const pnlEl = el('holdingsTotalPnl');
                 if (pnlEl) pnlEl.textContent = `${pnl >= 0 ? '+' : ''}${fmtEurWhole(pnl)} (${pnlPct >= 0 ? '+' : ''}${fmt(pnlPct)}%)`;
-                if (pnlCard) {
-                    pnlCard.className = `card text-white ${pnl >= 0 ? 'bg-success' : 'bg-danger'}`;
-                }
+                // Neutral tile; only the signed figure takes the gain/loss colour.
+                if (pnlCard) pnlCard.dataset.tone = pnl >= 0 ? 'pos' : 'neg';
 
                 setupRebalanceTargets(holdings);
 
@@ -497,9 +496,7 @@ function createPageManager() {
                 el('dashPnlPct').textContent = '(' + fmtPct(totalPnlPct) + ')';
             }
             const pnlCard = el('dashPnlCard');
-            if (pnlCard) {
-                pnlCard.style.background = totalPnl >= 0 ? '#198754' : '#dc3545';
-            }
+            if (pnlCard) pnlCard.dataset.tone = totalPnl >= 0 ? 'pos' : 'neg';
 
             if (el('totalAssets')) el('totalAssets').textContent = openPositions;
             // Per-asset-type breakdown (e.g. "12 stock · 19 etf · 4 index · 10 crypto")

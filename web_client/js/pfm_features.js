@@ -1211,6 +1211,11 @@ function createNavigationManager() {
             };
             const titleEl = document.getElementById('mobilePageTitle');
             if (titleEl) titleEl.textContent = PAGE_TITLES[pageName] || pageName;
+            // Screen readers hear the page change; the tab title names it too.
+            const pageTitle = PAGE_TITLES[pageName] || pageName;
+            const live = document.getElementById('pfmLiveRegion');
+            if (live) live.textContent = pageTitle;
+            document.title = pageTitle + ' · Portfolio Management';
 
             this.currentPage = pageName;
         },

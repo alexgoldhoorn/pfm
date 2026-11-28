@@ -1425,7 +1425,7 @@ async function _loadCashflow() {
         if (el('cfRest')) el('cfRest').innerHTML = eur(d.by_category.rest);
         if (el('cfNet')) el('cfNet').innerHTML = eur(d.net_monthly_eur);
         const card = el('cfNetCard');
-        if (card) card.style.background = d.net_monthly_eur >= 0 ? '#0d6efd' : '#dc3545';
+        if (card) card.dataset.tone = d.net_monthly_eur >= 0 ? 'pos' : 'neg';
         if (!d.items.length) {
             body.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">No entries yet. Add income and expenses below.</td></tr>';
             return d;
@@ -1718,10 +1718,8 @@ async function loadDashboardReturn(period) {
                 irrEl.textContent = 'Time-weighted, ' + anPeriodLabel(period);
                 irrEl.title = METRIC_HELP.periodReturn;
             } else if (d.money_weighted_irr_pct != null) {
-                // Plain white text: the tile itself is already green/red, so a
-                // text-success span here was green-on-green and unreadable.
                 const irrN = parseFloat(d.money_weighted_irr_pct);
-                irrEl.innerHTML = '<span class="fw-semibold">' + (irrN >= 0 ? '+' : '') + irrN.toFixed(1) + '% a year</span> money-weighted';
+                irrEl.innerHTML = 'IRR <span class="fw-semibold">' + (irrN >= 0 ? '+' : '') + irrN.toFixed(1) + '% a year</span>';
                 irrEl.title = METRIC_HELP.irr;
             } else {
                 irrEl.textContent = '';

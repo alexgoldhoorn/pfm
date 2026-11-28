@@ -53,9 +53,7 @@ body {
     transition: box-shadow 0.15s ease-in-out;
 }
 
-.card:hover {
-    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
-}
+/* No hover lift: cards are containers, not buttons. */
 
 /* Keep card-title legible on coloured card backgrounds */
 .card.bg-primary .card-title,
@@ -544,7 +542,7 @@ body {
     color: inherit;
     padding: 0 0.3rem;
     border-radius: 0.25rem;
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     overflow-wrap: anywhere;
 }
 .chat-typing {
@@ -782,8 +780,9 @@ body {
 .app-sidebar {
     width: 220px;
     flex: 0 0 220px;
-    background: var(--bs-primary, #0d6efd);
-    color: #fff;
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    border-right: 1px solid var(--bs-border-color);
     display: flex;
     flex-direction: column;
     position: fixed;
@@ -799,7 +798,7 @@ body {
     font-weight: 700;
     line-height: 1.5;
     padding: 1rem 0.75rem 0.75rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+    border-bottom: 1px solid var(--bs-border-color);
     white-space: nowrap;
 }
 
@@ -810,11 +809,11 @@ body {
 
 /* Small uppercase section labels grouping the nav links */
 .sidebar-section {
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.45);
+    color: var(--bs-secondary-color);
     padding: 0.6rem 1rem 0.2rem;
 }
 /* On the light offcanvas (mobile), section labels need a darker tint */
@@ -831,16 +830,16 @@ body {
     background: none;
     border: none;
     text-align: left;
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.5);
-    padding: 0.6rem 1rem 0.25rem;
+    color: var(--bs-secondary-color);
+    padding: 0.75rem 1rem 0.25rem;
     cursor: pointer;
 }
 .sidebar-section-toggle:hover {
-    color: #fff;
+    color: var(--bs-body-color);
 }
 .offcanvas .sidebar-section-toggle {
     color: rgba(0, 0, 0, 0.45);
@@ -860,30 +859,36 @@ body {
     transform: rotate(-90deg);
 }
 
-.sidebar-nav-link {
+/* Nav links: neutral text, a tinted pill for hover and the current page.
+   Same look in the desktop sidebar and the mobile offcanvas. */
+.sidebar-nav-link,
+.offcanvas .sidebar-nav-link {
     display: block;
-    color: rgba(255, 255, 255, 0.85);
+    color: var(--bs-body-color);
     text-decoration: none;
-    padding: 0.6rem 1rem;
+    padding: 0.5rem 0.75rem;
+    margin: 0.0625rem 0.5rem;
+    border-radius: 0.375rem;
     font-size: 0.92rem;
-    border-left: 3px solid transparent;
-    transition: background 0.12s ease, border-color 0.12s ease;
+    border-left: 0;
+    transition: background 0.12s ease;
 }
 
-.sidebar-nav-link:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: #fff;
+.sidebar-nav-link:hover,
+.offcanvas .sidebar-nav-link:hover {
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-body-color);
 }
 
-.sidebar-nav-link.active {
-    background: rgba(255, 255, 255, 0.15);
-    border-left-color: #fff;
-    color: #fff;
+.sidebar-nav-link.active,
+.offcanvas .sidebar-nav-link.active {
+    background: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
     font-weight: 600;
 }
 
 .sidebar-footer {
-    border-top: 1px solid rgba(255, 255, 255, 0.15);
+    border-top: 1px solid var(--bs-border-color);
     padding: 0.5rem 0;
 }
 
@@ -929,17 +934,6 @@ body {
     }
 }
 
-/* Offcanvas sidebar nav links reuse the same look on a dark background */
-.offcanvas .sidebar-nav-link {
-    color: var(--bs-body-color);
-    border-left-color: transparent;
-}
-.offcanvas .sidebar-nav-link:hover,
-.offcanvas .sidebar-nav-link.active {
-    background: rgba(13, 110, 253, 0.1);
-    color: var(--bs-primary, #0d6efd);
-    border-left-color: var(--bs-primary, #0d6efd);
-}
 
 /* Dark mode: offcanvas section toggles were hardcoded dark — invisible on dark bg */
 [data-bs-theme="dark"] .offcanvas .sidebar-section-toggle {
@@ -947,15 +941,6 @@ body {
 }
 [data-bs-theme="dark"] .offcanvas .sidebar-section-toggle:hover {
     color: rgba(255, 255, 255, 0.9);
-}
-[data-bs-theme="dark"] .offcanvas .sidebar-nav-link {
-    color: rgba(255, 255, 255, 0.85);
-}
-[data-bs-theme="dark"] .offcanvas .sidebar-nav-link:hover,
-[data-bs-theme="dark"] .offcanvas .sidebar-nav-link.active {
-    background: rgba(13, 110, 253, 0.2);
-    color: #6ea8fe;
-    border-left-color: #6ea8fe;
 }
 
 /* Dark mode: desktop sidebar section toggles — bump opacity for legibility */
@@ -1000,7 +985,7 @@ body {
     --viz-neutral: #8a94a3; --viz-other: #b8bec7;
     --viz-cost: #8a94a3;
     --viz-surface: var(--bs-body-bg, #fff);
-    --viz-good: #16a34a; --viz-bad: #dc2626; --viz-ok: #b45309;
+    --viz-good: #15803d; --viz-bad: #dc2626; --viz-ok: #b45309;
 }
 [data-bs-theme="dark"] {
     --viz-1: #3987e5; --viz-2: #d95926; --viz-3: #199e70; --viz-4: #c98500;
@@ -1043,6 +1028,36 @@ body {
 .pfm-legend-note { font-size: .78rem; color: var(--bs-secondary-color); padding: 4px 4px 0; }
 .pfm-dim { opacity: .3; }
 
+/* KPI tiles: neutral cards. Colour is kept for meaning only: the signed
+   figure in a tile whose data-tone is pos/neg (set from JS). The lead tile
+   carries the one number to read first. */
+:root {
+    --pfm-pos: #146c43; --pfm-neg: #b02a37;
+}
+[data-bs-theme="dark"] {
+    --pfm-pos: #75b798; --pfm-neg: #ea868f;
+}
+.kpi-card {
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    border: 1px solid var(--bs-border-color-translucent);
+    box-shadow: none;
+}
+.kpi-card .kpi-label,
+.kpi-card .kpi-sub,
+.kpi-card .opacity-75 { color: var(--bs-secondary-color); opacity: 1; }
+.kpi-card .bi { color: var(--bs-secondary-color); }
+.kpi-card[data-tone="pos"] .kpi-value,
+.kpi-card[data-tone="pos"] .fs-4,
+.kpi-card[data-tone="pos"] .fs-5,
+.kpi-card[data-tone="pos"] .fs-6 { color: var(--pfm-pos); }
+.kpi-card[data-tone="neg"] .kpi-value,
+.kpi-card[data-tone="neg"] .fs-4,
+.kpi-card[data-tone="neg"] .fs-5,
+.kpi-card[data-tone="neg"] .fs-6 { color: var(--pfm-neg); }
+.kpi-card-lead { border-color: var(--bs-primary-border-subtle); }
+.kpi-card-lead .kpi-value { font-size: 1.85rem; }
+
 /* Dashboard: KPI tiles */
 .kpi-value { font-size: 1.55rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; white-space: nowrap; }
 .kpi-sub { font-size: .8rem; opacity: .85; line-height: 1.35; }
@@ -1080,7 +1095,7 @@ body {
    is always paired with a word, never the only carrier of the verdict. */
 .pfm-metric {
     height: 100%; padding: .65rem .8rem; border-radius: .5rem;
-    border: 1px solid var(--bs-border-color); border-left: 4px solid var(--viz-neutral);
+    border: 1px solid var(--bs-border-color);
     font-variant-numeric: tabular-nums;
 }
 .pfm-metric-label { font-size: .75rem; color: var(--bs-secondary-color); text-transform: uppercase; letter-spacing: .04em; }
@@ -1088,30 +1103,26 @@ body {
 .pfm-metric-rating { font-size: .75rem; font-weight: 600; }
 .pfm-metric-rating::before { content: "\25CF"; margin-right: .3em; }
 .pfm-metric-sub { font-size: .75rem; color: var(--bs-secondary-color); }
-.pfm-metric-good { border-left-color: var(--viz-good); }
 .pfm-metric-good .pfm-metric-rating { color: var(--viz-good); }
-.pfm-metric-ok { border-left-color: var(--viz-ok); }
 .pfm-metric-ok .pfm-metric-rating { color: var(--viz-ok); }
-.pfm-metric-bad { border-left-color: var(--viz-bad); }
 .pfm-metric-bad .pfm-metric-rating { color: var(--viz-bad); }
 .pfm-metric-neutral .pfm-metric-rating,
 .pfm-metric-low .pfm-metric-rating { color: var(--bs-secondary-color); }
-.pfm-metric-low { border-left-style: dashed; }
+.pfm-metric-low { border-style: dashed; }
 
 /* Dialogs: result box (see showResultDialog in pfm_core.js) */
 .pfm-stats { display: flex; flex-wrap: wrap; gap: .5rem; }
 .pfm-stat {
     flex: 1 1 90px; min-width: 90px; padding: .5rem .6rem; border-radius: .5rem;
-    background: var(--bs-tertiary-bg); border-left: 3px solid var(--bs-border-color);
+    background: var(--bs-tertiary-bg);
     font-variant-numeric: tabular-nums;
 }
 .pfm-stat-value { font-size: 1.35rem; font-weight: 700; line-height: 1.1; }
 .pfm-stat-label { font-size: .75rem; color: var(--bs-secondary-color); }
-.pfm-stat-good { border-left-color: var(--viz-good); }
-.pfm-stat-bad { border-left-color: var(--viz-bad); }
-.pfm-stat-warn { border-left-color: var(--bs-warning); }
-.pfm-stat-info { border-left-color: var(--viz-1); }
-.pfm-stat-muted { border-left-color: var(--viz-neutral); }
+.pfm-stat-good .pfm-stat-value { color: var(--pfm-pos); }
+.pfm-stat-bad .pfm-stat-value { color: var(--pfm-neg); }
+.pfm-stat-warn .pfm-stat-value { color: var(--bs-warning-text-emphasis); }
+.pfm-stat-muted .pfm-stat-value { color: var(--bs-secondary-color); }
 .pfm-facts { font-size: .875rem; }
 .pfm-fact { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-bottom: 1px dashed var(--bs-border-color); }
 .pfm-fact:last-child { border-bottom: 0; }
@@ -1130,6 +1141,7 @@ svg[tabindex]:focus-visible { outline: 2px solid var(--viz-1); outline-offset: 4
 @media (max-width: 575.98px) {
     .page-content > .d-flex.justify-content-between:first-child > div:first-child { flex: 1 1 100%; }
     .kpi-value { font-size: 1.3rem; }
+    .kpi-card-lead .kpi-value { font-size: 1.55rem; }
     .pfm-donut-svg { width: 150px; }
     .pfm-legend { min-width: 0; flex-basis: 100%; }
     .pfm-stat { flex-basis: calc(50% - .25rem); }
@@ -1207,3 +1219,33 @@ svg[tabindex]:focus-visible { outline: 2px solid var(--viz-1); outline-offset: 4
     }
     .bg-seed-table td.bg-seed-reason { grid-column: 2; }
 }
+
+/* Section: Focus, skip link, reduced motion. One visible ring for every
+   keyboard-focusable control, on light and dark surfaces alike. */
+a:focus-visible, button:focus-visible, summary:focus-visible,
+[tabindex]:focus-visible, .sidebar-nav-link:focus-visible, .btn:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 2px;
+    box-shadow: none;
+}
+#mainContent:focus { outline: none; }
+.pfm-skip-link {
+    position: absolute; left: 0.75rem; top: -3rem; z-index: 2100;
+    padding: 0.5rem 0.75rem; border-radius: 0.375rem;
+    background: var(--bs-body-bg); color: var(--bs-body-color);
+    border: 1px solid var(--bs-border-color);
+}
+.pfm-skip-link:focus { top: 0.75rem; }
+@media (prefers-reduced-motion: reduce) {
+    .nav-link, .sect-chevron, .sidebar-nav-link, .card,
+    .pfm-donut-arc, .pfm-legend-row { transition: none; }
+    html { scroll-behavior: auto; }
+}
+
+/* Count chips (price signals): quiet tinted pills; the word carries meaning. */
+.pfm-chip {
+    font-weight: 600; background: var(--bs-secondary-bg); color: var(--bs-body-color);
+    border: 1px solid var(--bs-border-color);
+}
+.pfm-chip-good { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); border-color: var(--bs-success-border-subtle); }
+.pfm-chip-bad { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); border-color: var(--bs-danger-border-subtle); }
