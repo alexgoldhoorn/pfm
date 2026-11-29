@@ -26,6 +26,29 @@ the cache, one request does one DB validation/`last_used` update instead of two.
 ## Positions & corporate actions (`portf_manager/positions.py`)
 `compute_positions(transactions, key=...)` — single source of truth. Processes **chronologically**. Stock splits: `split` tx stores ratio in `quantity` (2-for-1=2.0; reverse=0.1), scales held quantity, cost unchanged. All holdings/analytics endpoints delegate to it.
 
+**Trade currency vs asset currency.** `transactions.currency` can differ from
+`assets.currency`: EUR trades on an asset whose ISIN resolved to a London
+listing priced in USD or GBP. `compute_positions` just adds `total_amount`, so:
+- Where `cost` is read as being **in the asset's currency** (avg cost, native
+  P/L, `cost × fx(asset currency)`), use `native_positions(db, txs)` (or
+  `native_transactions(db, txs)` before your own replay). It converts each
+  mismatched buy/sell at the trade-date cross via EUR
+  (`market.get_fx_eur_on`). Pence (`GBX`/`GBp`) is a fixed ÷100, no FX.
+- Where cost is wanted **in EUR**, convert each row from its **own** currency
+  (`services.performance.to_eur_transactions`, as `/portfolios/values`,
+  performance and attribution do). Never multiply a native cost by the
+  asset's FX when the trades weren't in that currency.
+- A conversion that used a fallback rate (`get_fx_eur_on` stale) sets
+  `fx_approximate` on the row and `cost_approximate` on the position;
+  `/portfolios/holdings` returns it per row (+ `summary.cost_approximate_count`)
+  and the Holdings table / MCP prefix the avg cost with `≈`. Never drop it.
+- The IRPF FIFO (`TaxCalculator._replay_symbol_transactions`) runs on
+  `native_transactions` too, so lots are in the asset's currency and
+  `_lot_eur_amounts` (asset FX at each leg's date) gives back the EUR actually
+  paid and received.
+- Leftover own replays not converted: `cli.py` positions table (may run over
+  the HTTP client) — prefer the holdings endpoint there.
+
 ## Important Gotchas
 - **`_TX_COLS` uses f-strings**: queries in `database.py` are
   `f"""SELECT {self._TX_COLS}..."""`; the `f` prefix is load-bearing. Never run

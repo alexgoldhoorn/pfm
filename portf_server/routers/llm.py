@@ -645,7 +645,7 @@ class EnhancedChatEngine:
         warnings = []
 
         try:
-            from portf_manager.positions import compute_positions
+            from portf_manager.positions import compute_positions, native_positions
 
             try:
                 from .portfolios import _get_fx_rate as _fx
@@ -656,7 +656,9 @@ class EnhancedChatEngine:
 
             # Current open positions (chronological, split-aware)
             all_txns = db.get_all_transactions()
-            pos_map, realised = compute_positions(all_txns)
+            # Cost in each asset's currency; realised in the trades' amounts.
+            pos_map, _ = native_positions(db, all_txns)
+            _, realised = compute_positions(all_txns)
             positions = []
             total_value_eur = total_cost_eur = 0.0
             for aid, p in pos_map.items():
@@ -759,7 +761,7 @@ class EnhancedChatEngine:
     def _build_compact_context(self, db: Database) -> str:
         """Build a brief portfolio summary for the tool-path system message."""
         try:
-            from portf_manager.positions import compute_positions
+            from portf_manager.positions import compute_positions, native_positions
 
             try:
                 from portf_server.routers.portfolios import _get_fx_rate as _fx
@@ -769,7 +771,9 @@ class EnhancedChatEngine:
                     return 1.0
 
             txns = db.get_all_transactions()
-            pos_map, realised = compute_positions(txns)
+            # Cost in each asset's currency; realised in the trades' amounts.
+            pos_map, _ = native_positions(db, txns)
+            _, realised = compute_positions(txns)
             total_value = total_cost = 0.0
             top_holdings = []
             for aid, p in pos_map.items():

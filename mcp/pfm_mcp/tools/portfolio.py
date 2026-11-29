@@ -80,7 +80,8 @@ def portfolio_holdings(
         lines.append(
             f"  {h['symbol']:12s} [{h['asset_type']:6s}]"
             f"  {h['quantity']:>12.4f} units"
-            f"  avg {_fmt_currency(h['avg_price'], h['currency'])}"
+            f"  avg {'≈' if h.get('cost_approximate') else ''}"
+            f"{_fmt_currency(h['avg_price'], h['currency'])}"
             f"  now {_fmt_currency(h['current_price'], h['currency'])}"
             f"  value {_fmt_currency(h['total_value'], h['currency'])}"
             f"  P&L {pnl_sign}{_fmt_currency(h['pnl_amount'], h['currency'])} ({pnl_sign}{h['pnl_pct']:.1f}%)"

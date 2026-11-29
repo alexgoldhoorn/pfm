@@ -11,6 +11,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException
 
 from portf_manager import market
+from portf_manager.positions import native_transactions
 
 from ..dependencies import get_database
 from portf_manager.database import Database
@@ -40,7 +41,9 @@ def public_summary(db: Database = Depends(get_database)) -> dict:
 
     # Build open positions (value in EUR only used for ratios — never returned)
     positions: dict = {}
-    for tx in db.get_all_transactions():
+    # Trades in another currency than their asset's are converted to the
+    # asset's currency at trade-date FX, so cost × the asset's FX is right.
+    for tx in native_transactions(db, db.get_all_transactions()):
         aid = tx["asset_id"]
         t = tx["transaction_type"].lower()
         qty = float(tx["quantity"])

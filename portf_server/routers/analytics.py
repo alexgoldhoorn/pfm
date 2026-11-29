@@ -57,7 +57,7 @@ from portf_manager.services.risk_metrics import (
     daily_realised_gains,
 )
 from portf_manager.tax_calculator import TaxCalculator
-from portf_manager.positions import compute_positions
+from portf_manager.positions import compute_positions, native_positions
 from portf_manager.cache import cached
 from portf_manager.services.price_updater import (
     _CRYPTO_YF_OVERRIDES,
@@ -298,8 +298,10 @@ def _compute_positions(db):
     """Return {asset_id: {quantity, cost}} for open positions, plus realised P&L.
 
     Delegates to the shared chronological helper (handles buy/sell/splits).
+    ``cost`` is in the asset's currency: trades in another currency are
+    converted at their trade-date FX first (``native_positions``).
     """
-    return compute_positions(db.get_all_transactions())
+    return native_positions(db, db.get_all_transactions())
 
 
 # ── Dividends ────────────────────────────────────────────────────────────────
@@ -1864,7 +1866,7 @@ def dq_reconciliation(
 
         # Invested value: held quantity × latest stored price (EUR-converted).
         # Falls back to cost basis when no price is stored.
-        positions, _ = compute_positions(txns)
+        positions, _ = native_positions(db, txns)
         invested_value = 0.0
         for asset_id_key, pos in positions.items():
             if pos["quantity"] <= 0:

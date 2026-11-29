@@ -13,7 +13,7 @@ import logging
 
 from portf_manager import market
 from portf_manager.database import Database
-from portf_manager.positions import compute_positions
+from portf_manager.positions import compute_positions, native_positions
 from portf_manager.services.cash_ledger import cash_by_portfolio
 from portf_manager.services.movers import compute_movers
 from ..dependencies import get_database, reuses_connection
@@ -407,11 +407,20 @@ def get_holdings(
 
     When ``portfolio_id`` is given, positions are computed from only that
     broker's transactions (a multi-broker asset shows just that broker's slice).
+
+    ``avg_price``, ``cost_basis`` and ``pnl_*`` are in the asset's currency: a
+    trade recorded in another currency (EUR buys of a USD listing) is converted
+    at its trade-date FX first. ``cost_approximate`` is True when such a
+    conversion had to use a fallback rate instead of the trade-date one.
+    ``summary.total_cost`` is each native cost at today's rate (unchanged), so
+    EUR and native P/L percentages agree; the trade-date EUR cost lives in
+    ``/portfolios/values``.
     """
     transactions = database.get_all_transactions(portfolio_id=portfolio_id)
 
-    # Shared chronological position helper (handles buy/sell/splits).
-    positions, _ = compute_positions(transactions)
+    # Shared chronological position helper (handles buy/sell/splits), with
+    # every trade first converted to its asset's currency.
+    positions, _ = native_positions(database, transactions)
 
     def to_eur(amount: float, currency: str) -> float:
         if amount == 0.0:
@@ -462,6 +471,7 @@ def get_holdings(
                 "total_value_eur": round(total_value_eur, 2),
                 "pnl_amount": round(pnl_amount, 2),
                 "pnl_pct": round(pnl_pct, 2),
+                "cost_approximate": bool(data.get("cost_approximate")),
             }
         )
 
@@ -473,6 +483,7 @@ def get_holdings(
             "total_value": round(grand_total_value_eur, 2),
             "total_cost": round(grand_total_cost_eur, 2),
             "total_pnl": round(grand_total_value_eur - grand_total_cost_eur, 2),
+            "cost_approximate_count": sum(1 for h in result if h["cost_approximate"]),
             "total_pnl_pct": round(
                 (
                     (grand_total_value_eur - grand_total_cost_eur)
