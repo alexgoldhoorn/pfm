@@ -37,10 +37,8 @@ function renderDashTopPositions() {
         const pnlAmt = parseFloat(h.pnl_amount || 0);
         const metric = isTotal ? pnlAmt : pnlPct;
         const cls = metric >= 0 ? 'text-success' : 'text-danger';
-        // TODO(ux8 merge): Fmt.pct / Fmt.signed from feat/ux8-polish; until then pfmTrueMinus writes the true minus.
-        const txt = pfmTrueMinus(isTotal
-            ? (metric >= 0 ? '+' : '') + metric.toLocaleString(Fmt.loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-            : (metric >= 0 ? '+' : '') + metric.toLocaleString(Fmt.loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%');
+        // Signed with the true minus (The One Minus Rule).
+        const txt = isTotal ? Fmt.signed(metric, 2, { plus: true }) : Fmt.pct(metric, 2, { plus: true });
         const name = h.name || h.symbol || '';
         return `
         <tr>
@@ -306,9 +304,7 @@ function renderDashKpis(s) {
     }
     if (el('dashPnlPct')) {
         const n = parseFloat(k.pnl_pct) || 0;
-        // TODO(ux8 merge): Fmt.pct / Fmt.signed from feat/ux8-polish; until then pfmTrueMinus writes the true minus.
-        el('dashPnlPct').textContent = hasPnl
-            ? '(' + pfmTrueMinus((n >= 0 ? '+' : '') + n.toLocaleString(Fmt.loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + '%)' : '';
+        el('dashPnlPct').textContent = hasPnl ? '(' + Fmt.pct(n, 2, { plus: true }) + ')' : '';
     }
     // The tile's tone follows its Return value, set by loadDashboardReturn
     // once that value exists (never on a dash).

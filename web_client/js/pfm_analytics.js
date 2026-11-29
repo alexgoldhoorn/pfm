@@ -2209,8 +2209,7 @@ async function loadDashboardReturn(period) {
             return;
         }
         const n = parseFloat(pct);
-        // TODO(ux8 merge): Fmt.pct / Fmt.signed from feat/ux8-polish; until then pfmTrueMinus writes the true minus.
-        el.textContent = pfmTrueMinus((n >= 0 ? '+' : '') + n.toFixed(2) + '%');
+        el.textContent = Fmt.pct(n, 2, { plus: true });
         if (card && n !== 0) card.dataset.tone = n > 0 ? 'pos' : 'neg';
         el.title = (period && period !== 'all')
             ? 'Change over the selected period (from daily snapshots)'
