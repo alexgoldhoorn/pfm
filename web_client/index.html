@@ -2538,8 +2538,9 @@
                     </div>
 
                     <div class="row g-4">
-                        <!-- Inputs Panel -->
-                        <div class="col-12 col-lg-4">
+                        <!-- Inputs Panel (after the chart on a phone: the
+                             results column takes order-first below lg) -->
+                        <div class="col-12 col-lg-4" id="fcInputsCol">
 
                             <!-- Saved scenarios Card -->
                             <div class="card mb-3" id="fcScenariosCard">
@@ -2572,7 +2573,7 @@
                                             <div class="col-7 pfm-w-amount">
                                                 <div class="input-group input-group-sm">
                                                     <span class="input-group-text"><i class="bi bi-currency-euro"></i></span>
-                                                    <input type="number" class="form-control" id="fcCashAmount" value="0" min="0" step="1000" placeholder="0">
+                                                    <input type="text" inputmode="decimal" autocomplete="off" class="form-control text-end pfm-eur-input" id="fcCashAmount" value="0" placeholder="0">
                                                 </div>
                                             </div>
                                             <div class="col-5 pfm-w-pct">
@@ -2592,7 +2593,7 @@
                                             <div class="col-7 pfm-w-amount">
                                                 <div class="input-group input-group-sm">
                                                     <span class="input-group-text"><i class="bi bi-currency-euro"></i></span>
-                                                    <input type="number" class="form-control" id="fcStocksAmount" value="0" min="0" step="1000" placeholder="Loading…">
+                                                    <input type="text" inputmode="decimal" autocomplete="off" class="form-control text-end pfm-eur-input" id="fcStocksAmount" value="0" placeholder="Loading…">
                                                 </div>
                                             </div>
                                             <div class="col-5 pfm-w-pct">
@@ -2622,7 +2623,7 @@
                                             <div class="col-5 pfm-w-amount">
                                                 <div class="input-group input-group-sm">
                                                     <span class="input-group-text"><i class="bi bi-currency-euro"></i></span>
-                                                    <input type="number" class="form-control" id="fcStocksContribution" value="0" min="0" step="50">
+                                                    <input type="text" inputmode="decimal" autocomplete="off" class="form-control text-end pfm-eur-input" id="fcStocksContribution" value="0">
                                                 </div>
                                             </div>
                                         </div>
@@ -2645,7 +2646,7 @@
                                             <div class="col-7 pfm-w-amount">
                                                 <div class="input-group input-group-sm">
                                                     <span class="input-group-text"><i class="bi bi-currency-euro"></i></span>
-                                                    <input type="number" class="form-control" id="fcBondsAmount" value="0" min="0" step="1000" placeholder="0">
+                                                    <input type="text" inputmode="decimal" autocomplete="off" class="form-control text-end pfm-eur-input" id="fcBondsAmount" value="0" placeholder="0">
                                                 </div>
                                             </div>
                                             <div class="col-5 pfm-w-pct">
@@ -2672,7 +2673,7 @@
                                         <label for="fcMortgagePrincipal" class="form-label small">Outstanding balance (EUR)</label>
                                         <div class="input-group input-group-sm pfm-w-amount">
                                             <span class="input-group-text"><i class="bi bi-currency-euro"></i></span>
-                                            <input type="number" class="form-control" id="fcMortgagePrincipal" value="0" min="0" step="1000">
+                                            <input type="text" inputmode="decimal" autocomplete="off" class="form-control text-end pfm-eur-input" id="fcMortgagePrincipal" value="0">
                                         </div>
                                     </div>
                                     <div class="mb-3">
@@ -2686,7 +2687,7 @@
                                         <label for="fcMonthlyPayment" class="form-label small">Monthly payment (EUR)</label>
                                         <div class="input-group input-group-sm pfm-w-amount">
                                             <span class="input-group-text"><i class="bi bi-currency-euro"></i></span>
-                                            <input type="number" class="form-control" id="fcMonthlyPayment" value="0" min="0" step="50">
+                                            <input type="text" inputmode="decimal" autocomplete="off" class="form-control text-end pfm-eur-input" id="fcMonthlyPayment" value="0">
                                         </div>
                                         <div class="form-text" id="fcMortgageMinNote">Leave at 0 if no mortgage.</div>
                                     </div>
@@ -2733,18 +2734,27 @@
                                         </select>
                                     </div>
 
-                                    <button class="btn btn-primary" id="fcRunBtn">
-                                        <i class="bi bi-play-fill me-1"></i>Run forecast
-                                    </button>
+                                    <p class="small text-muted mb-0" id="fcLiveNote"><i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>The chart and results update as you change any input.</p>
                                 </div>
+                            </div>
+
+                            <!-- The result follows you through the inputs while the
+                                 chart is scrolled away -->
+                            <div class="fc-sticky-sum" id="fcStickySum" hidden>
+                                <div class="fc-sticky-text">
+                                    <span class="text-muted">Year <span id="fcStickyYear">30</span>, mean</span>
+                                    <strong class="pfm-amt" id="fcStickyNw">—</strong>
+                                    <span class="text-muted small d-block" id="fcStickyRange"></span>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-primary flex-shrink-0" id="fcStickyChartBtn">See chart</button>
                             </div>
 
                         </div>
 
                         <!-- Chart + Summary -->
-                        <div class="col-12 col-lg-8 d-flex flex-column gap-4 fc-results-col">
+                        <div class="col-12 col-lg-8 d-flex flex-column gap-4 fc-results-col order-first order-lg-0">
                             <!-- Chart Card -->
-                            <div class="card">
+                            <div class="card" id="fcChartCard">
                                 <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
                                     <span><i class="bi bi-bar-chart-line me-2 text-secondary"></i>Net worth projection</span>
                                     <div class="d-flex flex-wrap column-gap-3 row-gap-1 align-items-center" style="font-size:0.8rem;">
@@ -2760,7 +2770,7 @@
                                         <div class="d-flex align-items-center justify-content-center h-100 text-muted" id="fcChartPlaceholder" style="min-height:340px;">
                                             <div class="text-center">
                                                 <i class="bi bi-graph-up-arrow fs-1 d-block mb-2 opacity-50"></i>
-                                                Set the inputs and choose <strong>Run forecast</strong>
+                                                Drawing the projection from your inputs…
                                             </div>
                                         </div>
                                         <svg id="fcChartSvg" width="100%" style="display:none; overflow:visible;"></svg>

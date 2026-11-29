@@ -2070,3 +2070,45 @@ body.pfm-cmdk-open { overflow: hidden; }
 .pfm-corr-wrap { overflow-x: auto; }
 /* Wealth Simulator refresh link button: 24px target. */
 #fcRefreshBtn { min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center; }
+
+/* ==========================================================================
+   UX round 6, robust (2026-11-29): Undo toast, startup states, Wealth
+   Simulator on a phone.
+   ========================================================================== */
+/* Undo toast: one line, message then the action. No header: it is a
+   receipt, not a status. Opaque (the stock toast is 85% see-through, and
+   with no header the page behind showed through the words), with a hairline
+   so it separates from a page of the same colour. Its buttons keep a 24px+
+   target. */
+.pfm-toast-action {
+    --bs-toast-bg: var(--bs-body-bg);
+    border: var(--bs-border-width) solid var(--bs-border-color-translucent);
+}
+.pfm-toast-action .toast-body { padding: .5rem .5rem .5rem .75rem; }
+.pfm-toast-action .pfm-toast-msg { min-width: 0; overflow-wrap: anywhere; }
+.pfm-toast-action .pfm-toast-act { min-height: 28px; }
+.pfm-toast-action .btn-close { min-width: 24px; min-height: 24px; }
+/* Startup: while the stored key is checked the shell shows, its pages and
+   navigation wait (nav is inert, the pages are hidden). */
+.app-shell.pfm-booting .page-content { display: none !important; }
+.app-shell.pfm-booting .app-sidebar,
+.app-shell.pfm-booting .mobile-topbar { opacity: .55; }
+.pfm-startup { padding: 1rem 0; }
+.pfm-startup-error { max-width: 34rem; margin: 12vh auto 0; text-align: center; }
+.pfm-startup-error .pfm-startup-icon { font-size: 2.5rem; color: var(--bs-secondary-color); display: block; margin-bottom: .75rem; }
+.pfm-startup-error h1:focus { outline: none; }
+/* Wealth Simulator: amount fields hold grouped text, aligned like figures. */
+.pfm-eur-input { font-variant-numeric: tabular-nums; }
+/* The result stays in view at the bottom while the inputs scroll and the
+   chart is out of sight (an IntersectionObserver hides it otherwise). */
+.fc-sticky-sum {
+    position: sticky; bottom: 0; z-index: 5;
+    display: flex; align-items: center; gap: .75rem;
+    margin: 0 -.25rem; padding: .5rem .75rem calc(.5rem + env(safe-area-inset-bottom));
+    background: var(--bs-body-bg); border: var(--bs-border-width) solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius) var(--bs-border-radius) 0 0;
+    box-shadow: 0 -4px 12px rgba(0, 0, 0, .08);
+}
+.fc-sticky-sum[hidden] { display: none; }
+.fc-sticky-sum .fc-sticky-text { flex: 1 1 auto; min-width: 0; line-height: 1.3; }
+.fc-sticky-sum .fc-sticky-text strong { font-variant-numeric: tabular-nums; }

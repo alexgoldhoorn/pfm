@@ -191,13 +191,37 @@ to be.
   investment gains, interest paid. `forecastTileTones(finalData, gains)` sets
   `data-tone` only on a signed figure (gains either way, a net worth only when
   negative); the old `#fcRangeRow` with yellow/green bordered cards is gone.
-  "Run forecast" is a normal-width primary button. Presentation only: the
-  projection is untouched.
+  Presentation only: the projection is untouched.
+- **Live results, phone order, grouped amounts (2026-11-29, UX round 6).**
+  There is no Run button any more: the JS projection is local and takes a few
+  milliseconds, so any `input`/`change` inside `#fcInputsCol` redraws after
+  `FORECAST_AUTORUN_MS` (400 ms) of quiet (`scheduleForecast()`), and so do
+  the programmatic fills ("Fill from my data", "Use my history", the
+  holdings refresh icon). The Settings card ends with a muted line saying so.
+  Typing in the scenario name and ticking a goal (that redraws at once) are
+  not counted as input changes. Below lg the results column comes first
+  (`order-first order-lg-0`): chart and result tiles, then the inputs. A
+  `#fcStickySum` bar at the end of the input column (`position: sticky;
+  bottom: 0`) repeats the mean net worth at the horizon and its likely range
+  with a "See chart" button; an IntersectionObserver shows it only while
+  neither the chart card nor the tiles are on screen (on a phone and on a
+  short desktop window alike). The six euro fields (cash, stocks, monthly
+  contribution, bonds, mortgage balance and payment) are
+  `type="text" inputmode="decimal"` (`.pfm-eur-input`) and show thousands
+  separators in the number-format setting (`formatEuroAmount`, on blur and
+  after every programmatic fill). They are always read through
+  `parseEuroAmount(text)` (pure, tested), never `parseFloat`: both "." and
+  "," → the later is the decimal mark; one kind repeated → thousands; a
+  single mark followed by exactly three digits → thousands ("2.500",
+  "12,345"), otherwise a decimal ("99,9"). `collectInputs()` returns plain
+  numbers as strings, so the saved config, saved scenarios and
+  `forecastParamsFromInputs` see the same shape as before.
 - Page help: `PAGE_HELP.forecast` (`help_text.js`) has a "Saved scenarios"
   section. Pure helpers are `window.`-exported for the DOM-free tests:
   `forecastParamsFromInputs`, `forecastInputsFromParams`,
   `runProjectionFromParams`, `wealthTrackingBadgeHtml`, `wealthTrackingHtml`,
-  `signedEurWhole`, `scenarioChatMessage`, `forecastTileTones`.
+  `signedEurWhole`, `scenarioChatMessage`, `forecastTileTones`,
+  `parseEuroAmount`, `formatEuroAmount`.
 
 ## Chat and Action Items
 
@@ -225,4 +249,4 @@ to be.
 
 _Area: Wealth Simulator, saved scenarios. Kept here from the CLAUDE.md feature table._
 
-The projection exists twice — `runProjection` (JS) and `services/wealth_scenarios.py` (Python) — pinned to one fixture in both test suites; change both or the Dashboard/chat quote figures the page doesn't show. Tracking compares *changes* since the baseline, never levels (the simulator omits property). Sending `params` on PUT re-baselines. Only the primary scenario raises an Action Item. Names are checked before INSERT because `get_connection()` turns an `IntegrityError` into `DatabaseError`. `GET /prefill` must stay before `/{scenario_id}`; it never fills rates, and a source that fails leaves its keys `null`, never a 5xx.
+The projection exists twice — `runProjection` (JS) and `services/wealth_scenarios.py` (Python) — pinned to one fixture in both test suites; change both or the Dashboard/chat quote figures the page doesn't show. Tracking compares *changes* since the baseline, never levels (the simulator omits property). Sending `params` on PUT re-baselines. Only the primary scenario raises an Action Item. Names are checked before INSERT because `get_connection()` turns an `IntegrityError` into `DatabaseError`. `GET /prefill` must stay before `/{scenario_id}`; it never fills rates, and a source that fails leaves its keys `null`, never a 5xx. The six euro fields hold grouped text ("12,345"): read them with `parseEuroAmount` (the `amt()` helper inside `setupForecastPage`), never `parseFloat(el.value)`, which stops at the first comma; after setting one from code call `syncDerived()` so it is formatted, and `scheduleForecast()` so the chart follows (there is no Run button).

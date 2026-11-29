@@ -42,7 +42,7 @@ function nwItemRowHtml(it) {
                         <button type="button" class="nw-amt-display btn btn-link p-0 text-reset text-decoration-none" title="Update balance" onclick="window.editManualAssetAmount(${it.id})">${Fmt.money(it.amount, it.currency, 2)} <i class="bi bi-pencil-square text-muted" style="font-size:0.75em;" aria-hidden="true"></i></button>
                     </td>
                     <td class="text-end pfm-m-c2 pfm-m-r1">${it.is_liability ? '−' : ''}${Fmt.amt(Fmt.money(it.amount_eur, 'EUR', 0))}</td>
-                    <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete asset" aria-label="Delete asset" onclick="confirmDeleteManualAsset(${it.id})"><i class="bi bi-trash"></i></button></td>
+                    <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete asset" aria-label="Delete asset" onclick="confirmDeleteManualAsset(${it.id}, this)"><i class="bi bi-trash"></i></button></td>
                 </tr>`;
 }
 window.nwItemRowHtml = nwItemRowHtml;
@@ -1092,17 +1092,12 @@ function _wireRetirement() {
             if (inc) _fillIncomeForm(inc);
         } else if (t.dataset.incDel != null) {
             const inc = _rtIncomes.find(i => i.id === Number(t.dataset.incDel));
-            const ok = await confirmDialog({
-                title: 'Delete income', message: `Delete "${inc ? inc.name : 'this income'}"?`,
-                confirmLabel: 'Delete', danger: true,
+            const incId = t.dataset.incDel;
+            deferredDeleteRow(t, {
+                label: inc && inc.name ? `income "${inc.name}"` : 'income',
+                commit: () => window.apiClient.deleteRetirementIncome(incId),
+                onCommitted: () => loadRetirementCard(),
             });
-            if (!ok) return;
-            try {
-                await window.apiClient.deleteRetirementIncome(t.dataset.incDel);
-                loadRetirementCard();
-            } catch (err) {
-                notify(err.message, 'danger');
-            }
         }
     });
 }
@@ -1164,7 +1159,7 @@ function _renderLoans(loans) {
         <td class="text-end pfm-m-c2" data-m-label="Monthly">${Fmt.money(l.monthly_payment_eur, 'EUR', 0)}</td>
         <td class="text-end pfm-m-c1" data-m-label="Rate">${Fmt.num(l.annual_rate_pct, 2, 2)}%</td>
         <td class="pfm-m-c1" data-m-label="Ends">${esc(Fmt.date(l.end_date))}</td>
-        <td class="pe-3 text-end text-nowrap pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-secondary me-1" title="Edit" aria-label="Edit loan" onclick="window.editLoan(${Number(l.id)})"><i class="bi bi-pencil-square"></i></button><button class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete loan" onclick="window.confirmDeleteLoan(${Number(l.id)})"><i class="bi bi-trash"></i></button></td>
+        <td class="pe-3 text-end text-nowrap pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-secondary me-1" title="Edit" aria-label="Edit loan" onclick="window.editLoan(${Number(l.id)})"><i class="bi bi-pencil-square"></i></button><button class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete loan" onclick="window.confirmDeleteLoan(${Number(l.id)}, this)"><i class="bi bi-trash"></i></button></td>
     </tr>`).join('');
 }
 
@@ -1210,10 +1205,15 @@ window.editLoan = function (id) {
     });
 };
 
-window.confirmDeleteLoan = async function (id) {
-    if (!(await confirmDialog({ title: 'Delete loan', message: 'Remove this loan from your net worth? This cannot be undone.', danger: true }))) return;
-    try { await window.apiClient.deleteLoan(id); loadNetworthPage(); }
-    catch (err) { notify('Error: ' + err.message); }
+// Single-row deletes on Net Worth: the row goes at once with an Undo toast
+// and the DELETE follows when the toast runs out (deferredDeleteRow).
+window.confirmDeleteLoan = function (id, btn) {
+    const loan = _nwLoans.find(l => Number(l.id) === Number(id));
+    deferredDeleteRow(btn, {
+        label: loan && loan.name ? `loan "${loan.name}"` : 'loan',
+        commit: () => window.apiClient.deleteLoan(id),
+        onCommitted: () => loadNetworthPage(),
+    });
 };
 
 function _wireLoanForm() {
@@ -1290,7 +1290,7 @@ function _renderValuations(rows, portfolios) {
         <td class="text-end pfm-m-c2" data-m-label="Cash">${v.cash == null ? '—' : Fmt.money(v.cash, v.currency || 'EUR', 0)}</td>
         <td class="pfm-m-c1" data-m-label="As of">${v.as_of ? esc(Fmt.date(v.as_of)) : '—'}</td>
         <td class="small text-danger pfm-m-full">${esc(v.last_error || '')}</td>
-        <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete valuation" onclick="window.confirmDeleteValuation(${Number(v.portfolio_id)})"><i class="bi bi-trash"></i></button></td>
+        <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete valuation" onclick="window.confirmDeleteValuation(${Number(v.portfolio_id)}, this)"><i class="bi bi-trash"></i></button></td>
     </tr>`).join('');
 }
 
@@ -1319,10 +1319,12 @@ window.refreshValuations = async function () {
     loadNetworthPage();
 };
 
-window.confirmDeleteValuation = async function (pid) {
-    if (!(await confirmDialog({ title: 'Delete valuation', message: 'Stop reading this account\'s value from its API?', danger: true }))) return;
-    try { await window.apiClient.deleteValuation(pid); loadNetworthPage(); }
-    catch (err) { notify('Error: ' + err.message); }
+window.confirmDeleteValuation = function (pid, btn) {
+    deferredDeleteRow(btn, {
+        label: 'account valuation',
+        commit: () => window.apiClient.deleteValuation(pid),
+        onCommitted: () => loadNetworthPage(),
+    });
 };
 
 function _wireValuationForm() {
@@ -1439,10 +1441,12 @@ window.editManualAssetFromSheet = function (id) {
     if (input) input.focus();
 };
 
-window.confirmDeleteManualAsset = async function (id) {
-    if (!(await confirmDialog({ title: 'Delete item', message: 'Remove this item from your net worth? This cannot be undone.', danger: true }))) return;
-    try { await window.apiClient.deleteManualAsset(id); loadNetworthPage(); }
-    catch (err) { notify('Error: ' + err.message); }
+window.confirmDeleteManualAsset = function (id, btn) {
+    deferredDeleteRow(btn, {
+        label: 'net worth item',
+        commit: () => window.apiClient.deleteManualAsset(id),
+        onCommitted: () => loadNetworthPage(),
+    });
 };
 
 // Click-to-edit the amount on a manual asset row (e.g. a bank balance you
@@ -1507,7 +1511,7 @@ function _renderDeposits(deposits) {
             <td class="pfm-m-c1" data-m-label="Matures">${Fmt.date(d.maturity_date)}</td>
             <td class="text-end pfm-m-c2" data-m-label="Interest">${Fmt.money(d.projected_interest, d.currency, 2)}</td>
             <td class="pfm-m-c1">${statusBadge}</td>
-            <td class="pe-3 text-end text-nowrap pfm-m-c3 pfm-m-span2">${matureBtn}<button class="btn btn-sm btn-outline-danger" title="Delete deposit" aria-label="Delete deposit" onclick="confirmDeleteDeposit(${d.id})"><i class="bi bi-trash"></i></button></td>
+            <td class="pe-3 text-end text-nowrap pfm-m-c3 pfm-m-span2">${matureBtn}<button class="btn btn-sm btn-outline-danger" title="Delete deposit" aria-label="Delete deposit" onclick="confirmDeleteDeposit(${d.id}, this)"><i class="bi bi-trash"></i></button></td>
         </tr>`;
     }).join('');
 }
@@ -1631,7 +1635,7 @@ function cfItemRowHtml(it) {
                 <td class="pfm-m-c1">${pfmTag(CF_CATEGORY_LABELS[it.category] || sentenceCase(it.category))}</td>
                 <td class="text-end pfm-m-c2 pfm-m-meta">${Fmt.money(it.amount, it.currency, 2)}</td>
                 <td class="text-end pfm-m-c2 pfm-m-r1">${income ? '+' : '−'}${Fmt.amt(Fmt.money(it.amount_eur, 'EUR', 0))}</td>
-                <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete entry" aria-label="Delete entry" onclick="confirmDeleteCashflow(${it.id})"><i class="bi bi-trash"></i></button></td>
+                <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete entry" aria-label="Delete entry" onclick="confirmDeleteCashflow(${it.id}, this)"><i class="bi bi-trash"></i></button></td>
             </tr>`;
 }
 window.cfItemRowHtml = cfItemRowHtml;
@@ -1707,16 +1711,20 @@ function _wireCashflowForm() {
     }
 }
 
-window.confirmDeleteCashflow = async function (id) {
-    if (!(await confirmDialog({ title: 'Delete cash-flow entry', message: 'Remove this monthly cash-flow entry? Goals and the Wealth Simulator stop using it for suggestions.', danger: true }))) return;
-    try { await window.apiClient.deleteCashflowEntry(id); loadNetworthPage(); }
-    catch (err) { notify('Error: ' + err.message); }
+window.confirmDeleteCashflow = function (id, btn) {
+    deferredDeleteRow(btn, {
+        label: 'cash-flow entry',
+        commit: () => window.apiClient.deleteCashflowEntry(id),
+        onCommitted: () => loadNetworthPage(),
+    });
 };
 
-window.confirmDeleteDeposit = async function (id) {
-    if (!(await confirmDialog({ title: 'Delete fixed deposit', message: 'Delete this deposit? It stops counting toward your net worth. This cannot be undone.', danger: true }))) return;
-    try { await window.apiClient.deleteDeposit(id); loadNetworthPage(); }
-    catch (err) { notify('Error: ' + err.message); }
+window.confirmDeleteDeposit = function (id, btn) {
+    deferredDeleteRow(btn, {
+        label: 'fixed deposit',
+        commit: () => window.apiClient.deleteDeposit(id),
+        onCommitted: () => loadNetworthPage(),
+    });
 };
 
 window.openMatureDepositModal = function (id, projectedInterest, maturityDate) {
@@ -4583,7 +4591,7 @@ async function loadWatchlist() {
                     <td class="text-end">${distCell}</td>
                     <td class="text-muted small">${esc(w.notes || '')}</td>
                     <td class="pe-3">
-                        <button class="btn btn-sm btn-outline-danger" onclick="window.deleteWatchlistRow('${(w.symbol || '').replace(/'/g, "\\'")}')" title="Remove from watchlist">
+                        <button class="btn btn-sm btn-outline-danger" onclick="window.deleteWatchlistRow('${(w.symbol || '').replace(/'/g, "\\'")}', this)" title="Remove from watchlist">
                             <i class="bi bi-trash"></i>
                         </button>
                     </td>
@@ -4633,14 +4641,13 @@ async function loadWatchlist() {
     }
 }
 
-window.deleteWatchlistRow = async function(symbol) {
-    if (!(await confirmDialog({ title: 'Remove from watchlist', message: `Remove ${symbol} from your watchlist? Its buy-zone alert stops too.`, confirmLabel: 'Remove', danger: true }))) return;
-    try {
-        await window.apiClient.deleteWatchlist(symbol);
-        loadWatchlist();
-    } catch (err) {
-        notify('Error removing from watchlist: ' + err.message);
-    }
+// Undo toast instead of a confirmation (deferredDeleteRow, pfm_core.js).
+window.deleteWatchlistRow = function(symbol, btn) {
+    deferredDeleteRow(btn, {
+        label: `${symbol} from the watchlist`,
+        commit: () => window.apiClient.deleteWatchlist(symbol),
+        onCommitted: () => loadWatchlist(),
+    });
 };
 
 // ── Loans & Mortgage page ─────────────────────────────────────────────────
@@ -5131,7 +5138,7 @@ function _lmWire() {
         const edit = e.target.closest('[data-period-edit]');
         const del = e.target.closest('[data-period-delete]');
         if (edit) _lmEditPeriod(Number(edit.dataset.periodEdit));
-        if (del) _lmDeletePeriod(Number(del.dataset.periodDelete));
+        if (del) _lmDeletePeriod(Number(del.dataset.periodDelete), del);
     });
     ['lmWiLump', 'lmWiDate', 'lmWiExtra', 'lmWiMode', 'lmWiReturn', 'lmWiNewRate', 'lmWiRatePts', 'lmWiRateFrom'].forEach(id => {
         const el = $(id);
@@ -5249,15 +5256,14 @@ async function _lmSavePeriod(e) {
     } catch (err) { status.className = 'small text-danger'; status.textContent = err.message; }
 }
 
-async function _lmDeletePeriod(id) {
-    if (!(await confirmDialog({ title: 'Delete rate period', message: 'Remove this period from the rate history?', confirmLabel: 'Delete', danger: true }))) return;
-    try {
-        await window.apiClient.deleteLoanRatePeriod(_lmLoanId, id);
-        await _lmLoadOverview();
-    } catch (err) {
-        const status = document.getElementById('lmPeriodStatus');
-        status.className = 'small text-danger'; status.textContent = err.message;
-    }
+// Undo toast instead of a confirmation; btn is the row's delete button.
+function _lmDeletePeriod(id, btn) {
+    const loanId = _lmLoanId;
+    deferredDeleteRow(btn, {
+        label: 'rate period',
+        commit: () => window.apiClient.deleteLoanRatePeriod(loanId, id),
+        onCommitted: () => _lmLoadOverview(),
+    });
 }
 
 async function _lmFillCategories() {
