@@ -321,3 +321,5 @@ Goal figures (status, projection, pace) come only from `services/goals.py` — t
   shape there and the summary (and `renderDashKpis`, the strip loaders) change
   with it. A new part needs `run_part` so it fails on its own. It never sends
   web push; `/research/alerts/check` still does.
+
+- `/networth/`, `/networth/balance-sheet`, `/portfolios/holdings` and `/portfolios/values` are `@fx_scoped` (2026-11-29): one pinned FX rate per currency per request, plus additive `fx_stale`/`fx_as_of`/`fx_stale_currencies`/`fx_note`/`fx_rates`. The Net Worth page adds `fxStaleNoteHtml(sheet)` to the `#nwStaleNote` line. The Dashboard does not show it yet (owned by the dashboard work this round): its net-worth card reads the balance sheet, so it can add `fxStaleNoteHtml(sheet)` the same way, and a new `/dashboard/summary` should wrap its endpoint in `@fx_scoped` so its figures share one rate set.

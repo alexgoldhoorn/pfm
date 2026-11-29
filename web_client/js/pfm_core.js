@@ -220,6 +220,18 @@ function esc(s) {
 }
 window.esc = esc;
 
+// One quiet inline note when a response valued something with a stale FX rate
+// (the server's fx_stale / fx_note keys, portf_server/fx_context.py): the
+// live rate could not be refreshed, so the last good one was used. '' when
+// every rate was fresh, so callers can always interpolate it. Inline (a
+// <span>) so it fits inside a <p>.
+function fxStaleNoteHtml(d) {
+    if (!d || !d.fx_stale) return '';
+    const text = d.fx_note || 'Exchange rates could not be refreshed; EUR values may be slightly off.';
+    return `<span class="text-muted small" data-testid="fxStaleNote"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>${serverTextHtml(text)}</span>`;
+}
+window.fxStaleNoteHtml = fxStaleNoteHtml;
+
 // Sentences the server writes (Action Items, Unusual charges, month close)
 // carry amounts in Python's "{:,.2f} EUR" / "{:+,.0f} EUR" form and ISO dates
 // and months ("2026-11-05", "2026-10"). Escape the text, then show each amount

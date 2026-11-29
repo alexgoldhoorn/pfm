@@ -24,6 +24,52 @@ Single market-data source for web, MCP, cron:
 - **Read `previous_close` via subscript, never `fast_info.get()` with snake_case — it silently returns None.**
 - `portf_manager.market.get_fx_eur_on(db, currency, on_date)` — historical FX at a date (nearest prior trading day), one yfinance call per currency-year, kv_cache key `mkt:fxhist:{CUR}:{year}`. Returns `(rate, stale)`; stale=True means current-rate fallback.
 - All routers delegate to `portf_manager.market`; external scripts call the HTTP API.
+
+### Current FX: staleness, last good rate, plausibility guard (2026-11-29)
+
+**Incident (2026-11-29 10:09 CET).** Right after a forced history rebuild,
+`/analytics/performance?period=all` showed a lower current value, IRR and total
+return; minutes later and since then it was normal. Cause: the rebuild was
+preceded by a code change in the live checkout, so `uvicorn --reload` started a
+new worker 61 s before the request. `portfolios._FX_CACHE` was **pre-seeded with
+hard-coded rates stamped "fresh"** (USD 0.858, from the initial release) and served
+them, without any fetch, for the first 30 minutes of every worker. The kv_cache
+held the real rate (~6 % higher for USD), so the USD part of the portfolio was
+valued ~6 % low until the seed expired. yfinance did not fail; no stored price changed.
+
+How "today's EUR rate" now works:
+- `market.get_fx_eur_info(db, cur, max_age)` → `{currency, rate, stale, as_of, source, reason}`.
+  Order: kv_cache `mkt:fx:{CUR}` no older than `max_age` (`source: cache`) → live
+  yfinance (`live`, stored with a 400-day TTL, `_FX_STORE_TTL`) → **last good rate**
+  (the cached live rate of any age, else the newest stored daily close from
+  `mkt:fxhist:{CUR}:{year}`; `last_good`, `stale: true`) → the static `_FX_FALLBACK`
+  table only when nothing at all is stored (`default`, `stale: true`, `as_of: null`).
+  `get_fx_eur` is a thin `(rate, stale)` wrapper. Test seam: `market._fetch_fx_live(cur)`.
+- The live fetch runs in a small thread pool with a wall-clock timeout
+  (`_FX_LIVE_TIMEOUT`, 6 s): yfinance has none of its own. A failure, timeout, or a
+  None/0/negative/NaN value counts as failed and is logged with the reason.
+- **Plausibility guard** (`fx_move_plausible`): a live rate more than 10 % from the
+  last good rate (majors: USD GBP CHF JPY SEK DKK NOK CAD AUD; 25 % for others) is
+  rejected, logged (`FX USD->EUR: live rate … rejected: …`), not stored, and the
+  last good rate is served stale. A last good rate older than 7 days
+  (`_FX_GUARD_MAX_AGE`) no longer vetoes, so a genuine large move is accepted then.
+- Router layer (`portfolios._get_fx_info` / `_get_fx_rate`, used by every
+  "value now" caller): per-worker L1 `_FX_L1` (30 min for fresh answers, 5 min for
+  stale ones, so an outage costs one bounded fetch per currency per 5 min). **No
+  seeded rates**; tests seed L1 in `tests/conftest.py` (`TEST_FX_RATES`).
+- **One rate per currency per request** (`portf_server/fx_context.py`): inside an
+  FX scope the first answer for a currency is pinned for the rest of the request,
+  and `_get_fx_rate_on` / analytics `_fx_on` for today or later return that same
+  pinned rate (they used to call `get_fx_eur_on`, a second lookup with its own
+  `max_age`, and memoised today's rate for the worker's lifetime).
+- `@fx_scoped` endpoints add, additively: `fx_stale`, `fx_as_of` (oldest rate
+  used), `fx_stale_currencies`, `fx_note` (one sentence, only when stale) and
+  `fx_rates` (`{CUR: {rate, as_of, stale, source}}`). Wrapped: `/analytics/performance`,
+  `/analytics/progress`, `/analytics/portfolio-comparison` (list response: rates
+  pinned, no keys), `/portfolios/holdings`, `/portfolios/values`, `/networth/`,
+  `/networth/balance-sheet`. `/market/fx` rows gained `as_of` and `source`.
+- Different currencies can still have different `as_of`s in one response (USD
+  stale, GBP live): that is reported per currency, never hidden.
 - `GET /api/v1/sectors/` lists the known sector names; `GET /api/v1/sectors/{symbol}` returns the sector and country for one symbol (`portf_server/routers/sectors.py`).
 
 ### GBX and ISIN→ticker resolution (full notes)
@@ -43,4 +89,4 @@ than 7 days are skipped. Feeds the Dashboard's *Latest movers* card.
 
 _Area: Price updates, market data. Kept here from the CLAUDE.md feature table._
 
-The chat's `get_market_data` reads `market.get_market_profile` (`mkt:profile:{SYM}`, 6 h): a new Yahoo per-share price field must also go in `_PROFILE_PENCE_KEYS` or UK listings show it 100× too high. `run_price_update(db)` takes the real `Database`, never `PortfolioHTTPClient`: in server mode the CLI delegates to `POST /analytics/trigger-price-update` (`symbols`, `source`) and reports the run record (adding a DB method to the updater broke every cron run for four nights in 2026-10). A fetched price far outside the band around the last stored one is held, not stored (`services/price_guard.py`; held state is `app_settings` `price_guard:{asset_id}`) and shown as an Action Item until a later fetch confirms it; manual prices skip the guard. yfinance returns UK prices in GBX — ÷100 when `fast_info.currency == "GBp"`. `_CRYPTO_YF_OVERRIDES` lives only in `price_updater.py`. Read `previous_close` by subscript, never `fast_info.get()` (silently None). Currency self-healing skips crypto. Which assets reach Yahoo is one rule, `price_updater.yahoo_priceable(asset)`: auto-priced and of a market type (`YAHOO_PRICED_TYPES`) or with an explicit `ticker`; the daily run (all-assets path) and the history backfill both use it, so an auto-priced bond or cash asset without a ticker is no longer sent to Yahoo (a bond symbol can match an unrelated ticker). An explicit `symbols=` run is unchanged.
+The chat's `get_market_data` reads `market.get_market_profile` (`mkt:profile:{SYM}`, 6 h): a new Yahoo per-share price field must also go in `_PROFILE_PENCE_KEYS` or UK listings show it 100× too high. `run_price_update(db)` takes the real `Database`, never `PortfolioHTTPClient`: in server mode the CLI delegates to `POST /analytics/trigger-price-update` (`symbols`, `source`) and reports the run record (adding a DB method to the updater broke every cron run for four nights in 2026-10). A fetched price far outside the band around the last stored one is held, not stored (`services/price_guard.py`; held state is `app_settings` `price_guard:{asset_id}`) and shown as an Action Item until a later fetch confirms it; manual prices skip the guard. yfinance returns UK prices in GBX — ÷100 when `fast_info.currency == "GBp"`. `_CRYPTO_YF_OVERRIDES` lives only in `price_updater.py`. Read `previous_close` by subscript, never `fast_info.get()` (silently None). Never pre-seed an FX cache with hard-coded rates: a "fresh" seed is served after every worker start (the 2026-11-29 performance glitch). Current FX goes through `portfolios._get_fx_rate` (or `market.get_fx_eur_info`); a new endpoint that values in EUR gets `@fx_scoped` so it reports `fx_stale`/`fx_note`. A live FX rate >10 % (majors) from the last good one is rejected, not stored. Currency self-healing skips crypto. Which assets reach Yahoo is one rule, `price_updater.yahoo_priceable(asset)`: auto-priced and of a market type (`YAHOO_PRICED_TYPES`) or with an explicit `ticker`; the daily run (all-assets path) and the history backfill both use it, so an auto-priced bond or cash asset without a ticker is no longer sent to Yahoo (a bond symbol can match an unrelated ticker). An explicit `symbols=` run is unchanged.

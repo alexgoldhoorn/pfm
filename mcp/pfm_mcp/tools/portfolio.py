@@ -3,7 +3,7 @@
 from typing import Optional
 
 from pfm_mcp import client, tool
-from pfm_mcp.client import FULL_HISTORY_LIMIT, _fmt_currency
+from pfm_mcp.client import FULL_HISTORY_LIMIT, _fmt_currency, _fx_note_line
 
 
 @tool
@@ -109,6 +109,9 @@ def portfolio_holdings(
             f"TOTAL P&L:    {pnl_sign}{_fmt_currency(summary.get('total_pnl', 0))}"
             f" ({pnl_sign}{summary.get('total_pnl_pct', 0):.1f}%)"
         )
+    fx_line = _fx_note_line(data)
+    if fx_line:
+        lines.append(fx_line)
     return "\n".join(lines)
 
 

@@ -11,6 +11,7 @@ The other Dashboard blocks keep their own endpoints. See
 docs/features/networth-portfolios.md, "Dashboard summary".
 """
 
+import contextvars
 import logging
 from contextlib import nullcontext
 from concurrent.futures import ThreadPoolExecutor
@@ -25,6 +26,7 @@ from portf_manager.services.action_items import action_items_report
 
 from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager, get_database, reuses_connection
+from ..fx_context import fx_scoped
 from . import networth as networth_router
 from . import portfolios as portfolios_router
 from .analytics import compute_data_freshness
@@ -260,7 +262,10 @@ def build_summary(db: Database) -> dict:
         ?grouped=true), each ``{"ok", "error", "data"}``.
     """
     with ThreadPoolExecutor(max_workers=1) as pool:
+        # The worker thread runs in a copy of this context, so it sees the
+        # request's FX scope (one rate per currency for the whole response).
         ai_future = pool.submit(
+            contextvars.copy_context().run,
             _in_own_connection,
             db,
             "action_items",
@@ -309,6 +314,7 @@ def _price_targets(db: Database) -> dict:
 
 
 @router.get("/summary")
+@fx_scoped
 @reuses_connection
 def get_dashboard_summary(
     db: Database = Depends(get_database), api_key_info: dict = Depends(_auth)

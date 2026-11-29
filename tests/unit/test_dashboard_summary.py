@@ -187,3 +187,15 @@ def test_run_part_turns_an_http_error_into_its_detail():
         raise HTTPException(status_code=404, detail="Example not found")
 
     assert dashboard.run_part("x", nope) == _failed("Example not found")
+
+
+@pytest.mark.asyncio
+async def test_summary_carries_the_fx_keys(
+    async_test_client: AsyncClient, auth_headers
+):
+    """FX-scoped like /networth: one rate per currency, staleness reported."""
+    resp = await async_test_client.get(URL, headers=auth_headers)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["fx_stale"] is False
+    assert "fx_rates" in body

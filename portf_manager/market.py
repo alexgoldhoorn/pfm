@@ -8,7 +8,10 @@ fails. Spec: docs/superpowers/specs/2026-06-12-market-data-api-design.md.
 """
 
 import logging
+import math
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
@@ -30,11 +33,11 @@ def _cache_get(db, key: str) -> Optional[dict]:
         return None
 
 
-def _cache_set(db, key: str, value: Any) -> None:
+def _cache_set(db, key: str, value: Any, ttl: int = _STORE_TTL) -> None:
     if db is None:
         return
     try:
-        db.cache_set(key, value, _STORE_TTL)
+        db.cache_set(key, value, ttl)
     except Exception as e:
         logger.warning(f"market cache_set failed for {key}: {e}")
 
@@ -168,7 +171,9 @@ def get_quotes(db: Any, symbols: list[str], max_age: float = 86400) -> list[dict
     return [get_quote(db, s, max_age=max_age) for s in symbols]
 
 
-# Last-resort FX rates, used only when there is no cache and no live data.
+# Last-resort FX rates, used only when there is no live rate, no cached rate
+# and no stored daily close. Always returned flagged stale with source
+# "default" and no ``as_of``, so a caller can say the figure is approximate.
 _FX_FALLBACK = {
     "USD": 0.92,
     "GBP": 1.17,
@@ -179,29 +184,197 @@ _FX_FALLBACK = {
     "JPY": 0.0059,
 }
 
+# The last good live rate is kept long after it stops being "fresh", so a
+# Yahoo outage (or a restart during one) serves it, never the static table.
+_FX_STORE_TTL = 400 * 24 * 3600
+# Plausibility guard: a live rate that moved more than this versus the last
+# good rate is treated as a bad fetch (chosen: no major pair has moved 10 % in
+# a day since the 2015 CHF de-peg; other currencies get a wider band).
+_FX_MAX_MOVE_MAJOR = 0.10
+_FX_MAX_MOVE_OTHER = 0.25
+_FX_MAJORS = frozenset({"USD", "GBP", "CHF", "JPY", "SEK", "DKK", "NOK", "CAD", "AUD"})
+# A last good rate older than this no longer vetoes a live one, so a genuine
+# large move is accepted after a week instead of being rejected forever.
+_FX_GUARD_MAX_AGE = 7 * 24 * 3600
+# A live fetch that takes longer than this counts as failed (seconds).
+_FX_LIVE_TIMEOUT = 6.0
+_FX_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="fx-live")
 
-def get_fx_eur(db: Any, currency: str, max_age: float = 3600) -> tuple[float, bool]:
-    """EUR rate for *currency* via the ``{CUR}EUR=X`` ticker → (rate, stale)."""
+
+def _iso_utc(ts: Optional[float]) -> Optional[str]:
+    """Epoch seconds → ISO-8601 UTC string, or None."""
+    if not ts:
+        return None
+    return datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec="seconds")
+
+
+def _fetch_fx_live(cur: str) -> Optional[float]:
+    """One yfinance fetch of the ``{CUR}EUR=X`` last price (the test seam)."""
+    return yf.Ticker(f"{cur}EUR=X").fast_info["last_price"]
+
+
+def _fetch_fx_live_bounded(cur: str, timeout: float) -> Optional[float]:
+    """:func:`_fetch_fx_live` with a wall-clock timeout.
+
+    yfinance has no timeout of its own on ``fast_info``; a hung request would
+    otherwise hold the whole valuation request.
+
+    Raises:
+        TimeoutError: the fetch did not finish within *timeout* seconds.
+    """
+    future = _FX_EXECUTOR.submit(_fetch_fx_live, cur)
+    try:
+        return future.result(timeout=timeout)
+    except FutureTimeout:
+        future.cancel()
+        raise TimeoutError(f"no answer within {timeout:g}s")
+
+
+def _fx_last_close(db: Any, cur: str) -> Optional[dict]:
+    """Newest stored daily close for *cur* from the ``mkt:fxhist`` cache.
+
+    Returns:
+        ``{"rate", "fetched_at"}`` (midnight UTC of the close's day), or None.
+    """
+    this_year = date.today().year
+    for year in (this_year, this_year - 1):
+        rates = (_cache_get(db, f"mkt:fxhist:{cur}:{year}") or {}).get("rates") or {}
+        good = {d: v for d, v in rates.items() if v and float(v) > 0}
+        if good:
+            day = max(good)
+            ts = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            return {"rate": float(good[day]), "fetched_at": ts.timestamp()}
+    return None
+
+
+def fx_move_plausible(cur: str, new_rate: float, last_rate: float) -> bool:
+    """Whether *new_rate* is a believable move from *last_rate*.
+
+    Args:
+        cur: ISO currency code (majors get the tighter band).
+        new_rate: The freshly fetched rate.
+        last_rate: The last good rate.
+
+    Returns:
+        False when the relative move exceeds ``_FX_MAX_MOVE_MAJOR`` (majors)
+        or ``_FX_MAX_MOVE_OTHER`` (others).
+    """
+    if last_rate <= 0:
+        return True
+    bound = _FX_MAX_MOVE_MAJOR if cur in _FX_MAJORS else _FX_MAX_MOVE_OTHER
+    return abs(new_rate / last_rate - 1) <= bound
+
+
+def get_fx_eur_info(db: Any, currency: str, max_age: float = 3600) -> dict:
+    """EUR rate for *currency* with where it came from and how old it is.
+
+    Resolution: a cached rate no older than *max_age* → a live yfinance fetch
+    (bounded by ``_FX_LIVE_TIMEOUT``, checked by :func:`fx_move_plausible`
+    against the last good rate) → the last good rate (cached live rate of any
+    age, else the newest stored daily close), flagged ``stale`` → the static
+    ``_FX_FALLBACK`` table, flagged ``stale`` with source ``default``. A failed,
+    timed-out, empty or implausible fetch is logged and never overwrites the
+    last good rate.
+
+    Args:
+        db: Database handle for the kv_cache (may be None).
+        currency: ISO currency code, e.g. "USD".
+        max_age: Seconds a cached rate counts as fresh.
+
+    Returns:
+        ``{"currency", "rate", "stale", "as_of", "source", "reason"}``.
+        ``as_of`` is the ISO UTC time the rate was observed (None for EUR and
+        for the static default); ``source`` is ``identity``, ``cache``,
+        ``live``, ``last_good`` or ``default``; ``reason`` says why a stale
+        rate was served (None otherwise).
+    """
     cur = currency.strip().upper()
     if cur == "EUR":
-        return 1.0, False
+        return {
+            "currency": "EUR",
+            "rate": 1.0,
+            "stale": False,
+            "as_of": None,
+            "source": "identity",
+            "reason": None,
+        }
     now = time.time()
     key = f"mkt:fx:{cur}"
     cached = _cache_get(db, key)
+    if cached and not cached.get("rate"):
+        cached = None
     if cached and now - cached.get("fetched_at", 0) <= max_age:
-        return float(cached["rate"]), False
+        return {
+            "currency": cur,
+            "rate": float(cached["rate"]),
+            "stale": False,
+            "as_of": _iso_utc(cached.get("fetched_at")),
+            "source": "cache",
+            "reason": None,
+        }
+    last_good = cached or _fx_last_close(db, cur)
+    reason: str
     try:
-        fi = yf.Ticker(f"{cur}EUR=X").fast_info
-        rate = fi["last_price"]
-        # A zero or None rate is meaningless and treated as a failed fetch.
-        if rate:
-            _cache_set(db, key, {"rate": float(rate), "fetched_at": now})
-            return float(rate), False
+        raw = _fetch_fx_live_bounded(cur, _FX_LIVE_TIMEOUT)
+        rate = float(raw) if raw is not None else 0.0
     except Exception as e:
-        logger.warning(f"FX {cur}->EUR live fetch failed: {e}")
-    if cached:
-        return float(cached["rate"]), True
-    return _FX_FALLBACK.get(cur, 1.0), True
+        rate = 0.0
+        reason = f"live fetch failed ({type(e).__name__}: {e})"
+    else:
+        reason = "live fetch returned no rate"
+    # A zero, negative, NaN or None rate is meaningless: a failed fetch.
+    if rate > 0 and math.isfinite(rate):
+        last_age = now - (last_good or {}).get("fetched_at", 0)
+        if (
+            last_good
+            and last_age <= _FX_GUARD_MAX_AGE
+            and not fx_move_plausible(cur, rate, float(last_good["rate"]))
+        ):
+            move = (rate / float(last_good["rate"]) - 1) * 100
+            reason = (
+                f"live rate {rate:.6g} rejected: {move:+.1f}% vs the last good "
+                f"rate {float(last_good['rate']):.6g}"
+            )
+        else:
+            _cache_set(db, key, {"rate": rate, "fetched_at": now}, _FX_STORE_TTL)
+            return {
+                "currency": cur,
+                "rate": rate,
+                "stale": False,
+                "as_of": _iso_utc(now),
+                "source": "live",
+                "reason": None,
+            }
+    if last_good:
+        logger.warning(
+            f"FX {cur}->EUR: {reason}; serving the last good rate from "
+            f"{_iso_utc(last_good.get('fetched_at'))}"
+        )
+        return {
+            "currency": cur,
+            "rate": float(last_good["rate"]),
+            "stale": True,
+            "as_of": _iso_utc(last_good.get("fetched_at")),
+            "source": "last_good",
+            "reason": reason,
+        }
+    logger.warning(
+        f"FX {cur}->EUR: {reason}; no stored rate, using the built-in default"
+    )
+    return {
+        "currency": cur,
+        "rate": _FX_FALLBACK.get(cur, 1.0),
+        "stale": True,
+        "as_of": None,
+        "source": "default",
+        "reason": reason,
+    }
+
+
+def get_fx_eur(db: Any, currency: str, max_age: float = 3600) -> tuple[float, bool]:
+    """EUR rate for *currency* → (rate, stale); see :func:`get_fx_eur_info`."""
+    info = get_fx_eur_info(db, currency, max_age=max_age)
+    return info["rate"], info["stale"]
 
 
 def _rate_at_or_before(

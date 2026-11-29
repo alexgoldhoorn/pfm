@@ -44,3 +44,15 @@ def _na(value, fmt=None) -> str:
     if value is None:
         return "n/a"
     return fmt(value) if fmt else str(value)
+
+
+def _fx_note_line(data) -> Optional[str]:
+    """The server's stale-FX sentence as one output line, or None.
+
+    Valuation endpoints add ``fx_stale`` / ``fx_note`` when a live FX rate
+    could not be refreshed and the last good rate was used.
+    """
+    if not isinstance(data, dict) or not data.get("fx_stale"):
+        return None
+    note = data.get("fx_note") or "Exchange rates could not be refreshed."
+    return f"  Note: {note}"

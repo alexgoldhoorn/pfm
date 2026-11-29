@@ -107,15 +107,30 @@ class TestMarketFx:
         self, async_test_client: AsyncClient, auth_headers, monkeypatch
     ):
         monkeypatch.setattr(
-            market, "get_fx_eur", lambda db, cur, max_age: (0.93, False)
+            market,
+            "get_fx_eur_info",
+            lambda db, cur, max_age: {
+                "currency": cur,
+                "rate": 0.93,
+                "stale": False,
+                "as_of": "2026-11-29T09:00:00+00:00",
+                "source": "live",
+                "reason": None,
+            },
         )
         resp = await async_test_client.get(
             "/api/v1/market/fx?currencies=USD,GBP", headers=auth_headers
         )
         assert resp.status_code == status.HTTP_200_OK
         rates = resp.json()["rates"]
-        assert rates["USD"] == {"rate": 0.93, "stale": False}
-        assert rates["GBP"] == {"rate": 0.93, "stale": False}
+        expected = {
+            "rate": 0.93,
+            "stale": False,
+            "as_of": "2026-11-29T09:00:00+00:00",
+            "source": "live",
+        }
+        assert rates["USD"] == expected
+        assert rates["GBP"] == expected
 
 
 class TestMarketFundamentals:

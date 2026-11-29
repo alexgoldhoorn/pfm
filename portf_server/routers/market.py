@@ -72,8 +72,13 @@ def fx_rates(
         raise HTTPException(status_code=400, detail="No currencies supplied")
     rates = {}
     for cur in curs:
-        rate, stale = market.get_fx_eur(db, cur, max_age=max(max_age, _MIN_MAX_AGE))
-        rates[cur] = {"rate": rate, "stale": stale}
+        info = market.get_fx_eur_info(db, cur, max_age=max(max_age, _MIN_MAX_AGE))
+        rates[cur] = {
+            "rate": info["rate"],
+            "stale": info["stale"],
+            "as_of": info["as_of"],
+            "source": info["source"],
+        }
     return {"rates": rates}
 
 
