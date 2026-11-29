@@ -53,7 +53,7 @@ Manual `POST|PUT /api/v1/networth/` accept an optional `as_of` date. With no val
 
 ### Net-worth history (`portf_manager/services/networth_history.py`, table `networth_snapshots`, schema v47)
 
-One stored balance-sheet snapshot a day, so "are we getting richer, and why" has an answer. History starts the day the first snapshot is stored; nothing is backfilled (a reconstructed past would be a guess).
+One stored balance-sheet snapshot a day, so "are we getting richer, and why" has an answer. History starts the day the first snapshot is stored; nothing is backfilled (a reconstructed past would be a guess). Not to be confused with the investment-portfolio value history (`portfolio_snapshots`, backing TWR and the Portfolio Value chart), which *is* reconstructed and repairs itself after imports or edits of past trades: see analytics.md, "Snapshot history: self-healing".
 
 - **When:** at the end of every price-update run whose fetch did not fail (`run_price_update`; a snapshot failure is logged and never fails the run; a run with no assets to price takes none) and `POST /networth/history/snapshot`. A second write the same day replaces the row.
 - **Mapping (one function, `components_from_sheet`):** `cash` + `deposits` groups -> `cash_eur`; `investments` -> `investments_eur` (positions and account valuations); `property`; `other_assets`; `liabilities` (loans and manual debts, positive). An unknown group goes to `other_assets_eur`. The five sum to `totals.net_worth_eur` to the cent (lines the balance sheet leaves out of its total, such as a negative broker cash line, stay out here too). `detail` keeps the group totals, `warnings` one line per stale balance-sheet line.

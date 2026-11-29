@@ -3,8 +3,8 @@
 > Moved out of `CLAUDE.md` on 2026-09-25 so it isn't loaded into every session. CLAUDE.md keeps the must-know gotchas and links here; this file is the full reference. "See the X section" means the matching file in `docs/features/`, or CLAUDE.md.
 
 ### Analytics API (`portf_server/routers/analytics.py` + `services/analytics_service.py`)
-- `GET /api/v1/analytics/performance?benchmark=VWCE.DE&period=all|ytd|1m|1y|3y|5y` — lifetime `invested_eur` (cost of open positions), `capital_invested_eur` (all purchases), `current_value_eur`, `realised_pnl_eur`, `unrealised_pnl_eur`, `income_eur` (dividends + interest), `total_gain_eur`, `total_return_pct`, `money_weighted_irr_pct`, `inception_date`; time-weighted `period_return_pct` (for `all`: since the first trade, = `twr_since_inception_pct`), `annualised_twr_pct`; `benchmark`, `benchmark_label`, `benchmark_total_return`, `benchmark_return_pct` (in EUR over the same window). See "Performance metrics" below.
-- `GET /api/v1/analytics/networth-history` | `POST /api/v1/analytics/snapshot` | `POST /api/v1/analytics/backfill-snapshots[?force=]` (background thread; `GET /api/v1/analytics/backfill-status` polls its progress)
+- `GET /api/v1/analytics/performance?benchmark=VWCE.DE&period=all|ytd|1m|1y|3y|5y` — lifetime `invested_eur` (cost of open positions), `capital_invested_eur` (all purchases), `current_value_eur`, `realised_pnl_eur`, `unrealised_pnl_eur`, `income_eur` (dividends + interest), `total_gain_eur`, `total_return_pct`, `money_weighted_irr_pct`, `inception_date`; time-weighted `period_return_pct` (for `all`: since the first trade, = `twr_since_inception_pct`), `annualised_twr_pct`; `benchmark`, `benchmark_label`, `benchmark_total_return`, `benchmark_return_pct` (in EUR over the same window); since funded (2026-11-29, additive): `funded_since`, `funded_twr_pct`, `funded_twr_annualised_pct`, `funded_benchmark_return_pct` (null when the history doesn't reach inception). See "Performance metrics" below.
+- `GET /api/v1/analytics/networth-history` | `POST /api/v1/analytics/snapshot` (adds `history_repair`: the date a self-healing repair started from, or null) | `POST /api/v1/analytics/backfill-snapshots[?force=]` (background thread; `GET /api/v1/analytics/backfill-status` polls its progress). See "Snapshot history: self-healing" below.
 - `period_return` is a **time-weighted return** (chains daily returns, removes contributions via cost-basis delta)
 - `GET /api/v1/analytics/portfolio-comparison` — per-portfolio figures from the same `compute_performance` (it used to multiply an already-percent IRR by 100).
 - `GET /api/v1/analytics/progress?benchmark=VWCE.DE` — `contributions` (`net_contributions_eur`, `growth_eur`, monthly `months`), `income_eur`, `calendar_years` (`year`, `return_pct`, `benchmark_return_pct`, `inflation_pct`, `real_return_pct`, `start`/`end`, `partial`), `monthly_returns` (`{YYYY: {MM: pct}}`), `real` (`irr_pct`, `inflation_annual_pct`, `real_irr_pct`, `inflation_to`, `source`), `latent_tax`, `savings`, `notes`. Plain `def`. See "Progress metrics" below.
@@ -19,7 +19,7 @@
 - `GET /api/v1/analytics/tax-report?year=` — plain `def`; per-lot FIFO (full-history: prior-year sells consume lots, fees in amounts — see Spanish tax gotcha) + withholding; all amounts converted to EUR at **transaction-date FX** via `_fx_on()` (proceeds at sell-date, cost basis at purchase-date; dividends/withholding at dividend date); withholding counts the `tax` field on **both dividend and interest** rows (`dividend_withholding_eur` + `interest_withholding_eur`); response lot keys: `symbol`, `quantity`, `proceeds`, `cost_basis`, `gain_loss`, `proceeds_eur`, `cost_basis_eur`, `gain_loss_eur`, `purchase_date`; **`TaxTransaction` internal fields use `sell_quantity`/`sell_amount`/`purchase_amount` — different from response keys**. Its body is `_build_tax_report_data(db, yr)`, a plain function shared with the PDF export below so the two can't disagree.
 - `GET /api/v1/analytics/wash-sale?symbol=` — plain `def`; Spanish antiaplicación check (art. 33.5 LIRPF) as of today, computed in-process by `services/wash_sale.analyse` from the strict tax-report FIFO lots of last year and this year, **all** transactions, the assets and the current holdings. Optional `symbol` (ticker/ISIN) narrows it. Returns `blocked` (loss sales blocked by a repurchase, with the `blocking` buys), `no_rebuy` (losses still inside the window, with `until`) and `recent_buys` (held positions bought recently, with `last_buy`, `until`, `at_loss`); dates are ISO strings. A failed tax report is a **503** (`tax report <year> failed: …`), never an empty answer; any later failure in the analysis is a 503 too. Backs the MCP `wash_sale_check`.
 - `GET /api/v1/analytics/tax-report/pdf?year=` — filing-ready Spanish IRPF PDF built with reportlab (`portf_manager/services/pdf_reports.py::build_tax_report_pdf`): the same per-lot FIFO table as `/tax-report` (no long/short-term split — Spain taxes all capital gains together in the base del ahorro, unlike the US) plus dividend/interest withholding and, when `current_year_savings_components`/`irpf_savings_tax` succeed, an estimated-tax line. Not tax advice. Web: "Download PDF" button next to the existing CSV download on the Analytics page's Tax tab.
-- `GET /api/v1/analytics/data-freshness?stale_days=4` — price freshness + stale asset list; powers dashboard chip + alerts banner
+- `GET /api/v1/analytics/data-freshness?stale_days=4` — price freshness + stale asset list; powers dashboard chip + alerts banner. Plain `def` since 2026-11-29. Adds `history` (read-only snapshot check, `history_consistency`): `checked_days`, `stale_days` (stored cost differs from the cost recomputed from today's transactions by > `tolerance_pct` = 1 %), `first_stale_date`, `missing_days`, `repair_pending_from`; null if the check fails. The chat's `get_diagnostics` and the MCP `data_freshness` tool get it too.
 - `GET /api/v1/analytics/stress-test?scenario=2008|2020|2022|dotcom` or `?from=&to=` — portfolio against a historical crash window (presets cached 7 days, custom ranges live).
 - `GET /api/v1/analytics/correlation?portfolio_id=&days=90` (30–365) — Pearson correlation matrix of daily log-returns for held assets with ≥ 10 stored prices in the window; the Analytics page's correlation heatmap.
 - **Data Quality**: `GET /api/v1/analytics/dq/reconciliation|duplicates|suspicious` — pure DB checks (plain `def`). Powers the Diagnostics page's Data Quality tab and the chat's `get_diagnostics` tool. A finding is marked checked/snoozed server-side under ack id `dq:{key}` (see `action-items.md` → Follow-up state); the old `localStorage["pfmDismissedIssues"]` list is migrated once and removed. `compute_data_freshness(db, stale_days)` is the sync body of `GET /analytics/data-freshness`, shared with that chat tool.
@@ -107,6 +107,19 @@ GIPS 2020.
 - **TWR since inception** (`lifetime_twr`): chained flow-adjusted daily returns,
   `None` when the snapshot history starts >10 days after the first trade
   (rebuild history), annualised only with ≥ 350 days.
+- **TWR since funded** (2026-11-29, `funded_since` + `twr_from`): the same
+  chain started on the first day the stored value reached
+  `FUNDED_THRESHOLD` (10 %) of today's `current_value_eur`, with the benchmark
+  (`benchmark_return_from`, sliced from the cached since-inception closes) over
+  the same days. Computed only when `lifetime_twr` is (history reaches
+  inception). Why: a portfolio that started as one small position can show a
+  negative since-inception TWR while every euro that mattered earned well,
+  because TWR weights the tiny early months as fully as the rest. The GIPS
+  since-inception figure stays the headline; this is a second line.
+- **Unpriced positions are valued at cost** everywhere (`portfolio_totals`
+  with `price_of` → None): `compute_performance`, the live `POST /snapshot`
+  and the backfill. Until 2026-11-29 the first two used 0, so a new position
+  without a price read as a 100 % loss in the value and a fake outflow in TWR.
 - **CAGR and `annualized_gain_eur` were removed.** `(value + realised) / cost`
   over the years since the first trade is not a growth rate for a portfolio
   that keeps receiving money (most of it was invested for far less time).
@@ -121,7 +134,14 @@ GIPS 2020.
   cost at transaction-date FX, value at the day's FX. The backfill prefers the
   app's own stored price for a day (what the cron recorded), then the Yahoo
   close via the asset's `ticker` (ISIN-keyed assets used to get nothing), then
-  the last earlier price; with none, the position is valued at cost. The
+  the last earlier price; with none, the position is valued at cost. Yahoo is
+  asked only when `price_updater.yahoo_priceable(asset)`: auto-priced and of a
+  market type (`YAHOO_PRICED_TYPES`: stock, etf, index, crypto, commodity,
+  mutual_fund) or with an explicit `ticker`. Bonds, cash (P2P, deposits) and
+  manual-price assets use stored prices / cost only: two bond symbols matched
+  unrelated Yahoo tickers and put a fake +23.6 % day into a rebuild.
+  `_yf_symbol` returns "" for them, so the historical stress test uses the
+  asset-type fallback for them too. The
   web "Rebuild history" button now runs `force=true`: snapshots recorded before
   the currency fix carry today's-FX cost, and mixing them with new ones would
   read the switch as a flow.
@@ -154,8 +174,11 @@ little difference; opposite signs called out). Over 5 points it names the
 usual cause first, a small early base (the first months, with little money
 in, moved very differently and the since-inception TWR weights them as fully
 as the later, larger money), then a missing deposit or transfer in the daily
-history, so the note never asserts timing alone. It is computed only from the
-existing fields; a "since funded" TWR would be a backend change.
+history, so the note never asserts timing alone. Under the market row,
+`performanceFundedLine(d, period)` adds "Since <date> (when most of the money
+arrived): you X (Y a year), benchmark Z" from the `funded_*` fields, only for
+the All period and when `funded_since` is more than
+`PERF_FUNDED_MIN_GAP_DAYS` (60, mirrors `FUNDED_MIN_GAP_DAYS`) after inception.
 `performanceNeedsExplaining(d)` opens the `<details>` by default when IRR and
 annualised TWR have opposite signs or differ by more than 5 points
 (2026-11-29). Section headings inside the card are `h5` styled `.h6` (the page
@@ -341,8 +364,41 @@ hypothetical moves.
 - Rendering lives in `portf_manager/services/pdf_reports.py` (`build_portfolio_report_pdf` / `build_tax_report_pdf`, see the Analytics API section above for the tax one) — reportlab, already a project dependency, pure-Python (no system libraries added to the Docker image, unlike e.g. WeasyPrint). One page break per section.
 - Web: "Report PDF" button on the Analytics page header opens `#portfolioReportModal` (a section checkbox picker), downloads via the existing `apiClient.downloadBlob()`.
 
+### Snapshot history: self-healing (2026-11-29)
+
+`portfolio_snapshots` (one row a day: value and cost in EUR) feeds TWR, risk
+metrics and the Net Worth chart. A day's row is only right for the trades known
+when it was written, so a later import or edit of a past trade used to leave
+every row after it stale (a copy of the live DB had 362 of 719 days with cost
+off by > 1 % and 5 missing days; the stale rows inflated the post-June TWR).
+
+- **Mark.** `Database.create_transaction`, `update_transaction` (old and new
+  date), `delete_transaction` and `delete_transactions_by_portfolio` call
+  `mark_history_dirty(date)`. A date before today is stored in `app_settings`
+  key `history_dirty_from` as `YYYY-MM-DD|<UTC stamp>`; one atomic upsert keeps
+  the earlier date and always renews the stamp. A failure is logged and never
+  fails the write. Bookings (deposits/withdrawals) don't feed the snapshots,
+  so they don't mark. Price edits don't mark either.
+- **Repair.** The daily `POST /snapshot` (price cron, 20:00) calls
+  `_heal_history`: with a mark it starts `_run_backfill(force=False)` in the
+  background (`_start_backfill`, one run at a time). A non-force backfill fills
+  missing days and recomputes every day from the mark on. The mark is cleared
+  only after a successful run and only if unchanged
+  (`clear_history_dirty(raw)` deletes where value = the one read at the
+  start), so an edit made during the run, or a failed run, leaves it for the
+  next night. `PORTF_HISTORY_AUTOREPAIR=0` turns the trigger off (the unit
+  tests set it in `tests/conftest.py`).
+- **Check.** `snapshot_history_check` (performance.py) recomputes cost per
+  trade date (no prices needed) and compares each stored day; exposed as
+  `history` in `/data-freshness`.
+- **Full rebuild** (`backfill-snapshots?force=true`, the Net Worth "Rebuild
+  history" button) is still the only way to fix history written before the
+  mark existed. It rewrites every day with the backfill's prices (stored
+  price, then Yahoo close, then last earlier price, else cost).
+
 ## Must-know gotchas before editing
 
+- Snapshot history: a new write path for `transactions` must call `db.mark_history_dirty(date)` or history goes stale again; never clear `history_dirty_from` except through `clear_history_dirty(raw)` after a successful backfill. Unpriced held positions count at cost (`price_of` returns None, never 0). Never ask Yahoo for an asset that fails `yahoo_priceable`.
 - The Performance card's top row is lifetime and money-weighted; only the second row follows the period buttons. Keep every return label naming its method (money-weighted / time-weighted); unlabelled "Return" figures with different signs side by side were the critique's top trust issue.
 
 _Area: Analytics, fund look-through, PDF reports. Kept here from the CLAUDE.md feature table._
