@@ -24,8 +24,9 @@ from pydantic import BaseModel
 from portf_manager import market
 from portf_manager.positions import (
     _sort_key,
-    compute_positions,
     managed_portfolio_ids,
+    native_positions,
+    native_transactions,
     self_managed_held_asset_ids,
 )
 from portf_manager.services.price_updater import yahoo_symbol_for
@@ -82,13 +83,15 @@ def _resolve_asset(db, symbol: str) -> dict:
 def _position_stats(db, asset: Optional[dict]) -> dict:
     """Current quantity, average cost, remaining cost basis, and realised P&L.
 
-    Uses compute_positions (chronological, handles splits) so this stays
+    Uses native_positions (chronological, handles splits) so this stays
     consistent with the holdings and analytics endpoints.
     """
     if not asset:
         return {"quantity": 0.0, "avg_cost": 0.0, "cost_basis": 0.0, "realised": 0.0}
     txns = db.get_transactions_by_asset(asset["id"])
-    positions, realised = compute_positions(txns)
+    # In the asset's currency: trades in another currency are converted at
+    # their trade-date FX, so avg cost compares with the asset's price.
+    positions, realised = native_positions(db, txns)
     pos = positions.get(asset["id"], {"quantity": 0.0, "cost": 0.0})
     qty = pos["quantity"]
     cost = pos["cost"]
@@ -110,6 +113,9 @@ def _cost_evolution(db, asset: Optional[dict]) -> tuple[list, list]:
     if not asset:
         return [], []
     rows = db.get_transactions_by_asset(asset["id"])
+    # The listing shows each row as stored; the cost series below is in the
+    # asset's currency (trade-date FX for rows in another currency).
+    native_rows = native_transactions(db, rows)
     txns = [
         {
             "date": str(tx["transaction_date"])[:10],
@@ -124,7 +130,7 @@ def _cost_evolution(db, asset: Optional[dict]) -> tuple[list, list]:
     # Replay transactions in chronological order to build the series.
     qty = cost = 0.0
     series = []
-    for tx in sorted(rows, key=_sort_key):
+    for tx in sorted(native_rows, key=_sort_key):
         t = tx["transaction_type"].lower()
         q = float(tx["quantity"])
         total = float(tx["total_amount"] or 0)
@@ -1045,7 +1051,7 @@ def compute_price_target_alerts(
     adds push dispatch on top of this.
     """
     transactions = db.get_all_transactions()
-    positions, _ = compute_positions(transactions)
+    positions, _ = native_positions(db, transactions)
     # A holding that exists only inside a managed (robo-advisor) portfolio is
     # not the owner's to trade: no signal, however far the price moved.
     managed_ids = managed_portfolio_ids(db)

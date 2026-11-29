@@ -13,6 +13,8 @@ from typing import Dict, List, Optional, Tuple
 from decimal import Decimal
 import logging
 
+from portf_manager.positions import native_transactions
+
 
 @dataclass
 class TaxLot:
@@ -174,6 +176,13 @@ class TaxCalculator:
             ``sales`` is one ``(sell_date, [TaxTransaction, ...])`` pair per
             sell, in chronological order, empty when *collect_sales* is False.
         """
+        # Lots are kept in the asset's currency: a trade recorded in another
+        # currency (EUR buys of a USD listing) is converted at its trade-date
+        # FX first, so a lot's price and a sell's price are comparable and the
+        # callers' asset-currency → EUR conversion at the same date gives back
+        # the EUR actually paid / received.
+        transactions = native_transactions(self.db_manager, transactions)
+
         # Sort transactions by date (FIFO requirement)
         sorted_transactions = sorted(
             transactions, key=lambda x: (x["transaction_date"], x["id"])

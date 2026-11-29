@@ -9,7 +9,7 @@ from typing import Any, Optional
 
 from portf_manager.cache import cached
 from portf_manager.market import get_fundamentals
-from portf_manager.positions import compute_positions
+from portf_manager.positions import compute_positions, native_positions
 from portf_manager.services.analytics_service import (
     dividend_income,
     irpf_savings_tax,
@@ -194,7 +194,7 @@ def gather_tax(db: Any, portfolio_id: Optional[int] = None) -> dict[str, Any]:
 
     savings_base = realised_gain + div["by_year"].get(str(yr), 0.0) + interest_this_year
 
-    positions, _ = compute_positions(txns)
+    positions, _ = native_positions(db, txns)
     harvest_candidates = []
     harvestable_loss = 0.0
     for aid, pos in positions.items():

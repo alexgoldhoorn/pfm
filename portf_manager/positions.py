@@ -7,6 +7,16 @@ a ``split`` transaction stores the split ratio in its ``quantity`` field
 (2-for-1 → 2.0; 1-for-10 reverse split → 0.1) and multiplies the quantity held
 at that date, leaving total cost unchanged (so average cost per share scales).
 ``dividend`` and unknown types don't affect positions.
+
+Trade currency vs asset currency: ``compute_positions`` adds ``total_amount``
+as stored, so a cost basis is only meaningful in one currency. A buy or sell
+recorded in a currency other than the asset's own (e.g. EUR trades on a
+London listing priced in USD or GBP) must first go through
+:func:`to_asset_currency` / :func:`native_transactions`, which convert it at
+the trade-date FX cross. Use :func:`native_positions` wherever the cost is
+read as "in the asset's currency" (holdings, avg cost, unrealised P/L).
+EUR cost paths convert each row from its own currency instead
+(``services.performance.to_eur_transactions``) and need neither.
 """
 
 from typing import (
@@ -21,6 +31,13 @@ from typing import (
     Tuple,
 )
 
+# ``(currency, "YYYY-MM-DD")`` → ``(EUR per unit of currency, stale)``; stale
+# means the rate is not the trade-date rate (e.g. a current-rate fallback).
+FxOnStale = Callable[[str, str], Tuple[float, bool]]
+
+# Pence codes: amounts in these are 1/100 of a pound.
+_PENCE_CODES = {"GBX"}
+
 
 def _sort_key(tx: dict):
     # Chronological; ties broken by id so same-day order is stable/insertion-like.
@@ -34,8 +51,11 @@ def compute_positions(
 ) -> Tuple[Dict[Hashable, dict], float]:
     """Return ``(positions, realised)``.
 
-    ``positions`` maps ``key(tx)`` → ``{"quantity": float, "cost": float}`` for
-    every key seen (including fully-closed ones, which end at quantity 0).
+    ``positions`` maps ``key(tx)`` → ``{"quantity": float, "cost": float,
+    "cost_approximate": bool}`` for every key seen (including fully-closed
+    ones, which end at quantity 0). ``cost_approximate`` is True when a trade
+    still in the open position was converted with a non-trade-date FX rate
+    (see :func:`to_asset_currency`).
     ``realised`` is total realised P&L from sells (proceeds − average cost),
     in the transactions' own amounts (caller applies any FX).
 
@@ -64,8 +84,12 @@ def _apply_tx(
     t = (tx.get("transaction_type") or "").lower()
     qty = float(tx.get("quantity") or 0)
     total = float(tx.get("total_amount") or 0)
-    pos = positions.setdefault(k, {"quantity": 0.0, "cost": 0.0})
+    pos = positions.setdefault(
+        k, {"quantity": 0.0, "cost": 0.0, "cost_approximate": False}
+    )
     gain = 0.0
+    if t in ("buy", "sell") and tx.get("fx_approximate"):
+        pos["cost_approximate"] = True
     if t == "buy":
         pos["quantity"] += qty
         pos["cost"] += total
@@ -77,10 +101,159 @@ def _apply_tx(
                 on_sell(tx, gain)
             pos["cost"] *= max(pos["quantity"] - qty, 0.0) / pos["quantity"]
         pos["quantity"] -= qty
+        # A fully closed position carries no cost, approximate or not.
+        if pos["quantity"] <= 1e-12:
+            pos["cost_approximate"] = False
     elif t == "split" and qty > 0:
         # Quantity scales by the ratio; cost basis is unchanged.
         pos["quantity"] *= qty
     return gain
+
+
+def _split_currency(code: Any) -> Tuple[str, float]:
+    """``(ISO currency, factor)``: pence codes become ``("GBP", 0.01)``."""
+    if not isinstance(code, str) or not code.strip():
+        return "", 1.0
+    raw = code.strip()
+    # Yahoo's "GBp" (pence) differs from "GBP" only by case.
+    if raw == "GBp" or raw.upper() in _PENCE_CODES:
+        return "GBP", 0.01
+    return raw.upper(), 1.0
+
+
+def to_asset_currency(
+    transactions: List[dict],
+    asset_currency_of: Callable[[dict], Optional[str]],
+    fx_on: FxOnStale,
+) -> List[dict]:
+    """Copies of *transactions* with buys/sells in their asset's currency.
+
+    A buy or sell whose own ``currency`` differs from the asset's currency is
+    converted at the trade-date cross via EUR: ``amount × fx(tx_cur) /
+    fx(asset_cur)``. ``total_amount``, ``price`` and ``fees`` are converted;
+    the copy's ``currency`` becomes the asset currency, ``original_currency``
+    keeps the stored one and ``fx_converted`` is True. When either rate is
+    stale (not the trade-date rate) the copy carries ``fx_approximate=True``,
+    which :func:`compute_positions` surfaces as ``cost_approximate`` — a cost
+    built on a fallback rate is never passed off as exact. Pence codes (GBX)
+    convert to pounds by the fixed ÷100 without any FX. Rows that already
+    match, rows without a currency, and non-trade rows are returned as is.
+
+    Args:
+        transactions: rows with transaction_type, total_amount, currency,
+            transaction_date, asset_id.
+        asset_currency_of: row → the asset's (price) currency, or None.
+        fx_on: ``(currency, "YYYY-MM-DD")`` → ``(EUR rate, stale)``.
+    """
+    out: List[dict] = []
+    for tx in transactions:
+        t = (tx.get("transaction_type") or "").lower()
+        if t not in ("buy", "sell"):
+            out.append(tx)
+            continue
+        tx_cur, tx_mult = _split_currency(tx.get("currency"))
+        asset_cur_raw = asset_currency_of(tx)
+        asset_cur, asset_mult = _split_currency(asset_cur_raw)
+        if not tx_cur or not asset_cur or (tx_cur, tx_mult) == (asset_cur, asset_mult):
+            out.append(tx)
+            continue
+        stale = False
+        if tx_cur == asset_cur:
+            factor = tx_mult / asset_mult
+        else:
+            day = str(tx.get("transaction_date") or "")[:10]
+            r_tx, stale_tx = fx_on(tx_cur, day)
+            r_asset, stale_asset = fx_on(asset_cur, day)
+            stale = bool(stale_tx or stale_asset)
+            if not r_asset or not r_tx:
+                # No usable rate at all: keep the stored amount and say so.
+                factor, stale = 1.0, True
+            else:
+                factor = (float(r_tx) * tx_mult) / (float(r_asset) * asset_mult)
+        row = {
+            **tx,
+            "total_amount": float(tx.get("total_amount") or 0) * factor,
+            "currency": asset_cur_raw,
+            "original_currency": tx.get("currency"),
+            "fx_converted": True,
+            "fx_approximate": stale,
+        }
+        for field in ("price", "fees"):
+            if tx.get(field) is not None:
+                row[field] = float(tx[field]) * factor
+        out.append(row)
+    return out
+
+
+def native_transactions(db: Any, transactions: List[dict]) -> List[dict]:
+    """:func:`to_asset_currency` bound to *db*: asset currencies + historical FX.
+
+    Asset currencies come from ``db.get_asset`` (once per asset, and only for
+    assets that have a trade with a stored currency); rates from
+    ``market.get_fx_eur_on`` (kv_cache, one yfinance call per currency-year on
+    a miss), memoised for this call. A rate that is a current-rate fallback is
+    reported stale, so the cost it builds is flagged approximate.
+
+    Args:
+        db: Database handle.
+        transactions: transaction rows as returned by the database
+            (``currency`` is ``COALESCE(t.currency, a.currency)``).
+    """
+    from datetime import date as _date
+
+    asset_cur: Dict[Any, Optional[str]] = {}
+
+    def asset_currency_of(tx: dict) -> Optional[str]:
+        aid = tx.get("asset_id")
+        if aid not in asset_cur:
+            try:
+                asset = db.get_asset(aid)
+            except Exception:
+                asset = None
+            cur = asset.get("currency") if isinstance(asset, dict) else None
+            asset_cur[aid] = cur if isinstance(cur, str) else None
+        return asset_cur[aid]
+
+    memo: Dict[Tuple[str, str], Tuple[float, bool]] = {}
+
+    def fx_on(currency: str, day: str) -> Tuple[float, bool]:
+        if currency == "EUR":
+            return 1.0, False
+        if (currency, day) not in memo:
+            from portf_manager import market
+
+            try:
+                on = _date.fromisoformat(day)
+            except ValueError:
+                # No usable trade date: today's rate, flagged as not exact.
+                rate, _stale = market.get_fx_eur(db, currency)
+                memo[(currency, day)] = (rate, True)
+            else:
+                memo[(currency, day)] = market.get_fx_eur_on(db, currency, on)
+        return memo[(currency, day)]
+
+    return to_asset_currency(transactions, asset_currency_of, fx_on)
+
+
+def native_positions(
+    db: Any,
+    transactions: List[dict],
+    key: Callable[[dict], Hashable] = lambda tx: tx["asset_id"],
+    on_sell: Optional[Callable[[dict, float], None]] = None,
+) -> Tuple[Dict[Hashable, dict], float]:
+    """:func:`compute_positions` with every trade in its asset's currency.
+
+    Use this wherever ``cost`` is read as being in the asset's currency
+    (average cost, unrealised P/L against the asset-currency price). The
+    realised total is then in asset currencies too.
+
+    Args:
+        db: Database handle (asset currencies + historical FX).
+        transactions: transaction rows.
+        key: grouping, as in :func:`compute_positions`.
+        on_sell: as in :func:`compute_positions`.
+    """
+    return compute_positions(native_transactions(db, transactions), key, on_sell)
 
 
 def positions_by_day(

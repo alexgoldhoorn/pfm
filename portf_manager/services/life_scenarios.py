@@ -783,7 +783,7 @@ def household_baseline(
     Each source degrades on its own: a failing one leaves its figure None and
     adds a warning, so a scenario still answers with what is known.
     """
-    from portf_manager.positions import compute_positions
+    from portf_manager.positions import native_positions
     from portf_manager.services import loans as loan_service
     from portf_manager.services.balance_sheet import build_balance_sheet
     from portf_manager.services.deployable import load_settings, work_income_rows
@@ -877,7 +877,7 @@ def household_baseline(
     except Exception as e:
         warnings.append(f"Balance sheet unavailable: {e}")
     try:
-        positions, _ = compute_positions(db.get_all_transactions())
+        positions, _ = native_positions(db, db.get_all_transactions())
         gain = 0.0
         for asset_id, pos in positions.items():
             if pos["quantity"] <= 0:

@@ -74,12 +74,12 @@ def _get_holdings(
     symbol: Optional[str] = None,
     asset_type: Optional[str] = None,
 ) -> str:
-    from portf_manager.positions import compute_positions
+    from portf_manager.positions import native_positions
 
     txns = db.get_all_transactions(
         portfolio_id=int(portfolio_id) if portfolio_id else None
     )
-    pos_map, _ = compute_positions(txns)
+    pos_map, _ = native_positions(db, txns)
     results = []
     for aid, p in pos_map.items():
         if p["quantity"] <= 0:
@@ -120,12 +120,14 @@ def _get_holdings(
 
 @_tool("get_kpis")
 def _get_kpis(db: Database, portfolio_id: Optional[str] = None) -> str:
-    from portf_manager.positions import compute_positions
+    from portf_manager.positions import compute_positions, native_positions
 
     txns = db.get_all_transactions(
         portfolio_id=int(portfolio_id) if portfolio_id else None
     )
-    pos_map, realised = compute_positions(txns)
+    # Cost in each asset's currency; realised stays in the trades' own amounts.
+    pos_map, _ = native_positions(db, txns)
+    _, realised = compute_positions(txns)
     total_value = total_cost = 0.0
     for aid, p in pos_map.items():
         if p["quantity"] <= 0:
