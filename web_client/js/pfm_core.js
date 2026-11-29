@@ -1285,6 +1285,12 @@ window.dashPartPromise = dashPartPromise;
 // again) every source is fetched. Stale prices are not a strip group (UX
 // round 8, "The attention rule"): the freshness chip in the page header
 // says how old the prices are.
+// "1 price signal" / "24 price signals": the strip's one price chip (pure).
+function dashPriceSignalsText(n) {
+    return `${n} price signal${n === 1 ? '' : 's'}`;
+}
+window.dashPriceSignalsText = dashPriceSignalsText;
+
 async function loadDashboardAlerts(pre) {
     const researchLink = (symbol, name) =>
         `<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" `
@@ -1356,12 +1362,11 @@ async function loadDashboardAlerts(pre) {
         // Buy and Sell chips are neutral (UX round 6, DESIGN.md "The chip
         // rule"): a price reaching a target is a fact, not good or bad news;
         // the word and the count carry it.
-        const chip = (n, label, cls) => n ? `<span class="badge ${cls}">${n} ${label}</span>` : '';
+        // One count chip (UX round 10): the signals run to dozens and carry no
+        // date of crossing, so the strip names how many there are and the
+        // detail splits them into Buy, Sell and Watch.
         dashAttentionSet('dashAlerts', {
-            summaryHtml: `<span>Price signals</span>`
-                + chip(buyItems.length, 'buy', 'pfm-chip')
-                + chip(sellItems.length, 'sell', 'pfm-chip')
-                + chip(watchItems.length, 'watch', 'pfm-chip')
+            summaryHtml: `<span class="badge pfm-chip">${esc(dashPriceSignalsText(totalCount))}</span>`
                 + (failed.length ? '<span class="badge pfm-chip pfm-chip-warn">incomplete</span>' : ''),
             detailHtml: `
                 <div class="fw-semibold mb-1">Price signals</div>
@@ -1369,7 +1374,7 @@ async function loadDashboardAlerts(pre) {
                 ${section('Buy', 'Buy', '', buyItems)}
                 ${section('Sell', 'Sell', '', sellItems)}
                 ${section('Watch', 'Watch', '', watchItems)}
-                <div class="small text-muted mt-2">Targets come from your research notes — review them on the <a href="#" data-page="research">Research</a> page.</div>`,
+                <div class="small text-muted mt-2">Targets come from your research notes; review them on the <a href="#" data-page="research">Research</a> page.</div>`,
             onDismiss: () => localStorage.setItem('pfmAlertsDismissed', sig),
             failedRetry: failed.length ? 'loadDashboardAlerts' : '',
         });
