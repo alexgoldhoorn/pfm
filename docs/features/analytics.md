@@ -172,6 +172,16 @@ muted "priced" marker (`.pfm-attr-priced`). Group rows (asset type, broker)
 follow the same mode with their own `priced` flag. The footnote `<details>`
 stays, without the asterisk icon in `priced` mode.
 
+#### Tab name and errors (UX round 7, 2026-11-29)
+
+The first tab is "Performance" (it was "Performance & Net Worth", but it holds
+the performance card, attribution and the positions-only "Portfolio value
+over time" chart, no net worth); the page description says "portfolio value
+over time". The performance card's "value now" is "positions value now" with
+`METRIC_HELP.positionsValue`. Every tab's load failure is
+`cardErrorHtml(thing, err, retry)` with Try again (see web-client.md,
+"Errors, incomplete figures and naming").
+
 #### Performance card: two questions, each with its method (2026-11-28)
 
 `performanceCardHtml(d, period, benchmark)` (pfm_analytics.js) renders

@@ -394,6 +394,11 @@
                         </div>
                     </div>
 
+                    <!-- How Total value becomes net worth, from the figures above and
+                         the net worth summary; hidden while any part is incomplete
+                         (renderDashBridge). -->
+                    <p class="small text-muted pfm-bridge" id="dashBridge" hidden></p>
+
                     <!-- Customize bar (edit mode only) and the movable blocks. Each .dash-block
                          is one unit the user can reorder or hide; see initDashLayout. -->
                     <div id="dashEditBar" class="alert alert-secondary py-2 px-3 mb-3">
@@ -1335,7 +1340,7 @@
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
                             <h1 class="h4 mb-0"><i class="bi bi-bar-chart-line me-2 text-primary"></i>Analytics<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('analytics')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
-                            <p class="text-muted small mb-0">Performance vs benchmark, net worth history, dividend income and a Spanish IRPF tax estimate.</p>
+                            <p class="text-muted small mb-0">Performance vs benchmark, portfolio value over time, dividend income and a Spanish IRPF tax estimate.</p>
                         </div>
                         <div class="d-flex gap-2">
                             <button class="btn btn-sm btn-outline-secondary" id="openPortfolioReportModal" title="Download a PDF summary">
@@ -1350,7 +1355,7 @@
                     <!-- Sub-navigation: each tab lazy-loads only its own sections -->
                     <ul class="nav nav-tabs mb-3" id="analyticsTabs">
                         <li class="nav-item">
-                            <button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#anPanePerformance" id="anTabPerformance"><i class="bi bi-speedometer2 me-1"></i>Performance &amp; Net Worth</button>
+                            <button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#anPanePerformance" id="anTabPerformance"><i class="bi bi-speedometer2 me-1"></i>Performance</button>
                         </li>
                         <li class="nav-item">
                             <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#anPaneProgress" id="anTabProgress"><i class="bi bi-graph-up-arrow me-1"></i>Progress</button>
@@ -2763,6 +2768,11 @@
 
                         <!-- Chart + Summary -->
                         <div class="col-12 col-lg-8 d-flex flex-column gap-4 fc-results-col order-first order-lg-0">
+                            <!-- Shown while an input is out of range: the chart and
+                                 figures keep the last valid inputs (validateForecastInputs). -->
+                            <div class="alert alert-warning py-2 px-3 small mb-0" id="fcInvalidNote" hidden></div>
+                            <!-- Polite announcement of the headline after each recompute -->
+                            <p class="visually-hidden" id="fcLiveAnnounce" aria-live="polite" aria-atomic="true"></p>
                             <!-- Chart Card -->
                             <div class="card" id="fcChartCard">
                                 <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -4078,7 +4088,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             <thead><tr>
                                                 <th>Portfolio</th>
                                                 <th class="text-end">Implied Cash</th>
-                                                <th class="text-end">Invested Value</th>
+                                                <th class="text-end">Positions value</th>
                                                 <th class="text-end">Total Accounted</th>
                                                 <th class="text-end">Net Bookings</th>
                                             </tr></thead>

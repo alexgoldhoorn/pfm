@@ -345,7 +345,7 @@ async function loadGoals() {
                 </div>`;
         }).join('');
     } catch (err) {
-        list.innerHTML = `<div class="col-12"><p class="text-danger small py-3 mb-0">Error loading goals: ${esc(err.message)}</p></div>`;
+        list.innerHTML = `<div class="col-12 py-3">${cardErrorHtml('your goals', err, () => loadGoals())}</div>`;
     }
 }
 
@@ -539,7 +539,7 @@ async function loadDecisions() {
         _decisionsState.items = Array.isArray(data.items) ? data.items : [];
         _renderDecisions();
     } catch (err) {
-        list.innerHTML = `<p class="text-danger small py-3 mb-0">Error loading decisions: ${esc(err.message)}</p>`;
+        list.innerHTML = `<div class="py-3">${cardErrorHtml('decisions', err, () => loadDecisions())}</div>`;
     }
 }
 window.loadDecisions = loadDecisions;
@@ -694,7 +694,9 @@ async function loadDashboardGoals() {
     try {
         data = await window.apiClient.getGoalsSummary();
     } catch (err) {
-        card.style.display = 'none';
+        // A hidden card would read as "no goals": say it failed.
+        card.style.display = '';
+        area.innerHTML = cardErrorHtml('your goals', err, 'loadDashboardGoals');
         return;
     }
     const goals = (data && Array.isArray(data.goals)) ? data.goals : [];
@@ -956,7 +958,8 @@ async function loadDashboardActionItems() {
             });
         }
     } catch (e) {
-        dashAttentionSet('dashActionItems', null);
+        // Keep the group in the strip: a vanished group reads as "nothing to do".
+        dashAttentionSet('dashActionItems', dashAttnFailedPart('Action items', 'action items', e, 'loadDashboardActionItems'));
         renderDashThisWeek(null);
     }
 }
@@ -1228,7 +1231,7 @@ async function loadActionItemsPage() {
         window._lastActionItems = { items: _aiState.items, acks: _aiState.acks };
         _renderActionItems();
     } catch (err) {
-        wrap.innerHTML = `<div class="text-danger small">Could not load action items: ${esc(err.message)}</div>`;
+        wrap.innerHTML = cardErrorHtml('action items', err, () => loadActionItemsPage());
     }
 }
 window.loadActionItemsPage = loadActionItemsPage;
@@ -1652,6 +1655,8 @@ function createAuthManager() {
             }
         },
         showDashboard: function() {
+            // The key is good: setups that call the API run now (pfmWhenReady).
+            pfmMarkReady();
             // Only toggle the shell — sidebar/topbar visibility is CSS/media-query
             // controlled, so we must NOT set inline display on #mainNav (it would
             // override the mobile media query that hides the desktop sidebar).
@@ -2805,7 +2810,9 @@ function setupChatPage() {
                 messages.forEach(m => appendMessage(m.role, m.content, m.ts || null,
                     { model: m.model, tier: m.tier, tools_used: m.tools_used, sources: m.sources, followups: m.followups }));
             }
-        } catch (e) { /* leave empty state */ }
+        } catch (e) {
+            if (sessionId === id) messagesEl.innerHTML = `<div class="p-3">${cardErrorHtml("this thread's messages", e, () => activateSession(id))}</div>`;
+        }
     }
 
     async function createAndActivateSession(name) {
@@ -3037,14 +3044,18 @@ function setupChatPage() {
         await sendMessage(pending.openingMessage);
     }
 
-    // Initialise: load sessions and models, handle pending context
-    (async () => {
+    // Initialise: load sessions and models, handle pending context. When the
+    // thread list does not load, the panel says so with Try again; it never
+    // starts a new thread on top of threads it could not see.
+    async function initChat() {
         loadModels();
         try {
             sessions = await window.apiClient.listChatSessions();
         } catch (e) {
-            sessionsList.innerHTML = '<div class="list-group-item text-muted small py-2">Could not load threads.</div>';
             sessions = [];
+            sessionsList.innerHTML = '<div class="list-group-item text-muted small py-2">Threads did not load.</div>';
+            messagesEl.innerHTML = `<div class="p-3">${cardErrorHtml('your chat threads', e, initChat)}</div>`;
+            return;
         }
 
         const pending = window._chatPendingContext;
@@ -3061,9 +3072,10 @@ function setupChatPage() {
                 await createAndActivateSession('New Chat 1');
             }
         } catch (e) {
-            sessionsList.innerHTML = '<div class="list-group-item text-muted small py-2">Could not start a chat thread. Check the API key in Settings, then open AI Chat again.</div>';
+            sessionsList.innerHTML = `<div class="list-group-item small py-2">${cardErrorHtml('a chat thread', e, initChat)}</div>`;
         }
-    })();
+    }
+    initChat();
 
     window.chatPageHandlePendingContext = async function() {
         const pending = window._chatPendingContext;
@@ -4047,7 +4059,7 @@ function setupImportExportPage() {
                 <tbody>${rows}</tbody>
             </table>`;
         } catch (err) {
-            container.innerHTML = `<p class="text-danger small p-3 mb-0">Error loading bookings: ${esc(err.message)}</p>`;
+            container.innerHTML = `<div class="p-3">${cardErrorHtml('cash bookings', err, null)}</div>`;
         }
     }
 
@@ -4796,6 +4808,62 @@ window.formatEuroAmount = formatEuroAmount;
 // Wait after the last keystroke before the simulator redraws.
 const FORECAST_AUTORUN_MS = 400;
 
+// Wealth Simulator inputs and their documented ranges (the same min/max as
+// the number fields in index.html). Rates are % a year.
+const FORECAST_INPUT_RULES = {
+    fcCashRate: { kind: 'pct', min: 0, max: 15, label: 'Cash return' },
+    fcStocksRate: { kind: 'pct', min: -5, max: 40, label: 'Stocks return' },
+    fcStocksVol: { kind: 'pct', min: 0, max: 100, label: 'Stocks volatility' },
+    fcBondsRate: { kind: 'pct', min: -2, max: 15, label: 'Bonds return' },
+    fcMortgageRate: { kind: 'pct', min: 0, max: 10, label: 'Mortgage rate' },
+    fcCashAmount: { kind: 'eur', label: 'Cash amount' },
+    fcStocksAmount: { kind: 'eur', label: 'Stocks amount' },
+    fcStocksContribution: { kind: 'eur', label: 'Monthly contribution' },
+    fcBondsAmount: { kind: 'eur', label: 'Bonds amount' },
+    fcMortgagePrincipal: { kind: 'eur', label: 'Outstanding balance' },
+    fcMonthlyPayment: { kind: 'eur', label: 'Monthly payment' },
+};
+window.FORECAST_INPUT_RULES = FORECAST_INPUT_RULES;
+// Amounts above this are a typo, not a plan (and would print in exponent form).
+const FORECAST_MAX_EUR = 1e9;
+
+// values: {inputId: raw string}; opts.required: ids that may not be empty
+// (the stocks amount when holdings did not load). Returns {inputId: message}
+// for every input outside its range; empty when all are valid. Pure.
+function forecastInputIssues(values, opts) {
+    const req = new Set((opts && opts.required) || []);
+    const out = {};
+    const pctFmt = v => String(v).replace('-', '−');
+    Object.entries(FORECAST_INPUT_RULES).forEach(([id, r]) => {
+        if (!values || !(id in values)) return;
+        const raw = String(values[id] == null ? '' : values[id]).trim();
+        if (r.kind === 'pct') {
+            const range = `between ${pctFmt(r.min)} and ${pctFmt(r.max)}%`;
+            const n = raw === '' ? NaN : Number(raw);
+            if (!Number.isFinite(n)) out[id] = `${r.label}: enter a number ${range}.`;
+            else if (n < r.min || n > r.max) out[id] = `${r.label} must be ${range}.`;
+            return;
+        }
+        if (raw === '') {
+            if (req.has(id)) out[id] = `${r.label}: enter an amount, your holdings did not load.`;
+            return;
+        }
+        const n = parseEuroAmount(raw);
+        if (n === null || !Number.isFinite(n)) out[id] = `${r.label}: enter an amount in euros, for example 25000.`;
+        else if (n < 0) out[id] = `${r.label} cannot be negative.`;
+        else if (n > FORECAST_MAX_EUR) out[id] = `${r.label} must be at most ${Fmt.money(FORECAST_MAX_EUR, 'EUR', 0)}.`;
+    });
+    return out;
+}
+window.forecastInputIssues = forecastInputIssues;
+
+// The polite announcement after a recompute (no markup). Pure.
+function forecastAnnounceText(years, netWorth, low, high, fmt) {
+    const f = fmt || (v => String(Math.round(v)));
+    return `Updated: in year ${years}, projected net worth ${f(netWorth)}, likely ${f(low)} to ${f(high)}.`;
+}
+window.forecastAnnounceText = forecastAnnounceText;
+
 function setupForecastPage() {
     // DOM refs - asset allocation inputs
     const cashAmountInput   = document.getElementById('fcCashAmount');
@@ -4909,9 +4977,14 @@ function setupForecastPage() {
             }
             updateTotalLiquidBadge();
         } catch (e) {
-            stocksAmountInput.value = '0';
-            if (startNote) startNote.textContent = 'Could not load holdings: ' + e.message;
+            // Never a 0 that passes for "no stocks": the field stays empty and
+            // the projection waits for a value (forecastInputIssues).
+            stocksAmountInput.value = '';
+            stocksAmountInput.dataset.loadFailed = '1';
+            if (startNote) startNote.innerHTML = cardErrorHtml('your holdings value', e, () => loadStartValue().then(() => scheduleForecast()));
+            return;
         }
+        delete stocksAmountInput.dataset.loadFailed;
     }
 
     // Load goals for the chart-overlay checklist
@@ -4932,7 +5005,7 @@ function setupForecastPage() {
                     <span>${esc(g.name || 'Goal')} <span class="text-muted">(${anFmtEur(g.target_amount_eur)} by ${g.target_date ? Fmt.date(g.target_date) : '—'})</span></span>
                 </label>`).join('');
         } catch (e) {
-            goalsListEl.innerHTML = `<span class="text-danger">Could not load goals: ${esc(e.message)}</span>`;
+            goalsListEl.innerHTML = cardErrorHtml('your goals', e, () => loadForecastGoals());
         }
     }
     function selectedForecastGoals() {
@@ -5233,7 +5306,60 @@ function setupForecastPage() {
     // Run forecast
     // opts.persist false: draw without remembering the inputs (the
     // automatic first run on page open, whose values came from the data).
+    // Inline range messages (aria-describedby, aria-invalid) for each input;
+    // true when every input is valid. Nothing is computed on invalid input.
+    function validateForecastInputs() {
+        const values = {};
+        Object.keys(FORECAST_INPUT_RULES).forEach(id => {
+            const el = document.getElementById(id);
+            if (el) values[id] = el.value;
+        });
+        const required = stocksAmountInput.dataset.loadFailed === '1' ? ['fcStocksAmount'] : [];
+        const issues = forecastInputIssues(values, { required });
+        Object.keys(FORECAST_INPUT_RULES).forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const msgId = id + 'Error';
+            let msg = document.getElementById(msgId);
+            const text = issues[id];
+            if (text && !msg) {
+                msg = document.createElement('div');
+                msg.id = msgId;
+                msg.className = 'fc-input-error';
+                // After the input group, so it spans the column under it.
+                const group = el.closest('.input-group') || el;
+                group.insertAdjacentElement('afterend', msg);
+            }
+            if (msg) {
+                msg.textContent = text || '';
+                msg.hidden = !text;
+            }
+            el.classList.toggle('is-invalid', !!text);
+            if (text) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+            const described = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(x => x && x !== msgId);
+            if (text) described.push(msgId);
+            if (described.length) el.setAttribute('aria-describedby', described.join(' '));
+            else el.removeAttribute('aria-describedby');
+        });
+        const bad = Object.keys(issues);
+        const note = document.getElementById('fcInvalidNote');
+        if (note) {
+            note.hidden = !bad.length;
+            note.textContent = bad.length
+                ? (_fcHasResult
+                    ? `Not updated: fix the ${bad.length === 1 ? 'highlighted input' : bad.length + ' highlighted inputs'}. The chart and figures show the last valid inputs.`
+                    : `Fix the ${bad.length === 1 ? 'highlighted input' : bad.length + ' highlighted inputs'} to see a projection.`)
+                : '';
+        }
+        return { ok: !bad.length, issues };
+    }
+
     function runForecast(opts) {
+        const check = validateForecastInputs();
+        if (!check.ok) {
+            fcAnnounce(`Not updated. ${Object.values(check.issues)[0]}`);
+            return;
+        }
         const cashAmt    = amt(cashAmountInput);
         const cashRate   = parseFloat(cashRateInput.value)     || 0;
         const stocksAmt  = amt(stocksAmountInput);
@@ -5306,6 +5432,16 @@ function setupForecastPage() {
             _fcHasResult = true;
             syncSticky();
         }
+        _fcHasResult = true;
+        // The automatic first draw on page open is not announced.
+        if (!opts || opts.persist !== false) fcAnnounce(forecastAnnounceText(years, finalData.netWorth, finalData.netWorthLow, finalData.netWorthHigh, fmtEur));
+    }
+
+    // The polite live region: the headline after a recompute (debounced by
+    // scheduleForecast), or why nothing was recomputed.
+    function fcAnnounce(text) {
+        const live = document.getElementById('fcLiveAnnounce');
+        if (live && live.textContent !== text) live.textContent = text;
     }
 
     // Show the sticky result bar only when neither the chart nor the result
@@ -5499,7 +5635,7 @@ function setupForecastPage() {
         try {
             _fcScenarios = await window.apiClient.getWealthScenarios();
         } catch (e) {
-            scenariosListEl.innerHTML = `<span class="text-danger">Could not load scenarios: ${esc(e.message)}</span>`;
+            scenariosListEl.innerHTML = cardErrorHtml('your scenarios', e, () => loadScenarios());
             return;
         }
         // a scenario deleted elsewhere drops out of the comparison and the card
@@ -5817,11 +5953,15 @@ async function loadDashboardForecastPreview(stocksTotalValue) {
     const area = document.getElementById('dashForecastArea');
     if (!area) return;
     let primary = null;
+    const retry = () => loadDashboardForecastPreview(stocksTotalValue);
     try {
         const scenarios = await window.apiClient.getWealthScenarios();
         primary = (scenarios || []).find(sc => sc.is_primary) || null;
     } catch (e) {
-        // no scenarios reachable: the last-run inputs still make a chart
+        // A chart from the last-run inputs would pass for the primary
+        // scenario's: say the scenarios did not load instead.
+        area.innerHTML = cardErrorHtml('your Wealth Simulator scenarios', e, retry);
+        return;
     }
     if (primary) {
         const years = Math.max(1, parseInt(primary.params.years, 10) || 30);
@@ -5838,6 +5978,12 @@ async function loadDashboardForecastPreview(stocksTotalValue) {
                 <span class="text-muted"><i class="bi bi-star-fill text-warning me-1"></i>${esc(primary.name)}</span>
                 <span class="ms-auto">${wealthTrackingHtml(primary.tracking, { compact: true })}</span>
             </div>`);
+        return;
+    }
+    // The inputs chart starts from today's holdings value: without it the
+    // projection would start from zero stocks.
+    if (stocksTotalValue == null) {
+        area.innerHTML = cardErrorHtml('the projection', 'your holdings did not load', null);
         return;
     }
     loadDashboardForecastFromInputs(area, stocksTotalValue);
@@ -6119,7 +6265,7 @@ async function _neShowProposal() {
     } catch (e) {
         _neLastSummary = '';
         if (copyBtn) copyBtn.disabled = true;
-        if (linesEl) linesEl.innerHTML = `<div class="text-danger small">${esc(e.message)}</div>`;
+        if (linesEl) linesEl.innerHTML = cardErrorHtml('the proposal', e, null);
     }
 }
 
@@ -6160,7 +6306,7 @@ async function loadNextEuroCard(opts) {
         if (g) g.innerHTML = dep.buffer ? bufferGaugeHtml(dep.buffer) : '';
         if (typeof initTooltips === 'function') initTooltips();
     } catch (e) {
-        sum.innerHTML = `<div class="text-danger small">${esc(e.message)}</div>`;
+        sum.innerHTML = cardErrorHtml('the next-euro suggestion', e, () => loadNextEuroCard(opts));
     }
     if (!(opts && opts.skipSettings)) await _neLoadSettings();
     if (!window._neWired) {
@@ -6222,14 +6368,14 @@ async function loadDashboardNextEuro() {
             ? `Set allocation targets first${why ? ': ' + why : ''}.`
             : 'Nothing to place right now.';
         dashAttentionSet('dashNextEuro', {
-            summaryHtml: `<span>Next euro: ${Fmt.amt(_neMoney(d.deployable_eur))} deployable · buffer ${esc(months)} months (${esc(status)})</span>`,
+            summaryHtml: `<span>Next euro: ${Fmt.amt(_neMoney(d.deployable_eur))} deployable · buffer after tax reserve ${esc(months)} months (${esc(status)})</span>`,
             detailHtml: `<div class="fw-semibold mb-1">Next euro</div>
                 ${top ? `<ul class="list-unstyled mb-1 small">${top}</ul>` : `<div class="small text-muted mb-1">${esc(empty)}</div>`}
                 <a href="#" class="small" data-page="assets">Open Assets <i class="bi bi-arrow-right"></i></a>`,
             onDismiss: () => {},
         });
     } catch (e) {
-        dashAttentionSet('dashNextEuro', null);
+        dashAttentionSet('dashNextEuro', dashAttnFailedPart('Next euro', 'the next-euro suggestion', e, 'loadDashboardNextEuro'));
     }
 }
 window.loadDashboardNextEuro = loadDashboardNextEuro;
@@ -6411,7 +6557,7 @@ async function loadResearchScorecard(force) {
         if (pend) pend.textContent = `${d.total || 0} entries · ${d.pending || 0} pending`;
     } catch (err) {
         _scorecardState.loaded = false;
-        body.innerHTML = `<p class="text-danger small py-3 mb-0">Error loading scorecard: ${esc(err.message)}</p>`;
+        body.innerHTML = `<div class="py-3">${cardErrorHtml('the scorecard', err, () => loadResearchScorecard(force))}</div>`;
     }
     initTooltips();
 }
@@ -6530,7 +6676,7 @@ async function loadCapsCard() {
             });
         }));
     } catch (err) {
-        body.innerHTML = `<p class="text-danger small mb-0">Error loading caps: ${esc(err.message)}</p>`;
+        body.innerHTML = cardErrorHtml('position caps', err, () => loadCapsCard());
     }
     initTooltips();
 }
@@ -6690,7 +6836,7 @@ async function loadRebalanceAnalysis() {
         }
     } catch (err) {
         console.error('Error loading rebalance analysis:', err);
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger small">Error loading analysis.</td></tr>';
+        tbody.innerHTML = cardErrorRowHtml('the rebalance analysis', err, () => loadRebalanceAnalysis(), 5);
     }
 }
 
@@ -8434,7 +8580,9 @@ document.addEventListener('DOMContentLoaded', function() {
     setupSettings();
     setupAddTransaction();
     setupAddCash();
-    setupResearchPage();
+    // Setups that call the API at once wait for the startup key check
+    // (pfmWhenReady): nothing but that check runs while the server is down.
+    pfmWhenReady(setupResearchPage);
 
     window.authManager.setupLoginForm();
     window.authManager.setupLogout();
@@ -8444,14 +8592,14 @@ document.addEventListener('DOMContentLoaded', function() {
     setupPortfoliosPage();
     setupFileImportModal();
     setupLlmImportModal();
-    setupImportExportPage();
-    setupChatPage();
+    pfmWhenReady(setupImportExportPage);
+    pfmWhenReady(setupChatPage);
     setupExportButtons();
     setupForecastPage();
     setupRebalanceForm();
     setupRebalancePlanForm();
     setupResearchModal();
-    setupWatchlistPage();
+    pfmWhenReady(setupWatchlistPage);
     setupGoalsPage();
     setupDecisionsPage();
     setupReportsPage();
@@ -8793,7 +8941,7 @@ async function _loadSpRecurring() {
         data = await window.apiClient.getSpendingRecurring({ includeEnded, sort });
     } catch (err) {
         if (totals) totals.textContent = '';
-        body.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-3">Recurring charges are ${CC_NA}: ${esc(err.message)}</td></tr>`;
+        body.innerHTML = cardErrorRowHtml('recurring charges', err, () => _loadSpRecurring(), 7);
         return;
     }
     const items = data.items || [];
@@ -9277,7 +9425,7 @@ async function _refreshSpendingData() {
         loadSpUncategorized();
     } catch (err) {
         const body = document.getElementById('spTxBody');
-        if (body) body.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-3">${esc(err.message)}</td></tr>`;
+        if (body) body.innerHTML = cardErrorRowHtml('spending', err, () => _refreshSpendingData(), 6);
     }
 }
 
@@ -9355,7 +9503,7 @@ async function _renderSpTrendChart() {
         canvas.style.display = 'none';
         const errEl = document.getElementById('spTrendChartError');
         if (errEl) {
-            errEl.textContent = `Failed to load trend: ${err.message}`;
+            errEl.innerHTML = cardErrorHtml('the spending trend', err, () => _renderSpTrendChart());
             errEl.style.display = '';
         }
     }
@@ -9399,7 +9547,7 @@ async function _loadSpBreakdownLevel() {
         }
         const errEl = document.getElementById('spCategoryChartError');
         if (errEl) {
-            errEl.textContent = `Failed to load category breakdown: ${err.message}`;
+            errEl.innerHTML = cardErrorHtml('the category breakdown', err, () => _loadSpBreakdownLevel());
             errEl.style.display = '';
         }
         return;
@@ -9558,7 +9706,7 @@ async function openSpCategoryTransactionsModal(categoryName, days) {
             limit: 200,
         });
     } catch (err) {
-        if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="3" class="text-center text-danger py-2">${esc(err.message)}</td></tr>`;
+        if (bodyEl) bodyEl.innerHTML = cardErrorRowHtml('these transactions', err, () => openSpCategoryTransactionsModal(categoryName, days), 3);
         return;
     }
     const rows = result.items || [];
@@ -9655,7 +9803,7 @@ async function loadDashboardSpending() {
         renderDashboardSpendingStats(summary);
         renderDashboardTopCategories(summary.by_category_eur || {});
     } catch (e) {
-        if (statsArea) statsArea.innerHTML = '<p class="text-danger small mb-0">Could not load spending data.</p>';
+        if (statsArea) statsArea.innerHTML = cardErrorHtml('spending', e, 'loadDashboardSpending');
         if (catArea) catArea.innerHTML = '';
     }
 }
@@ -9784,7 +9932,7 @@ async function _fetchAndRenderSpendingTable() {
     try {
         result = await window.apiClient.getSpendingTransactions(params);
     } catch (err) {
-        if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-3">${esc(err.message)}</td></tr>`;
+        if (tbody) tbody.innerHTML = cardErrorRowHtml('bank transactions', err, () => _fetchAndRenderSpendingTable(), 7);
         return;
     }
     const rows = result.items || [];
@@ -11443,6 +11591,14 @@ window._bgLines = [];
 window._bgSeedProposals = [];
 let _bgTrendChartInstance = null;
 
+// A load failure in the Budget status line: the card error with Try again.
+function _bgStatusError(thing, err, retry) {
+    const el = document.getElementById('bgStatus');
+    if (!el) return;
+    el.className = 'mb-2';
+    el.innerHTML = cardErrorHtml(thing, err, retry);
+}
+
 function _bgStatus(message, kind = 'muted') {
     const el = document.getElementById('bgStatus');
     if (!el) return;
@@ -11524,7 +11680,7 @@ async function loadBudgetPage() {
     try {
         window._bgBudgets = await window.apiClient.getBudgets();
     } catch (err) {
-        _bgStatus(err.message, 'danger');
+        _bgStatusError('your budgets', err, () => loadBudgetPage());
         return;
     }
     const empty = document.getElementById('bgEmptyState');
@@ -11635,9 +11791,9 @@ async function _refreshBudgetData() {
         _renderBgTrendChart();
         if (window.initTooltips) window.initTooltips();
     } catch (err) {
-        _bgStatus(err.message, 'danger');
+        _bgStatus('');
         const area = document.getElementById('bgVarianceArea');
-        if (area) area.innerHTML = `<div class="text-danger small">${esc(err.message)}</div>`;
+        if (area) area.innerHTML = cardErrorHtml('the budget figures', err, () => _refreshBudgetData());
     }
 }
 
@@ -12104,11 +12260,14 @@ function _renderBgScenarios() {
     }
     // Planned totals need each budget's lines; fetch them all, then render.
     Promise.all(window._bgBudgets.map(b =>
-        window.apiClient.getBudgetLines(b.id).catch(() => [])
+        // null: this budget's lines did not load (its totals show a dash,
+        // never zeros that look like an empty budget).
+        window.apiClient.getBudgetLines(b.id).catch(() => null)
     )).then(allLines => {
         body.innerHTML = window._bgBudgets.map((budget, index) => {
             const totals = { income: 0, spending: 0, debt: 0, investment: 0 };
-            allLines[index].forEach(line => {
+            const failed = allLines[index] === null;
+            (allLines[index] || []).forEach(line => {
                 totals[line.line_type] = (totals[line.line_type] || 0) + budgetMonthlyShare(line.monthly_amount, line.period);
             });
             const net = totals.income - totals.spending - totals.debt - totals.investment;
@@ -12118,11 +12277,12 @@ function _renderBgScenarios() {
                     ${budget.is_active ? ` <span class="${pfmTagClass('')} ms-1">Active</span>` : ''}
                     ${budget.description ? `<div class="text-muted small">${esc(budget.description)}</div>` : ''}
                 </td>
+                ${failed ? `<td colspan="5" class="text-end">${cardErrorHtml('its lines', 'the server returned an error', () => _renderBgScenarios(), { tag: 'span' })}</td>` : `
                 <td class="text-end">${_bgEur(totals.income)}</td>
                 <td class="text-end">${_bgEur(totals.spending)}</td>
                 <td class="text-end">${_bgEur(totals.debt)}</td>
                 <td class="text-end">${_bgEur(totals.investment)}</td>
-                <td class="text-end ${net < 0 ? 'text-danger' : ''}">${_bgEur(net)}</td>
+                <td class="text-end ${net < 0 ? 'text-danger' : ''}">${_bgEur(net)}</td>`}
                 <td class="text-end text-nowrap">
                     ${budget.is_active ? '' : `<button class="btn btn-sm btn-link p-0 me-2" onclick="activateBudget(${budget.id})" title="Make active"><i class="bi bi-star"></i></button>`}
                     <button class="btn btn-sm btn-link p-0 text-danger" onclick="deleteBudget(${budget.id})" title="Delete budget"><i class="bi bi-trash"></i></button>
@@ -12450,7 +12610,7 @@ async function _bgLoadSeedProposals() {
     try {
         window._bgSeedProposals = await window.apiClient.getBudgetSeedProposals(window._bgSelectedId, 12);
     } catch (err) {
-        rows.innerHTML = `<div class="text-danger small">${esc(err.message)}</div>`;
+        rows.innerHTML = cardErrorHtml('suggestions', err, () => _bgLoadSeedProposals());
         return;
     }
     if (!window._bgSeedProposals.length) {
@@ -13614,7 +13774,7 @@ async function loadSpCompare() {
         window._spCmp.showAll = false;
         _renderSpCompare();
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">${esc(err.message)}</div>`;
+        body.innerHTML = cardErrorHtml('the comparison', err, () => loadSpCompare());
     }
 }
 window.loadSpCompare = loadSpCompare;
@@ -13651,7 +13811,7 @@ async function loadSpAnomalies() {
             </div>`;
         }).join('') + '</div>';
     } catch (err) {
-        body.innerHTML = `<div class="card-body text-danger small">${esc(err.message)}</div>`;
+        body.innerHTML = `<div class="card-body">${cardErrorHtml('unusual charges', err, () => loadSpAnomalies())}</div>`;
     }
 }
 window.loadSpAnomalies = loadSpAnomalies;
@@ -13732,7 +13892,7 @@ async function loadSpTiers() {
     } catch (err) {
         if (_spTierChartInstance) { _spTierChartInstance.destroy(); _spTierChartInstance = null; }
         canvas.style.display = 'none';
-        if (errEl) { errEl.className = 'text-danger small'; errEl.textContent = 'Failed to load tiers: ' + err.message; errEl.style.display = ''; }
+        if (errEl) { errEl.className = ''; errEl.innerHTML = cardErrorHtml('the spending tiers', err, () => loadSpTiers()); errEl.style.display = ''; }
     }
 }
 window.loadSpTiers = loadSpTiers;
@@ -13786,7 +13946,7 @@ async function loadSpUncategorized() {
         _renderSpQueue();
         if (window.initTooltips) window.initTooltips();
     } catch (err) {
-        body.innerHTML = `<div class="card-body text-danger small">${esc(err.message)}</div>`;
+        body.innerHTML = `<div class="card-body">${cardErrorHtml('the uncategorised queue', err, () => loadSpUncategorized())}</div>`;
     }
 }
 window.loadSpUncategorized = loadSpUncategorized;
@@ -13939,7 +14099,7 @@ async function loadSpYear() {
         _renderSpYear(await window.apiClient.getSpendingYear(parseInt(select.value, 10)));
         if (window.initTooltips) window.initTooltips();
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">${esc(err.message)}</div>`;
+        body.innerHTML = cardErrorHtml('the year view', err, () => loadSpYear());
     }
 }
 window.loadSpYear = loadSpYear;
@@ -14371,7 +14531,7 @@ async function loadCashflowForecast() {
     } catch (err) {
         // a rejected what-if must not break every later reload
         window._bgFc.whatIf = null;
-        if (status) { status.className = 'small text-danger mb-2'; status.textContent = err.message; }
+        if (status) { status.className = 'mb-2'; status.innerHTML = cardErrorHtml('the cash-flow forecast', err, 'loadCashflowForecast'); }
     }
 }
 window.loadCashflowForecast = loadCashflowForecast;
@@ -14450,7 +14610,9 @@ async function loadDashboardBudget() {
     try {
         summary = await window.apiClient.getBudgetSummary();
     } catch (err) {
-        card.style.display = 'none';
+        // A hidden card would read as "no budget": say it failed.
+        card.style.display = '';
+        if (area) area.innerHTML = cardErrorHtml('the budget', err, 'loadDashboardBudget');
         return;
     }
     if (!summary) {
@@ -14715,7 +14877,7 @@ async function loadNetworthHistory() {
     } catch (err) {
         _nwHist.history = null;
         _renderNwHistChart();
-        note.textContent = `History is ${CC_NA}: ${err.message}`;
+        note.innerHTML = cardErrorHtml('net worth history', err, () => loadNetworthHistory());
         row.innerHTML = '';
         return;
     }
@@ -14991,7 +15153,7 @@ async function loadMonthClose() {
         if (window.initTooltips) window.initTooltips();
     } catch (err) {
         _mc.state = null;
-        if (status) { status.className = 'small text-danger mb-2'; status.textContent = `The month close is ${CC_NA}: ${err.message}`; }
+        if (status) { status.className = 'mb-2'; status.innerHTML = cardErrorHtml('the month close', err, () => loadMonthClose()); }
         ['bgMcBanner', 'bgMcChecklist', 'bgMcFigures'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = ''; });
     }
 }
@@ -15480,7 +15642,7 @@ async function loadDashboardNetWorth() {
     try {
         history = await window.apiClient.getNetworthSnapshots(240);
     } catch (err) {
-        area.innerHTML = `<div class="text-muted small">Net worth history is ${CC_NA}: ${esc(err.message)}</div>`;
+        area.innerHTML = cardErrorHtml('net worth history', err, 'loadDashboardNetWorth');
         return;
     }
     const m = nwHistoryModel(history, 'total');
@@ -15502,7 +15664,7 @@ async function loadDashboardNetWorth() {
     const head = dashNwHeadline(await sheetP, latest);
     let changeHtml;
     if (!win) changeHtml = `<div class="small text-muted mt-2">${esc(m.note)}</div>`;
-    else if (!change) changeHtml = `<div class="small text-muted mt-2">What changed is ${CC_NA}: ${esc(changeError || '')}</div>`;
+    else if (!change) changeHtml = `<div class="mt-2">${cardErrorHtml('what changed', changeError, 'loadDashboardNetWorth')}</div>`;
     else {
         const rows = change.rows.filter(r => !r.missing && r.text !== Fmt.money(0, 'EUR', 0));
         changeHtml = `
@@ -15607,7 +15769,7 @@ async function loadDashboardCashflow() {
     try {
         fc = await _dashForecast(true);
     } catch (err) {
-        area.innerHTML = `<div class="text-muted small">The cash-flow forecast is ${CC_NA}: ${esc(err.message)}</div>`;
+        area.innerHTML = cardErrorHtml('the cash-flow forecast', err, 'loadDashboardCashflow');
         return;
     }
     const m = dashCashflowModel(fc);
@@ -15707,14 +15869,19 @@ async function loadDashboardUpcoming() {
     if (!area) return;
     ccApplyHelpTitle('dashUpcomingHelp', 'dashUpcoming');
     const [fc, dec] = await Promise.all([
-        _dashForecast(false).then(v => ({ v }), e => ({ e: e.message })),
-        window.apiClient.getDecisions('open').then(v => ({ v }), e => ({ e: e.message })),
+        _dashForecast(false).then(v => ({ v, ok: true }), e => ({ e, ok: false })),
+        window.apiClient.getDecisions('open').then(v => ({ v, ok: true }), e => ({ e, ok: false })),
     ]);
     const m = dashUpcomingModel(fc.v, dec.v, _todayIso());
     const missing = [];
-    if (fc.e) missing.push(`Bills, planned items and tax are ${CC_NA}: ${esc(fc.e)}`);
-    if (dec.e) missing.push(`Decision reviews are ${CC_NA}: ${esc(dec.e)}`);
-    const notes = missing.map(t => `<div class="small text-warning"><i class="bi bi-exclamation-triangle me-1"></i>${t}</div>`).join('');
+    if (!fc.ok) missing.push(cardErrorHtml('bills, planned items and tax', fc.e, 'loadDashboardUpcoming'));
+    if (!dec.ok) missing.push(cardErrorHtml('decision reviews', dec.e, 'loadDashboardUpcoming'));
+    const notes = missing.length ? `<div class="mt-1">${missing.join('')}</div>` : '';
+    // "Nothing dated" is only true when every source answered.
+    if (!m.count && missing.length) {
+        area.innerHTML = notes;
+        return;
+    }
     if (!m.count) {
         area.innerHTML = `<div class="text-muted small">Nothing dated in the next 30 days.</div>${notes}`;
         return;
@@ -15778,7 +15945,7 @@ async function loadDashboardMonthClose() {
     try {
         mc = await window.apiClient.getMonthClose();
     } catch (err) {
-        area.innerHTML = `<div class="text-muted small">The month close is ${CC_NA}: ${esc(err.message)}</div>`;
+        area.innerHTML = cardErrorHtml('the month close', err, 'loadDashboardMonthClose');
         return;
     }
     const m = dashMonthCloseModel(mc);
@@ -15836,7 +16003,9 @@ async function loadDashboardLoans() {
     try {
         m = dashLoansModel(await window.apiClient.getLoans());
     } catch (err) {
-        card.style.display = 'none';
+        // A hidden card would read as "no loans": say it failed.
+        card.style.display = '';
+        area.innerHTML = cardErrorHtml('your loans', err, 'loadDashboardLoans');
         return;
     }
     // Hidden until a loan exists, like Goals and Budget
@@ -15894,7 +16063,7 @@ async function loadDashboardSubscriptions() {
     try {
         m = dashSubsModel(await window.apiClient.getSpendingRecurring({ sort: 'yearly_cost' }));
     } catch (err) {
-        area.innerHTML = `<div class="text-muted small">Recurring charges are ${CC_NA}: ${esc(err.message)}</div>`;
+        area.innerHTML = cardErrorHtml('recurring charges', err, 'loadDashboardSubscriptions');
         return;
     }
     if (!m.count) {
@@ -15951,7 +16120,7 @@ async function loadDashboardMovers() {
     try {
         m = dashMoversModel(await window.apiClient.getMovers(3));
     } catch (err) {
-        area.innerHTML = `<div class="text-muted small">Movers are ${CC_NA}: ${esc(err.message)}</div>`;
+        area.innerHTML = cardErrorHtml('movers', err, 'loadDashboardMovers');
         return;
     }
     if (m.empty) {

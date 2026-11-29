@@ -158,6 +158,7 @@ def test_logs_tab_loads_from_the_real_api(page, server_url):
     )
     text = page.locator("#diagLogBody").inner_text()
     assert "Could not load" not in text
+    assert "Couldn't load" not in text
     assert page.errors == []
 
 

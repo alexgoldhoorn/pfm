@@ -68,6 +68,61 @@ async function refreshDashTopHoldings() {
     renderDashTopPositions();
 }
 
+// The Dashboard's bridge from Total value to net worth, from figures already
+// loaded: positions + cash = total value; + deposits, property and other
+// assets − loans = net worth (GET /networth adds up to its net_worth_eur).
+// A difference in how cash is counted (the balance sheet leaves out broker
+// ledger cash it cannot trust) is a named term, so the line always adds up.
+// null when net worth is unknown. Pure.
+function dashNetWorthBridge({ positions, cash, networth }) {
+    const nw = networth || {};
+    const num = k => { const v = parseFloat(nw[k]); return Number.isFinite(v) ? v : 0; };
+    const netWorth = parseFloat(nw.net_worth_eur);
+    const a = parseFloat(positions), b = parseFloat(cash);
+    if (!Number.isFinite(netWorth) || !Number.isFinite(a) || !Number.isFinite(b)) return null;
+    const r2 = v => Math.round(v * 100) / 100;
+    const total = r2(a + b);
+    const deposits = num('deposits_eur');
+    const other = r2(deposits + num('manual_assets_eur'));
+    const debts = r2(num('loans_eur') + num('manual_liabilities_eur'));
+    const diff = r2(netWorth - (total + other - debts));
+    return {
+        positions: r2(a), cash: r2(b), total, other, hasDeposits: Math.abs(deposits) >= 0.5,
+        debts, adjust: Math.abs(diff) >= 1 ? diff : 0, netWorth: r2(netWorth),
+    };
+}
+window.dashNetWorthBridge = dashNetWorthBridge;
+
+// The bridge as one line of words (money already formatted by fmt). Pure.
+function dashNetWorthBridgeText(br, fmt) {
+    if (!br) return '';
+    const f = fmt || (v => String(v));
+    let out = `Positions ${f(br.positions)} + cash ${f(br.cash)} = total value ${f(br.total)}`;
+    const tail = [];
+    if (Math.abs(br.other) >= 0.5) tail.push(`+ ${br.hasDeposits ? 'deposits, property and other assets' : 'property and other assets'} ${f(br.other)}`);
+    if (Math.abs(br.debts) >= 0.5) tail.push(`− loans ${f(br.debts)}`);
+    if (br.adjust > 0) tail.push(`+ cash counted only in net worth ${f(br.adjust)}`);
+    if (br.adjust < 0) tail.push(`− cash net worth leaves out ${f(-br.adjust)}`);
+    out += `; ${tail.length ? tail.join(' ') + ' ' : ''}= net worth ${f(br.netWorth)}`;
+    return out;
+}
+window.dashNetWorthBridgeText = dashNetWorthBridgeText;
+
+function renderDashBridge(br) {
+    const node = document.getElementById('dashBridge');
+    if (!node) return;
+    if (!br) { node.hidden = true; node.innerHTML = ''; return; }
+    // Money goes through Fmt.amt so privacy mode blurs it.
+    const parts = [];
+    const html = dashNetWorthBridgeText(br, v => { parts.push(v); return `\u0000${parts.length - 1}\u0000`; });
+    node.innerHTML = esc(html).replace(/\u0000(\d+)\u0000/g, (m, i) => Fmt.amt(esc(fmtEurWhole(parts[+i]))));
+    node.hidden = false;
+}
+window.renderDashBridge = renderDashBridge;
+
+// Try again on a Dashboard tile or table: reload the whole page's figures.
+window.pfmReloadDashboard = () => window.pageManager && window.pageManager.loadDashboardPage();
+
 // Populate the Type (from current holdings) and Broker (from portfolios) selects
 // and apply saved values. Wire change handlers once.
 async function setupDashTopControls() {
@@ -181,7 +236,7 @@ function createPageManager() {
                 this.hideLoadingSpinners();
             } catch (error) {
                 console.error('Error loading assets page:', error);
-                if (tableBody) tableBody.innerHTML = '<tr><td colspan="9" class="text-center text-danger">Error loading assets.</td></tr>';
+                if (tableBody) tableBody.innerHTML = cardErrorRowHtml('your assets', error, () => window.pageManager.loadAssetsPage(), 9);
                 this.hideLoadingSpinners();
             }
         },
@@ -230,7 +285,7 @@ function createPageManager() {
                 await this._renderFilteredAssets();
             } catch (error) {
                 console.error('Error loading holdings:', error);
-                if (tableBody) tableBody.innerHTML = '<tr><td colspan="9" class="text-center text-danger">Error loading holdings.</td></tr>';
+                if (tableBody) tableBody.innerHTML = cardErrorRowHtml('your holdings', error, () => window.pageManager._loadHoldingsAndRender(), 9);
             }
         },
 
@@ -380,11 +435,25 @@ function createPageManager() {
             // KPI tiles show whole euros (cents are noise at this scale and made
             // the figure wrap); the exact amount is in each tile's title.
             const fmtEur = (val) => fmtEurWhole(val);
-            const setKpi = (id, val) => {
+            // A complete figure shows its value; an incomplete one a dash,
+            // a muted tile (no tone) and the "incomplete" chip in its sub line.
+            const setKpiFigure = (id, subId, fig, what) => {
                 const node = el(id);
                 if (!node) return;
-                node.textContent = fmtEurWhole(val);
-                node.title = fmtEurCents(val);
+                const card = node.closest('.kpi-card');
+                if (card) {
+                    card.classList.toggle('pfm-kpi-incomplete', !fig.complete);
+                    if (!fig.complete) delete card.dataset.tone;
+                }
+                if (fig.complete) {
+                    node.textContent = fmtEurWhole(fig.value);
+                    node.title = fmtEurCents(fig.value);
+                    if (subId && el(subId)) el(subId).textContent = '';
+                } else {
+                    node.textContent = '—';
+                    node.title = '';
+                    if (subId && el(subId)) el(subId).innerHTML = incompleteChipHtml(fig.missing, what);
+                }
             };
 
             const fmtPct = (val) => {
@@ -392,19 +461,22 @@ function createPageManager() {
                 return (n >= 0 ? '+' : '') + n.toLocaleString(Fmt.loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
             };
 
-            // Kick off all data fetches in parallel
-            const [holdingsData, transactions, portfolioValues, networth] = await Promise.all([
-                window.apiClient.getHoldings(),
-                window.apiClient.getTransactions(10),
-                window.apiClient.getPortfolioValues().catch(() => null),
-                window.apiClient.getNetworth().catch(() => null)
-            ]).catch(err => {
-                console.error('Error loading dashboard data:', err);
-                // Without this the tiles fall back to zeros, which reads as
-                // "you own nothing" rather than "the server didn't answer".
-                notify(`Couldn't load your holdings: ${err.message}. The figures below are incomplete; press Refresh to try again.`, 'danger');
-                return [{ holdings: [], summary: {} }, [], null, null];
-            });
+            // Kick off all data fetches in parallel. Each source settles on
+            // its own, so a failed one marks the figures built from it as
+            // incomplete instead of shrinking them (DESIGN.md, "Missing
+            // figure": never a plausible number when a part failed).
+            const settle = p => Promise.resolve(p).then(v => ({ ok: true, v }), e => ({ ok: false, e }));
+            const [hR, txR, pvR, nwR] = await Promise.all([
+                settle(window.apiClient.getHoldings()),
+                settle(window.apiClient.getTransactions(10)),
+                settle(window.apiClient.getPortfolioValues()),
+                settle(window.apiClient.getNetworth()),
+            ]);
+            [hR, txR, pvR, nwR].forEach(r => { if (!r.ok) console.error('Error loading dashboard data:', r.e); });
+            const holdingsData = (hR.ok && hR.v) || { holdings: [], summary: {} };
+            const transactions = (txR.ok && txR.v) || [];
+            const portfolioValues = pvR.ok ? pvR.v : null;
+            const networth = nwR.ok ? nwR.v : null;
 
             const { holdings = [], summary = {} } = holdingsData;
             // "Cash" combines idle brokerage cash (uninvested deposits/sells/
@@ -413,8 +485,6 @@ function createPageManager() {
             // Bank Accounts card below still shows the per-account breakdown.
             const brokerageCashEur = parseFloat(portfolioValues && portfolioValues.total_cash_eur || 0);
             const bankAccountsEur = parseFloat(networth && networth.bank_accounts_eur || 0);
-            const haveCashData = !!portfolioValues || !!networth;
-            const totalCashEur = brokerageCashEur + bankAccountsEur;
 
             // Per-account counts for the Total Invested / Cash card subtitles —
             // sourced from data already fetched above, no extra API calls.
@@ -433,12 +503,21 @@ function createPageManager() {
             const totalPnlPct = parseFloat(summary.total_pnl_pct || 0);
             const openPositions = holdings.filter(h => parseFloat(h.quantity || 0) > 0).length;
 
+            // The parts each tile is built from (composeFigure).
+            const partPositions = { name: 'holdings', value: totalValue, ok: hR.ok };
+            const partBrokerCash = { name: 'brokerage cash', value: brokerageCashEur, ok: pvR.ok };
+            const partBankCash = { name: 'bank balances', value: bankAccountsEur, ok: nwR.ok };
+            const figTotal = composeFigure([partPositions, partBrokerCash, partBankCash]);
+            const figCash = composeFigure([partBrokerCash, partBankCash]);
+            const figInvested = composeFigure([{ name: 'holdings', value: totalCost, ok: hR.ok }]);
+            const totalCashEur = figCash.value;
+
             // Wealth Simulator live preview + Bank Accounts + Spending
             // summary + Budget — independent, non-blocking (a failure in any
             // one must not blank the rest of the dashboard).
             try {
                 if (window.loadDashboardForecastPreview) {
-                    Promise.resolve(window.loadDashboardForecastPreview(totalValue))
+                    Promise.resolve(window.loadDashboardForecastPreview(hR.ok ? totalValue : null))
                         .catch(e => console.error('Forecast preview failed:', e));
                 }
             } catch (e) { console.error('Forecast preview failed:', e); }
@@ -456,42 +535,45 @@ function createPageManager() {
 
             // Headline is positions + all idle cash. The positions' current
             // value sits under Invested, next to the cost it compares with.
-            // Without cash data the headline falls back to positions only.
-            setKpi('totalValue', haveCashData ? totalValue + totalCashEur : totalValue);
-            setKpi('dashTotalCost', totalCost);
-            if (haveCashData) setKpi('dashCash', totalCashEur);
-            else if (el('dashCash')) el('dashCash').textContent = '—';
-            if (el('dashValueSub')) {
-                el('dashValueSub').textContent = haveCashData ? '' : 'positions only (cash unavailable)';
-            }
+            // A tile with a missing part shows a dash and an amber
+            // "incomplete" chip naming what is missing.
+            setKpiFigure('totalValue', 'dashValueSub', figTotal, 'Total value');
+            setKpiFigure('dashTotalCost', null, figInvested, 'Invested');
+            setKpiFigure('dashCash', 'dashCashAccounts', figCash, 'Cash');
             if (el('dashInvestedBrokers')) {
                 const parts = [];
-                if (holdings.length) parts.push(`Worth ${Fmt.amt(esc(fmtEurWhole(totalValue)))} now`);
+                if (hR.ok && holdings.length) parts.push(`Worth ${Fmt.amt(esc(fmtEurWhole(totalValue)))} now`);
                 if (portfolioValues && investedBrokerCount > 0) parts.push(esc(plural(investedBrokerCount, 'broker')));
-                el('dashInvestedBrokers').innerHTML = parts.join(' · ');
+                el('dashInvestedBrokers').innerHTML = hR.ok ? parts.join(' · ') : incompleteChipHtml(['holdings'], 'Invested');
             }
-            if (el('dashCashAccounts')) {
-                const share = (totalValue + totalCashEur) > 0
+            if (el('dashCashAccounts') && figCash.complete) {
+                const share = figTotal.complete && (totalValue + totalCashEur) > 0
                     ? ` · ${(totalCashEur / (totalValue + totalCashEur) * 100).toFixed(0)}% of total` : '';
-                el('dashCashAccounts').textContent = haveCashData && cashAccountCount > 0
+                el('dashCashAccounts').textContent = cashAccountCount > 0
                     ? plural(cashAccountCount, 'account') + share : '';
             }
+            renderDashBridge(figTotal.complete && networth ? dashNetWorthBridge({
+                positions: totalValue, cash: totalCashEur, networth,
+            }) : null);
 
             // Unrealised P&L on open positions — labelled, since its % differs
             // from the Return figure above (which includes realised gains).
             if (el('totalGainLoss')) {
-                el('totalGainLoss').textContent = 'P&L ' + (totalPnl >= 0 ? '+' : '') + fmtEur(totalPnl);
-                el('totalGainLoss').title = 'Unrealised P&L on open positions: ' + fmtEurCents(totalPnl);
+                el('totalGainLoss').textContent = hR.ok ? 'P&L ' + (totalPnl >= 0 ? '+' : '') + fmtEur(totalPnl) : 'P&L —';
+                el('totalGainLoss').title = hR.ok ? 'Unrealised P&L on open positions: ' + fmtEurCents(totalPnl) : 'Holdings did not load';
             }
             if (el('dashPnlPct')) {
-                el('dashPnlPct').textContent = '(' + fmtPct(totalPnlPct) + ')';
+                el('dashPnlPct').textContent = hR.ok ? '(' + fmtPct(totalPnlPct) + ')' : '';
             }
             // The tile's tone follows its Return value, set by
             // loadDashboardReturn once that value exists (never on a dash).
 
-            if (el('totalAssets')) el('totalAssets').textContent = openPositions;
+            if (el('totalAssets')) el('totalAssets').textContent = hR.ok ? openPositions : '—';
+            if (!hR.ok && el('totalTransactions')) {
+                el('totalTransactions').innerHTML = cardErrorHtml('holdings', hR.e, 'pfmReloadDashboard', { tag: 'span' });
+            }
             // Per-asset-type breakdown (e.g. "12 stock · 19 etf · 4 index · 10 crypto")
-            if (el('totalTransactions')) {
+            if (hR.ok && el('totalTransactions')) {
                 const byType = {};
                 holdings.filter(h => parseFloat(h.quantity || 0) > 0).forEach(h => {
                     const t = (h.asset_type || 'other');
@@ -505,12 +587,19 @@ function createPageManager() {
 
             // --- Top positions (configurable) ---
             _dashHoldingsAll = holdings;
-            await setupDashTopControls();
-            await refreshDashTopHoldings();
+            if (hR.ok) {
+                await setupDashTopControls();
+                await refreshDashTopHoldings();
+            } else {
+                const topBody = document.querySelector('#dashTopPositionsTable tbody');
+                if (topBody) topBody.innerHTML = cardErrorRowHtml('your positions', hR.e, 'pfmReloadDashboard', 6);
+            }
 
             // --- Allocation donut chart ---
             const donutArea = el('dashDonutArea');
-            if (donutArea) {
+            if (donutArea && !hR.ok) {
+                donutArea.innerHTML = cardErrorHtml('the allocation', hR.e, 'pfmReloadDashboard');
+            } else if (donutArea) {
                 const grouped = {};
                 holdings.filter(h => parseFloat(h.quantity || 0) > 0).forEach(h => {
                     const t = h.asset_type || 'other';
@@ -518,21 +607,26 @@ function createPageManager() {
                 });
                 // Uninvested cash is a real slice of the allocation, not just
                 // a KPI — otherwise a cash-heavy portfolio looks 100% invested.
-                if (totalCashEur > 0) grouped['cash'] = totalCashEur;
+                // A partial cash figure is left out (the footer says so).
+                if (figCash.complete && totalCashEur > 0) grouped['cash'] = totalCashEur;
 
                 const { slices } = donutSlices(Object.entries(grouped), 7);
                 const items = slices.map(([type, value, folded]) => type === '__other__'
                     ? { key: 'other', label: 'Other', value, color: vizTypeColor('other'), detail: folded.map(vizTypeLabel).join(', ') }
                     : { key: type, label: vizTypeLabel(type), value, color: vizTypeColor(type) });
+                // Without cash the slices would pass for the whole allocation.
                 renderDonut(donutArea, items, {
                     centerLabel: 'Total',
                     emptyHtml: '<p class="text-muted small mb-0">No holdings data yet.</p>',
+                    footerHtml: figCash.complete ? '' : `<div class="small text-muted mt-2">${incompleteChipHtml(figCash.missing, 'The allocation')} Cash is left out.</div>`,
                 });
             }
 
             // --- Recent transactions table ---
             const tableBody = document.querySelector('#recentTransactionsTable tbody');
-            if (tableBody) {
+            if (tableBody && !txR.ok) {
+                tableBody.innerHTML = cardErrorRowHtml('recent transactions', txR.e, 'pfmReloadDashboard', 6);
+            } else if (tableBody) {
                 if (transactions.length === 0) {
                     tableBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted ps-3 py-3">No transactions yet.</td></tr>';
                 } else {
@@ -735,7 +829,7 @@ function createPageManager() {
                 this._renderFilteredTx();
             } catch (error) {
                 console.error('Error loading transactions:', error);
-                tableBody.innerHTML = '<tr><td colspan="10" class="text-center text-danger">Error loading transactions.</td></tr>';
+                tableBody.innerHTML = cardErrorRowHtml('transactions', error, () => window.pageManager.loadTransactionsPage(), 10);
             }
 
             this.hideLoadingSpinners();
@@ -804,7 +898,10 @@ function createPageManager() {
                 // Portfolios list + per-portfolio EUR values (best-effort; values may be slow)
                 const portfolios = await window.apiClient.getPortfolios();
                 let values = { portfolios: [], total_value_eur: 0, total_cost_eur: 0, total_pnl_eur: 0 };
-                try { values = await window.apiClient.getPortfolioValues(); } catch (e) { /* values optional */ }
+                // Values and bank balances may fail on their own: the rows then
+                // say so instead of reading "No balance imported" or a total.
+                let valuesErr = null, bankErr = null;
+                try { values = await window.apiClient.getPortfolioValues(); } catch (e) { valuesErr = e; }
                 const valById = {};
                 (values.portfolios || []).forEach(v => { valById[v.portfolio_id] = v; });
                 // Bank accounts never populate `transactions`, so they're absent from
@@ -814,7 +911,7 @@ function createPageManager() {
                 try {
                     const nw = await window.apiClient.getNetworth();
                     (nw.bank_accounts || []).forEach(b => { bankById[b.portfolio_id] = b; });
-                } catch (e) { /* bank balances optional */ }
+                } catch (e) { bankErr = e; }
 
                 const eur = n => Fmt.amt(Fmt.money(Math.round(n), 'EUR', 0));
                 const pnlCell = v => {
@@ -846,7 +943,7 @@ function createPageManager() {
                             <div class="small"><i class="bi bi-graph-up me-1 text-muted" title="Transactions"></i>${range(p.first_transaction_date, p.last_transaction_date)}</div>
                             <div class="small"><i class="bi bi-cash-stack me-1 text-muted" title="Cash deposits/withdrawals"></i>${range(p.first_booking_date, p.last_booking_date)}</div>`;
                         const valueCell = p.account_type === 'bank'
-                            ? (bank && bank.balance_eur != null
+                            ? (bankErr ? '<span class="text-muted">—</span>' : bank && bank.balance_eur != null
                                 ? `${eur(bank.balance_eur)}<div class="small text-muted"><i class="bi bi-clock-history me-1"></i>As of ${Fmt.date(bank.as_of)}</div>`
                                 : '<span class="text-muted">No balance imported</span>')
                             : `${v ? eur(v.value_eur) : '<span class="text-muted">—</span>'}${v && Math.abs(v.cash_eur || 0) >= 1 ? `<div class="small text-muted" title="Cash balance (deposits − withdrawals + sells − buys + dividends)"><i class="bi bi-cash-coin me-1"></i>${eur(v.cash_eur)} cash</div>` : ''}`;
@@ -906,7 +1003,12 @@ function createPageManager() {
                     this._brokersST.refresh();
                     initTooltips();
 
-                    if (footer && (values.total_value_eur || 0) > 0) {
+                    if (footer && (valuesErr || bankErr)) {
+                        const errs = [];
+                        if (valuesErr) errs.push(cardErrorHtml('broker values', valuesErr, () => window.pageManager.loadPortfoliosPage()));
+                        if (bankErr) errs.push(cardErrorHtml('bank balances', bankErr, () => window.pageManager.loadPortfoliosPage()));
+                        footer.innerHTML = `<tr><td colspan="7" class="ps-3 py-2">${errs.join('')}</td></tr>`;
+                    } else if (footer && (values.total_value_eur || 0) > 0) {
                         const tp = values.total_pnl_eur;
                         const tcls = tp >= 0 ? 'text-success' : 'text-danger';
                         const tsign = tp >= 0 ? '+' : '';
@@ -924,14 +1026,14 @@ function createPageManager() {
                             <td colspan="4"></td>
                         </tr>
                         <tr class="fw-bold">
-                            <td class="ps-3">Net worth</td><td></td>
+                            <td class="ps-3">Total value</td><td></td>
                             <td class="text-end">${eur(nw)}</td>
                             <td colspan="4"></td>
                         </tr>`;
                     }
                 }
             } catch (err) {
-                tableBody.innerHTML = '<tr><td colspan="7" class="text-center text-danger">Error loading portfolios.</td></tr>';
+                tableBody.innerHTML = cardErrorRowHtml('your brokers', err, () => window.pageManager.loadPortfoliosPage(), 7);
             }
         },
 
