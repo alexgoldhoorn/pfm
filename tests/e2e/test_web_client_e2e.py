@@ -911,3 +911,54 @@ def test_dashboard_blocks_can_be_moved_and_hidden(page, server_url):
         httpx.put(layout_url, json={"order": [], "hidden": []}, headers=headers)
         page.evaluate("localStorage.removeItem('pfmDashLayout')")
         page.set_viewport_size({"width": 1280, "height": 900})
+
+
+def test_command_palette_and_shortcuts(page, server_url):
+    page.goto(f"{server_url}/index.html")
+    page.wait_for_load_state("networkidle")
+    palette = page.locator("#pfmCmdk")
+
+    # Ctrl+K opens the palette with the search field focused
+    page.keyboard.press("Control+k")
+    assert palette.is_visible()
+    assert page.evaluate("document.activeElement.id") == "pfmCmdkInput"
+    assert page.get_attribute("#pfmCmdkInput", "aria-activedescendant") == (
+        "pfmCmdkOpt0"
+    )
+    page.keyboard.type("net worth")
+    first = page.locator("#pfmCmdkList [role=option]").first
+    assert first.inner_text().startswith("Net Worth")
+    page.keyboard.press("Enter")
+    assert not palette.is_visible()
+    assert page.locator("#networthPage").is_visible()
+
+    # Esc closes and gives focus back to the opener
+    page.click("#pfmCmdkBtn")
+    assert palette.is_visible()
+    page.keyboard.press("Escape")
+    assert not palette.is_visible()
+    assert page.evaluate("document.activeElement.id") == "pfmCmdkBtn"
+
+    # The last page used is listed first on an empty search
+    page.keyboard.press("Control+k")
+    assert first.inner_text().startswith("Net Worth")
+    page.keyboard.press("Escape")
+
+    # "g" then a letter navigates; "?" lists the shortcuts
+    page.locator("#mainContent").focus()
+    page.keyboard.press("g")
+    page.keyboard.press("t")
+    assert page.locator("#transactionsPage").is_visible()
+    page.keyboard.press("Shift+?")
+    assert page.locator("#pfmKeysHelp").is_visible()
+    assert "Wealth Simulator" in page.locator("#pfmKeysHelp").inner_text()
+    page.keyboard.press("Escape")
+    assert not page.locator("#pfmKeysHelp").is_visible()
+
+    # Typing in a field never triggers a shortcut
+    page.evaluate("window.navigationManager.showPage('research')")
+    page.click("#researchTicker")
+    page.keyboard.type("gd")
+    assert page.locator("#researchPage").is_visible()
+    assert page.input_value("#researchTicker").endswith("gd")
+    assert page.errors == []

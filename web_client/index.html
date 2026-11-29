@@ -210,6 +210,9 @@
             <div class="sidebar-brand">
                 <i class="bi bi-graph-up me-2"></i>Portfolio Manager
             </div>
+            <button type="button" class="pfm-cmdk-trigger" id="pfmCmdkBtn" data-cmdk-open aria-haspopup="dialog">
+                <i class="bi bi-search" aria-hidden="true"></i><span>Search</span><kbd class="pfm-kbd" data-cmdk-hint>Ctrl K</kbd>
+            </button>
             <nav class="sidebar-nav flex-column py-2">
                 <a class="sidebar-nav-link active" href="#" data-page="dashboard">
                     <i class="bi bi-house-door me-2"></i>Dashboard
@@ -287,6 +290,10 @@
                 <span class="fw-semibold ms-2 text-primary" id="mobilePageTitle">
                     <i class="bi bi-graph-up me-1"></i>Dashboard
                 </span>
+                <button class="btn btn-sm btn-outline-secondary ms-auto pfm-cmdk-icon" type="button" id="pfmCmdkBtnMobile"
+                        data-cmdk-open aria-haspopup="dialog" title="Search pages, actions and assets">
+                    <i class="bi bi-search"></i>
+                </button>
             </div>
 
             <!-- Page content -->
