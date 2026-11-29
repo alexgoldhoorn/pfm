@@ -1014,6 +1014,73 @@ unchanged apart from the hit areas.
   €10 plan and capped at ±999% (`budgetVariancePctText`). **Loans** "Time
   left" tile (`loanTimeLeftText`) replaces the date headline.
 
+## Undo for deletes and a robust startup (UX round 6, 2026-11-29)
+
+- **Single-row deletes have Undo instead of a confirmation.** The row goes at
+  once and an action toast says "Deleted <thing>" with an Undo button for
+  8 seconds (`DEFERRED_DELETE_MS`). The DELETE is sent only when the toast
+  runs out, when the user dismisses it (×), moves to another page
+  (`showPage` calls `pfmDeletes.flush()` first, because the next page loads
+  from the server and would show the row again), or hides/closes the tab
+  (`pagehide` and `visibilitychange` → hidden flush with `keepalive`). Undo
+  shows the row again and sends nothing. A DELETE that fails shows the row
+  again and a danger toast "Could not delete <thing>: <reason>. It is back
+  in the list."
+- **API** (pfm_core.js, after `noteDialog`): `deferredDelete({label,
+  removeUi, restoreUi(reason), commit, onCommitted})`; the common form
+  `deferredDeleteRow(button, {label, commit, onCommitted})` hides the row
+  around the button (`[data-pfm-row]`, `tr`, `li` or `.list-group-item`, via
+  the `hidden` attribute) and on Undo gives the button its focus back
+  (`pfmRowUi`). `commit` is the existing `apiClient.delete…` call; no API
+  changed. `onCommitted` (the list reload) waits until nothing else is
+  pending or in flight, since reloading a list while another of its rows
+  waits for Undo would bring that row back. The queue is
+  `createDeferredDeleteQueue(env)` with its timers, clock, toast and
+  keepalive passed in (tested with a fake clock in
+  `tests/ux6_robust.test.mjs`). `pfmWithKeepalive(fn)` swaps `window.fetch`
+  for one that adds `keepalive: true` while `fn` runs synchronously; the API
+  client's delete methods call `fetch` before their first `await`, which is
+  what it relies on.
+- **Action toast** (`actionToast({message, actionLabel, actionAriaLabel,
+  onAction, onDismiss, onPause, onResume})`): in the same top-right stack as
+  `notify()`, `role="status"`, opaque body, no header, an outline-primary
+  Undo button whose accessible name names the thing ("Undo: put back goal
+  …") and a × that deletes now. Hover or a user's Tab into it pauses the
+  countdown (resumed with at least 2 s left). When the deleted row held the
+  focus, focus moves to Undo (that move does not pause the countdown).
+  `notify()` never pushes an Undo toast out of the four-toast limit.
+- **Converted:** transaction and cash booking (Transactions), bank
+  transaction (Spending, when one row is selected), spending rule, net worth
+  item, loan, account valuation, fixed deposit, cash-flow entry, watchlist
+  item, loan rate period (Loans), retirement income, goal, decision, position
+  cap, budget line, planned item (cash-flow forecast). **Kept on
+  confirmDialog:** deleting several spending rows, a portfolio, a budget with
+  all its lines, a chat thread with its messages, a saved report, a Wealth
+  Simulator scenario (its tracking history), the two transaction deletes in
+  Diagnostics' duplicate review (they also record an audit note), category
+  merges, history rebuilds, DB restore and every non-delete confirmation.
+- **Startup with a stored key** (`pfmStartWithKey`, end of pfm_features.js):
+  the shell shows at once with a quiet "Connecting to the server…" line (the
+  pages are hidden and the sidebar and phone top bar are `inert` while
+  `#appShell.pfm-booting`). `apiClient.checkApiKey(key)` never throws: it
+  resolves `{status}` or `{error: 'network'|'timeout', message}` (10 s
+  timeout via AbortController). `startupAuthAction(result)` (pure, tested):
+  200 → enter; **only 401/403 → forget the key and show the login**;
+  anything else (no connection, timeout, 5xx, 404) → keep the key and show
+  the full "Can't reach the server" state with the last error
+  (`startupErrorText`), a countdown, a "Retry now" button and automatic
+  retries after `startupRetryDelay(n)`: 2 s, 5 s, 10 s, 20 s, then every
+  30 s. The browser's `online` event retries at once. The heading takes focus
+  once so a screen reader announces the state; the countdown is not live.
+  The API-key login form uses the same check, so a server error there says
+  "Can't reach the server" rather than "Invalid API key". `validateApiKey`
+  is gone.
+- **Global sign-out** (the fetch wrapper in the bootstrap): a 401 or 403 from
+  any `/api/` call (except `/auth/`) clears the key and shows the login; it
+  stays out of the way while the startup check runs (`window.__pfmBooting`).
+  Network errors and 5xx never sign out. `showLoginModal` uses
+  `getOrCreateInstance`, so two callers cannot stack two modals.
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this
@@ -1031,6 +1098,11 @@ Full reference (dashboard layout, chart helpers, page-by-page wiring):
   `await confirmDialog({title, message, confirmLabel, danger})`. No native
   `alert()`/`confirm()` (the one `alert()` left, before the DB-restore reload, is
   deliberate).
+- Deleting one row: `deferredDeleteRow(button, {label, commit, onCommitted})`
+  (row hidden at once, Undo toast, DELETE after 8 s, page change or tab
+  close), never a confirmation. `confirmDialog` stays for bulk and
+  destructive-at-scale actions. Startup: only a 401/403 forgets the stored
+  key; anything else keeps it and retries.
 - Money via `Fmt.money(v, currency)` only — no `'€' + Fmt.num(…)` strings. Numbers
   `Fmt.num()`, dates `Fmt.date()`. A sentence the server wrote (Action Item
   title/detail, anomaly `detail`) goes through `serverTextHtml(text)`, never

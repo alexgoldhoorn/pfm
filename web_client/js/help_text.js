@@ -258,6 +258,7 @@ window.PAGE_HELP = {
         <li>The <strong>mean</strong> line is deterministic compound growth. The <strong>shaded band</strong> is the GBM confidence interval, widening over time as uncertainty compounds.</li>
         <li><strong>50% likely range</strong> (default): half of the simulated outcomes fall inside the band. <strong>95%</strong>: ~1 in 20 outcomes falls outside. <strong>99%</strong> is wider but still not exhaustive — extreme events aren't modelled. Whatever the band, the y-axis stops at 2.5× the expected path so the expected line stays readable.</li>
         <li>Net Worth = cash + stocks + bonds − remaining mortgage balance at each year.</li>
+        <li>The chart and the result tiles <strong>update as you change any input</strong>; there is nothing to run. On a phone the chart comes first and the inputs follow; while you edit them, a bar at the bottom keeps the projected net worth in view.</li>
       </ul>
 
       <p class="text-muted small mb-0">A statistical projection, not financial advice. See the <em>Methodology</em> panel on the page for the exact GBM formula.</p>`

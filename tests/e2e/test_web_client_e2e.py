@@ -1020,3 +1020,90 @@ def test_back_and_forward_move_between_pages(page, server_url):
     page.wait_for_load_state("networkidle")
     assert page.locator("#budgetPage").is_visible()
     assert page.errors == []
+
+
+def test_single_delete_hides_the_row_and_undo_brings_it_back(page, server_url):
+    """A goal delete is an Undo toast: nothing is sent until it runs out."""
+    headers = {"X-API-Key": API_KEY}
+    body = {
+        "name": "Example Undo Goal",
+        "target_amount_eur": 50_000,
+        "target_date": "2035-01-01",
+        "monthly_contribution_eur": 100,
+        "expected_return_pct": 2,
+    }
+    resp = httpx.post(f"{server_url}/api/v1/goals/", json=body, headers=headers)
+    assert resp.status_code == 201, resp.text
+    gid = resp.json()["id"]
+    deletes = []
+    page.on(
+        "request",
+        lambda r: r.method == "DELETE" and "/goals/" in r.url and deletes.append(r.url),
+    )
+    try:
+        page.goto(f"{server_url}/index.html")
+        page.wait_for_load_state("networkidle")
+        page.locator(
+            "#appShell .sidebar-nav-link[data-page='goals']"
+        ).first.dispatch_event("click")
+        page.wait_for_function(
+            "document.querySelectorAll('#goalsList [data-pfm-row]').length === 1"
+        )
+        card = page.locator("#goalsList [data-pfm-row]").first
+        page.locator("#goalsList button[title='Delete goal']").first.click()
+        assert card.is_hidden()
+        toast = page.locator(".pfm-toast-action")
+        assert 'Deleted goal "Example Undo Goal"' in toast.inner_text()
+        # Undo: the card is back and no request was sent
+        toast.locator(".pfm-toast-act").click()
+        assert card.is_visible()
+        assert page.locator(".pfm-toast-action").count() == 0
+        assert deletes == []
+
+        # Delete again and send it the way a page change does (flush): the
+        # DELETE goes out and the list reloads without the goal.
+        page.locator("#goalsList button[title='Delete goal']").first.click()
+        assert deletes == []
+        page.evaluate("pfmDeletes.flush()")
+        page.wait_for_function(
+            "document.querySelectorAll('#goalsList [data-pfm-row]').length === 0"
+        )
+        assert len(deletes) == 1
+        listed = httpx.get(f"{server_url}/api/v1/goals/", headers=headers).json()
+        assert all(g["id"] != gid for g in listed)
+        assert page.errors == []
+    finally:
+        httpx.delete(f"{server_url}/api/v1/goals/{gid}", headers=headers)
+
+
+def test_unreachable_backend_keeps_the_key_and_retries(browser, server_url):
+    """No answer at startup: a "Can't reach the server" page, key kept, Retry works."""
+    context = browser.new_context()
+    context.add_init_script(f"localStorage.setItem('apiKey', '{API_KEY}');")
+    page = context.new_page()
+    state = {"down": True}
+
+    def route(r):
+        url = r.request.url
+        if not url.startswith(server_url):
+            return r.fulfill(content_type="application/javascript", body=VENDOR_STUB)
+        if state["down"] and "/api/" in url:
+            return r.abort("connectionrefused")
+        return r.continue_()
+
+    page.route("**/*", route)
+    page.goto(f"{server_url}/index.html")
+    page.wait_for_selector("#pfmStartup .pfm-startup-error")
+    text = page.locator("#pfmStartup").inner_text()
+    assert "Can't reach the server" in text
+    assert "Last error" in text
+    assert page.evaluate("localStorage.getItem('apiKey')") == API_KEY
+    assert page.locator("#appShell").is_visible()
+    assert not page.locator("#dashboardPage").is_visible()
+
+    state["down"] = False
+    page.locator("#pfmStartupRetry").click()
+    page.wait_for_selector("#pfmStartup", state="detached")
+    assert page.locator("#dashboardPage").is_visible()
+    assert page.evaluate("localStorage.getItem('apiKey')") == API_KEY
+    context.close()

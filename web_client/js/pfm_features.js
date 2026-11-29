@@ -275,7 +275,7 @@ async function loadGoals() {
                    </div>`;
             }
             return `
-                <div class="col-12 col-lg-6">
+                <div class="col-12 col-lg-6" data-pfm-row>
                     <div class="card h-100" id="goalCard${g.id}">
                         <div class="card-body">
                             <div class="d-flex justify-content-between align-items-start mb-2 gap-2">
@@ -289,7 +289,7 @@ async function loadGoals() {
                                         <button class="btn btn-outline-secondary" onclick="window.editGoalRow(${g.id})" title="Edit goal">
                                             <i class="bi bi-pencil"></i>
                                         </button>
-                                        <button class="btn btn-outline-danger" onclick="window.deleteGoalRow(${g.id}, '${(g.name || '').replace(/'/g, "\\'")}')" title="Delete goal">
+                                        <button class="btn btn-outline-danger" onclick="window.deleteGoalRow(${g.id}, this)" title="Delete goal" aria-label="Delete goal ${esc(g.name || '')}">
                                             <i class="bi bi-trash"></i>
                                         </button>
                                     </div>
@@ -365,14 +365,14 @@ async function _autofillGoalMonthlyFromCashflow() {
     } catch (_) { /* non-fatal: leave the field empty */ }
 }
 
-window.deleteGoalRow = async function(id, name) {
-    if (!(await confirmDialog({ title: 'Delete goal', message: `Delete goal "${name}"? This cannot be undone.`, danger: true }))) return;
-    try {
-        await window.apiClient.deleteGoal(id);
-        loadGoals();
-    } catch (err) {
-        notify('Error deleting goal: ' + err.message);
-    }
+// Undo toast instead of a confirmation (deferredDeleteRow, pfm_core.js).
+window.deleteGoalRow = function(id, btn) {
+    const g = (window._goalsCache || []).find(x => x.id === id);
+    deferredDeleteRow(btn, {
+        label: g && g.name ? `goal "${g.name}"` : 'goal',
+        commit: () => window.apiClient.deleteGoal(id),
+        onCommitted: () => loadGoals(),
+    });
 };
 
 window.editGoalRow = async function(id) {
@@ -498,7 +498,7 @@ function decisionRowHtml(d) {
         ? `<button class="btn btn-sm btn-outline-secondary" data-dec-act="reopen" data-dec-id="${d.id}"><i class="bi bi-arrow-counterclockwise me-1"></i>Reopen</button>`
         : `<button class="btn btn-sm btn-outline-primary" data-dec-act="review" data-dec-id="${d.id}"><i class="bi bi-check2-square me-1"></i>Review</button>`;
     return `
-    <div class="card mb-2">
+    <div class="card mb-2" data-pfm-row>
         <div class="card-body py-2 d-flex flex-wrap justify-content-between align-items-start gap-2">
             <div class="flex-grow-1" style="min-width:0;">
                 <span class="${act.badge} me-1">${esc(act.label)}</span>
@@ -509,7 +509,7 @@ function decisionRowHtml(d) {
             </div>
             <div class="d-flex flex-wrap gap-1 ms-auto flex-shrink-0">
                 ${buttons}
-                <button class="btn btn-sm btn-outline-danger" data-dec-act="delete" data-dec-id="${d.id}" title="Delete"><i class="bi bi-trash"></i></button>
+                <button class="btn btn-sm btn-outline-danger" data-dec-act="delete" data-dec-id="${d.id}" title="Delete" aria-label="Delete decision ${esc(d.title || '')}"><i class="bi bi-trash"></i></button>
             </div>
         </div>
     </div>`;
@@ -614,15 +614,11 @@ function setupDecisionsPage() {
                 notify('Decision reopened.', 'success');
                 loadDecisions();
             } else if (act === 'delete') {
-                const ok = await confirmDialog({
-                    title: 'Delete decision',
-                    message: `Delete "${d ? d.title : 'this decision'}"?`,
-                    confirmLabel: 'Delete', danger: true,
+                deferredDeleteRow(btn, {
+                    label: d && d.title ? `decision "${d.title}"` : 'decision',
+                    commit: () => window.apiClient.deleteDecision(id),
+                    onCommitted: () => loadDecisions(),
                 });
-                if (!ok) return;
-                await window.apiClient.deleteDecision(id);
-                notify('Decision deleted.', 'success');
-                loadDecisions();
             }
         } catch (err) {
             notify('Error: ' + err.message, 'danger');
@@ -1396,6 +1392,9 @@ function createNavigationManager() {
         // names this page), 'replace' (first page after sign-in) or 'none'
         // (Back / Forward, which already moved the address).
         showPage: function(pageName, opts) {
+            // A delete still waiting for its Undo is sent now: the next page
+            // loads from the server and would show the row again.
+            if (window.pfmDeletes) window.pfmDeletes.flush();
             const pages = ['dashboardPage', 'assetsPage', 'transactionsPage', 'analyticsPage', 'watchlistPage', 'goalsPage', 'researchPage', 'chatPage', 'importexportPage', 'portfoliosPage', 'forecastPage', 'helpPage', 'versionPage', 'aboutPage', 'resourcesPage', 'networthPage', 'diagnosticsPage', 'actionitemsPage', 'spendingPage', 'budgetPage', 'decisionsPage', 'reportsPage', 'loansPage'];
             pages.forEach(pageId => {
                 const page = document.getElementById(pageId);
@@ -1639,7 +1638,9 @@ function createAuthManager() {
         showLoginModal: function() {
             const modal = document.getElementById('loginModal');
             if (modal && typeof bootstrap !== 'undefined') {
-                const modalInstance = new bootstrap.Modal(modal);
+                // One instance however often it is asked for (startup and the
+                // global 401 handler can both call this).
+                const modalInstance = bootstrap.Modal.getOrCreateInstance(modal);
                 modalInstance.show();
             }
         },
@@ -1731,17 +1732,17 @@ function createAuthManager() {
                     return;
                 }
 
-                try {
-                    const isValid = await window.apiClient.validateApiKey(apiKey);
-                    if (isValid) {
-                        window.apiClient.setApiKey(apiKey);
-                        this.hideLoginModal();
-                        this.showDashboard();
-                    } else {
-                        if (errEl) errEl.textContent = 'Invalid API key. Please try again.';
-                    }
-                } catch (err) {
-                    if (errEl) errEl.textContent = err.message;
+                // Same reading as startup: only 401/403 means a wrong key.
+                const result = await window.apiClient.checkApiKey(apiKey);
+                const action = startupAuthAction(result);
+                if (action === 'enter') {
+                    window.apiClient.setApiKey(apiKey);
+                    this.hideLoginModal();
+                    this.showDashboard();
+                } else if (action === 'login') {
+                    if (errEl) errEl.textContent = 'Invalid API key. Please try again.';
+                } else if (errEl) {
+                    errEl.textContent = `Can't reach the server. ${startupErrorText(result)}`;
                 }
             });
 
@@ -3282,24 +3283,22 @@ window.openEditTransaction = async function(id) {
     new bootstrap.Modal(document.getElementById('editTransactionModal')).show();
 };
 
-window.confirmDeleteTransaction = async function(id, symbol) {
-    if (!(await confirmDialog({ title: 'Delete transaction', message: `Delete this ${symbol} transaction? Holdings, cost basis and tax figures are recalculated without it. This cannot be undone.`, danger: true }))) return;
-    try {
-        await window.apiClient.deleteTransaction(id);
-        window.pageManager.loadTransactionsPage();
-    } catch (err) {
-        notify('Error deleting transaction: ' + err.message);
-    }
+// Single-row deletes: the row goes at once with an Undo toast, the DELETE
+// follows when the toast runs out (deferredDeleteRow, pfm_core.js).
+window.confirmDeleteTransaction = function(id, symbol, btn) {
+    deferredDeleteRow(btn, {
+        label: symbol ? `${symbol} transaction` : 'transaction',
+        commit: () => window.apiClient.deleteTransaction(id),
+        onCommitted: () => window.pageManager.loadTransactionsPage(),
+    });
 };
 
-window.confirmDeleteBooking = async function(id) {
-    if (!(await confirmDialog({ title: 'Delete cash booking', message: 'Delete this deposit/withdrawal? The broker\'s cash balance is recalculated without it. This cannot be undone.', danger: true }))) return;
-    try {
-        await window.apiClient.deleteBooking(id);
-        window.pageManager.loadTransactionsPage();
-    } catch (err) {
-        notify('Error deleting booking: ' + err.message);
-    }
+window.confirmDeleteBooking = function(id, btn) {
+    deferredDeleteRow(btn, {
+        label: 'cash booking',
+        commit: () => window.apiClient.deleteBooking(id),
+        onCommitted: () => window.pageManager.loadTransactionsPage(),
+    });
 };
 
 // ---------------------------------------------------------------------------
@@ -4753,6 +4752,50 @@ function forecastTileTones(finalData, gains) {
 }
 window.forecastTileTones = forecastTileTones;
 
+// Euro amount fields on the Wealth Simulator are text inputs that show
+// thousands separators ("12,345" or "12.345" by the number-format setting).
+// Pure: the typed or shown text -> a number, or null when it is not one.
+// Both "." and ",": the later one is the decimal mark. One kind repeated:
+// thousands. One mark followed by exactly three digits: thousands ("2.500",
+// "12,345"); otherwise a decimal ("1.5", "99,90").
+function parseEuroAmount(text) {
+    let s = String(text == null ? '' : text).replace(/[\s\u00a0\u202f€]/g, '').replace(/eur$/i, '');
+    if (!s) return null;
+    let neg = false;
+    if (/^[-\u2212]/.test(s)) { neg = true; s = s.slice(1); }
+    if (!/^[\d.,]+$/.test(s) || !/\d/.test(s)) return null;
+    const dots = (s.match(/\./g) || []).length;
+    const commas = (s.match(/,/g) || []).length;
+    let norm = s;
+    if (dots && commas) {
+        const dec = s.lastIndexOf('.') > s.lastIndexOf(',') ? '.' : ',';
+        const grp = dec === '.' ? ',' : '.';
+        norm = s.split(grp).join('').replace(dec, '.');
+    } else if (dots + commas > 1) {
+        norm = s.replace(/[.,]/g, '');
+    } else if (dots + commas === 1) {
+        const sep = dots ? '.' : ',';
+        const after = s.split(sep)[1];
+        norm = after.length === 3 ? s.replace(sep, '') : s.replace(sep, '.');
+    }
+    const n = Number(norm);
+    if (!Number.isFinite(n)) return null;
+    return neg ? -n : n;
+}
+window.parseEuroAmount = parseEuroAmount;
+
+// Pure: a number -> the text an amount field shows (grouped, at most two
+// decimals, no symbol: the field has its own euro sign). '' for no number.
+function formatEuroAmount(n) {
+    const v = typeof n === 'number' ? n : parseFloat(n);
+    if (!Number.isFinite(v)) return '';
+    return Fmt.num(v, 0, 2);
+}
+window.formatEuroAmount = formatEuroAmount;
+
+// Wait after the last keystroke before the simulator redraws.
+const FORECAST_AUTORUN_MS = 400;
+
 function setupForecastPage() {
     // DOM refs - asset allocation inputs
     const cashAmountInput   = document.getElementById('fcCashAmount');
@@ -4778,7 +4821,8 @@ function setupForecastPage() {
     const yearsSlider  = document.getElementById('fcYears');
     const yearsDisplay = document.getElementById('fcYearsDisplay');
     const confSelect   = document.getElementById('fcConfidence');
-    const runBtn       = document.getElementById('fcRunBtn');
+    const inputsCol    = document.getElementById('fcInputsCol');
+    const stickyEl     = document.getElementById('fcStickySum');
 
     // Chart + summary
     const chartSvg         = document.getElementById('fcChartSvg');
@@ -4804,7 +4848,22 @@ function setupForecastPage() {
     let _fcActiveId = null;
     const _fcCompare = new Set();
 
-    if (!runBtn) return;
+    if (!inputsCol) return;
+
+    // Euro amount fields: shown with thousands separators, read through
+    // parseEuroAmount (never parseFloat, which stops at the first comma).
+    const amountInputs = [cashAmountInput, stocksAmountInput, stocksContributionInput,
+        bondsAmountInput, mortgagePrincipalInput, monthlyPaymentInput].filter(Boolean);
+    const amt = el => (el ? (parseEuroAmount(el.value) || 0) : 0);
+    function formatAmountInput(el) {
+        const n = parseEuroAmount(el.value);
+        if (n != null) el.value = formatEuroAmount(n);
+    }
+    // The field being typed in is left alone; it is formatted on blur.
+    function formatAmountInputs() {
+        amountInputs.forEach(el => { if (document.activeElement !== el) formatAmountInput(el); });
+    }
+    amountInputs.forEach(el => el.addEventListener('blur', () => formatAmountInput(el)));
 
     // Prefill from last-used settings (localStorage) — everything except the
     // stocks amount, which always tracks live holdings via loadStartValue().
@@ -4825,8 +4884,7 @@ function setupForecastPage() {
         if (savedForecastConfig.years != null) yearsSlider.value = savedForecastConfig.years;
         if (savedForecastConfig.confidence != null) confSelect.value = savedForecastConfig.confidence;
         if (yearsDisplay) yearsDisplay.textContent = yearsSlider.value;
-        updateTotalLiquidBadge();
-        updateMortgageNote();
+        syncDerived();
     }
 
     // Compact EUR formatter - uses abbreviated thousands/millions for chart labels
@@ -4843,7 +4901,7 @@ function setupForecastPage() {
         try {
             const data = await window.apiClient.getHoldings();
             const totalValue = parseFloat((data.summary && data.summary.total_value) || 0);
-            stocksAmountInput.value = totalValue.toFixed(0);
+            stocksAmountInput.value = formatEuroAmount(Math.round(totalValue));
             if (startNote) {
                 startNote.textContent = totalValue > 0
                     ? 'Auto-populated from current holdings.'
@@ -4886,26 +4944,32 @@ function setupForecastPage() {
 
     // Update total liquid badge
     function updateTotalLiquidBadge() {
-        const total = (parseFloat(cashAmountInput.value) || 0)
-                    + (parseFloat(stocksAmountInput.value) || 0)
-                    + (parseFloat(bondsAmountInput.value) || 0);
+        const total = amt(cashAmountInput) + amt(stocksAmountInput) + amt(bondsAmountInput);
         if (totalLiquidBadge) totalLiquidBadge.textContent = 'Total: ' + fmtEur(total);
     }
 
     // Update mortgage minimum-payment note
     function updateMortgageNote() {
-        const principal = parseFloat(mortgagePrincipalInput.value) || 0;
+        const principal = amt(mortgagePrincipalInput);
         const rate      = parseFloat(mortgageRateInput.value) || 0;
         const minPmt    = Math.ceil(principal * (rate / 100) / 12);
         if (principal > 0 && minPmt > 0) {
             mortgageMinNote.textContent = `Min interest-only payment: ${fmtEur(minPmt)}/month.`;
-            const currentPmt = parseFloat(monthlyPaymentInput.value) || 0;
+            const currentPmt = amt(monthlyPaymentInput);
             if (currentPmt > 0 && currentPmt < minPmt) {
                 mortgageMinNote.textContent += ' Warning: payment is below interest — balance will grow!';
             }
         } else {
             mortgageMinNote.textContent = 'Leave at 0 if no mortgage.';
         }
+    }
+
+    // After the code (not the user) filled fields: format the amounts and
+    // refresh the notes that depend on them.
+    function syncDerived() {
+        formatAmountInputs();
+        updateTotalLiquidBadge();
+        updateMortgageNote();
     }
     // SVG chart rendering. `compare` is [{name, data}] — other saved
     // scenarios' expected paths, drawn as dashed lines over this projection.
@@ -5143,17 +5207,17 @@ function setupForecastPage() {
     // Everything the inputs hold, in the pfmForecastConfig shape (strings).
     function collectInputs() {
         return {
-            cashAmount: cashAmountInput.value,
+            cashAmount: String(amt(cashAmountInput)),
             cashRate: cashRateInput.value,
-            stocksAmount: stocksAmountInput.value,
+            stocksAmount: String(amt(stocksAmountInput)),
             stocksRate: stocksRateInput.value,
             stocksVol: stocksVolInput ? stocksVolInput.value : '16',
-            stocksContribution: stocksContributionInput ? stocksContributionInput.value : '0',
-            bondsAmount: bondsAmountInput.value,
+            stocksContribution: String(amt(stocksContributionInput)),
+            bondsAmount: String(amt(bondsAmountInput)),
             bondsRate: bondsRateInput.value,
-            mortgagePrincipal: mortgagePrincipalInput.value,
+            mortgagePrincipal: String(amt(mortgagePrincipalInput)),
             mortgageRate: mortgageRateInput.value,
-            monthlyPayment: monthlyPaymentInput.value,
+            monthlyPayment: String(amt(monthlyPaymentInput)),
             years: yearsSlider.value,
             confidence: confSelect.value,
         };
@@ -5170,19 +5234,19 @@ function setupForecastPage() {
     // opts.persist false: draw without remembering the inputs (the
     // automatic first run on page open, whose values came from the data).
     function runForecast(opts) {
-        const cashAmt    = parseFloat(cashAmountInput.value)   || 0;
+        const cashAmt    = amt(cashAmountInput);
         const cashRate   = parseFloat(cashRateInput.value)     || 0;
-        const stocksAmt  = parseFloat(stocksAmountInput.value) || 0;
+        const stocksAmt  = amt(stocksAmountInput);
         const stocksRate = parseFloat(stocksRateInput.value)   || 0;
-        const bondsAmt   = parseFloat(bondsAmountInput.value)  || 0;
+        const bondsAmt   = amt(bondsAmountInput);
         const bondsRate  = parseFloat(bondsRateInput.value)    || 0;
-        const mortPrincipal = parseFloat(mortgagePrincipalInput.value) || 0;
+        const mortPrincipal = amt(mortgagePrincipalInput);
         const mortRate      = parseFloat(mortgageRateInput.value)      || 0;
-        const mortPayment   = parseFloat(monthlyPaymentInput.value)    || 0;
+        const mortPayment   = amt(monthlyPaymentInput);
         const years         = parseInt(yearsSlider.value)              || 30;
         const sigma         = parseFloat(confSelect.value)             || 1.96;
         const stocksVol     = stocksVolInput ? (parseFloat(stocksVolInput.value) || 16) / 100 : null;
-        const stocksContribution = stocksContributionInput ? (parseFloat(stocksContributionInput.value) || 0) : 0;
+        const stocksContribution = amt(stocksContributionInput);
 
         // the stocks amount always tracks live holdings, so it is not persisted
         const cfg = collectInputs();
@@ -5232,7 +5296,48 @@ function setupForecastPage() {
         });
 
         summaryRow.style.removeProperty('display');
+
+        // The same result in the bar that stays in view below the inputs
+        // while the chart and tiles are scrolled away.
+        if (stickyEl) {
+            document.getElementById('fcStickyYear').textContent = String(years);
+            document.getElementById('fcStickyNw').textContent = fmtEur(finalData.netWorth);
+            document.getElementById('fcStickyRange').textContent = `likely ${fmtEur(finalData.netWorthLow)} to ${fmtEur(finalData.netWorthHigh)}`;
+            _fcHasResult = true;
+            syncSticky();
+        }
     }
+
+    // Show the sticky result bar only when neither the chart nor the result
+    // tiles are on screen (no observer: always show it once there is a result).
+    let _fcHasResult = false;
+    const _fcInView = new Set();
+    function syncSticky() {
+        if (stickyEl) stickyEl.hidden = !_fcHasResult || _fcInView.size > 0;
+    }
+    if (stickyEl && typeof IntersectionObserver !== 'undefined') {
+        const io = new IntersectionObserver((entries) => {
+            entries.forEach(en => { if (en.isIntersecting) _fcInView.add(en.target.id); else _fcInView.delete(en.target.id); });
+            syncSticky();
+        });
+        ['fcChartCard', 'fcSummaryRow'].forEach(id => { const el = document.getElementById(id); if (el) io.observe(el); });
+    }
+
+    // Redraw shortly after the last change; the projection is local and
+    // takes a few milliseconds, so there is no Run button.
+    let _fcAutoTimer = null;
+    function scheduleForecast() {
+        clearTimeout(_fcAutoTimer);
+        _fcAutoTimer = setTimeout(() => runForecast(), FORECAST_AUTORUN_MS);
+    }
+    // Scenario name typing and goal ticks (they redraw at once) are not inputs.
+    const onInputChange = (e) => {
+        const t = e.target;
+        if (!t || t.closest('#fcScenariosCard') || (t.classList && t.classList.contains('fc-goal-check'))) return;
+        scheduleForecast();
+    };
+    inputsCol.addEventListener('input', onInputChange);
+    inputsCol.addEventListener('change', onInputChange);
 
     // Event listeners
     yearsSlider.addEventListener('input', () => {
@@ -5247,8 +5352,14 @@ function setupForecastPage() {
         el.addEventListener('input', updateMortgageNote);
     });
 
-    refreshBtn.addEventListener('click', loadStartValue);
-    runBtn.addEventListener('click', runForecast);
+    refreshBtn.addEventListener('click', async () => { await loadStartValue(); scheduleForecast(); });
+    const stickyBtn = document.getElementById('fcStickyChartBtn');
+    if (stickyBtn) {
+        stickyBtn.addEventListener('click', () => {
+            const card = document.getElementById('fcChartCard');
+            if (card) card.scrollIntoView({ behavior: pfmScrollBehavior(), block: 'start' });
+        });
+    }
 
     // Opt-in: fill the amounts from the user's own data (balance sheet,
     // loans, bank imports) — GET /wealth-scenarios/prefill.
@@ -5266,8 +5377,8 @@ function setupForecastPage() {
                 if ('fcStocksAmount' in f.values && startNote) {
                     startNote.textContent = 'From your data — the refresh icon puts back the holdings total.';
                 }
-                updateTotalLiquidBadge();
-                updateMortgageNote();
+                syncDerived();
+                scheduleForecast();
                 if (nwNote) {
                     nwNote.innerHTML = f.lines.length
                         ? '<ul class="mb-0 ps-3">' + f.lines.map(l => `<li>${esc(l)}</li>`).join('') + '</ul>'
@@ -5299,6 +5410,7 @@ function setupForecastPage() {
                 if (histNote) {
                     histNote.textContent = `Set from your history: real return ${h.rate.toFixed(1)}%/yr (money-weighted IRR ${h.nominalRate.toFixed(1)}% minus ${ASSUMED_INFLATION_PCT}% assumed inflation), volatility ${Math.round(h.vol)}% over the last 12 months (${h.snapshots} daily snapshots). This is your whole-portfolio figure (incl. crypto), a proxy for the stocks bucket.`;
                 }
+                scheduleForecast();
             } catch (e) {
                 if (histNote) histNote.textContent = 'Could not load history: ' + e.message;
             }
@@ -5325,8 +5437,7 @@ function setupForecastPage() {
         confSelect.value = v.confidence;
         if (yearsDisplay) yearsDisplay.textContent = yearsSlider.value;
         if (startNote) startNote.textContent = 'Stocks value as saved in the scenario — hit refresh for today\'s holdings.';
-        updateTotalLiquidBadge();
-        updateMortgageNote();
+        syncDerived();
         runForecast();
     }
 
@@ -5561,7 +5672,7 @@ function setupForecastPage() {
     async function autoFillEmpty() {
         const ids = ['fcCashAmount', 'fcMortgagePrincipal', 'fcMonthlyPayment'];
         const current = {};
-        ids.forEach(id => { const el = document.getElementById(id); if (el) current[id] = el.value; });
+        ids.forEach(id => { const el = document.getElementById(id); if (el) current[id] = String(amt(el)); });
         let fill;
         try {
             fill = forecastAutoFill(current, await window.apiClient.getWealthPrefill());
@@ -5575,8 +5686,7 @@ function setupForecastPage() {
         if (fill.lines.length && nwNote) {
             nwNote.textContent = `Filled from your data: ${fill.lines.join('; ')}. Change any of them to try a what-if.`;
         }
-        updateTotalLiquidBadge();
-        updateMortgageNote();
+        syncDerived();
     }
 
     async function openForecastPage() {
@@ -6412,12 +6522,12 @@ async function loadCapsCard() {
         }));
         body.querySelectorAll('[data-cap-del]').forEach(b => b.addEventListener('click', async () => {
             const row = (st.caps || []).find(r => String(r.id) === b.dataset.capDel);
-            if (!(await confirmDialog({ title: 'Delete cap', message: `Delete the cap on ${row ? row.key : 'this item'}?`, confirmLabel: 'Delete', danger: true }))) return;
-            try {
-                await window.apiClient.deleteCap(b.dataset.capDel);
-                notify('Cap deleted', 'success');
-                loadCapsCard();
-            } catch (err) { notify(err.message, 'danger'); }
+            const capId = b.dataset.capDel;
+            deferredDeleteRow(b, {
+                label: row && row.key ? `cap on ${row.key}` : 'cap',
+                commit: () => window.apiClient.deleteCap(capId),
+                onCommitted: () => loadCapsCard(),
+            });
         }));
     } catch (err) {
         body.innerHTML = `<p class="text-danger small mb-0">Error loading caps: ${esc(err.message)}</p>`;
@@ -8431,7 +8541,7 @@ document.addEventListener('DOMContentLoaded', function() {
         _nwResizeTimer = setTimeout(() => loadAnalyticsNetworth(), 300);
     });
 
-    // Global 401 handling: when the API key expires or is rotated, every /api
+    // Global 401/403 handling: when the API key expires or is rotated, every /api
     // call returns 401. Clear it and show the login modal once — instead of a
     // confusing per-card error like "Failed to load bookings".
     if (!window.__fetchPatchedFor401) {
@@ -8442,7 +8552,9 @@ document.addEventListener('DOMContentLoaded', function() {
             const resp = await _origFetch(input, init);
             try {
                 const url = typeof input === 'string' ? input : (input && input.url) || '';
-                if (resp.status === 401 && url.includes('/api/') && !url.includes('/auth/')) {
+                // Only a refused key (401/403) signs out; the startup check
+                // (window.__pfmBooting) decides that itself.
+                if ((resp.status === 401 || resp.status === 403) && url.includes('/api/') && !url.includes('/auth/') && !window.__pfmBooting) {
                     if (!_authPrompted) {
                         _authPrompted = true;
                         localStorage.removeItem('apiKey');
@@ -8458,19 +8570,140 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const existingKey = localStorage.getItem('apiKey');
     if (existingKey) {
-        window.apiClient.validateApiKey(existingKey).then(isValid => {
-            if (isValid) {
-                window.apiClient.setApiKey(existingKey);
-                window.authManager.showDashboard();
-            } else {
-                localStorage.removeItem('apiKey');
-                window.authManager.showLoginModal();
-            }
-        });
+        pfmStartWithKey(existingKey);
     } else {
         window.authManager.showLoginModal();
     }
 });
+
+// ---------------------------------------------------------------------------
+// Startup with a stored key. While the key is checked the app shell shows
+// with a quiet "Connecting…" line (no blank page). A server that cannot be
+// reached (no connection, a timeout, a 5xx) keeps the key and shows "Can't
+// reach the server" with the last error, a Retry button and automatic
+// retries (startupRetryDelay: 2 s, 5 s, 10 s, 20 s, then every 30 s). Only
+// a refused key (401/403, startupAuthAction) forgets it and shows the login.
+// ---------------------------------------------------------------------------
+const _pfmBoot = { attempt: 0, timer: null, tick: null, due: 0, key: null, running: false };
+
+function _pfmBootEl() {
+    let el = document.getElementById('pfmStartup');
+    if (el) return el;
+    const content = document.getElementById('mainContent');
+    if (!content) return null;
+    el = document.createElement('div');
+    el.id = 'pfmStartup';
+    el.className = 'pfm-startup';
+    content.prepend(el);
+    return el;
+}
+
+// Shell visible but inert (no navigation into pages that would fail).
+function _pfmBootShell(on) {
+    const shell = document.getElementById('appShell');
+    if (!shell) return;
+    if (on) shell.style.display = '';
+    shell.classList.toggle('pfm-booting', !!on);
+    ['mainNav'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.toggleAttribute('inert', !!on);
+    });
+    document.querySelectorAll('.mobile-topbar').forEach(el => el.toggleAttribute('inert', !!on));
+}
+
+function _pfmBootClear() {
+    clearTimeout(_pfmBoot.timer);
+    clearInterval(_pfmBoot.tick);
+    _pfmBoot.timer = null;
+    _pfmBoot.tick = null;
+    const el = document.getElementById('pfmStartup');
+    if (el) el.remove();
+    _pfmBootShell(false);
+    window.__pfmBooting = false;
+}
+
+function _pfmBootShowChecking() {
+    const el = _pfmBootEl();
+    if (!el) return;
+    el.innerHTML = '<p class="pfm-loading text-muted small mb-0" role="status"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Connecting to the server…</p>';
+}
+
+function _pfmBootShowUnreachable(result) {
+    const el = _pfmBootEl();
+    if (!el) return;
+    const first = !el.querySelector('.pfm-startup-error');
+    el.innerHTML = `
+        <section class="pfm-startup-error" aria-labelledby="pfmStartupTitle">
+            <i class="bi bi-cloud-slash pfm-startup-icon" aria-hidden="true"></i>
+            <h1 class="h4 mb-2" id="pfmStartupTitle" tabindex="-1">Can't reach the server</h1>
+            <p class="mb-2">Portfolio Manager could not load your data. You are still signed in, and it keeps trying on its own.</p>
+            <p class="small text-muted mb-3"><span class="fw-semibold">Last error:</span> <span id="pfmStartupError"></span><br><span id="pfmStartupNext" aria-live="off"></span></p>
+            <button type="button" class="btn btn-primary btn-sm" id="pfmStartupRetry"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Retry now</button>
+        </section>`;
+    el.querySelector('#pfmStartupError').textContent = startupErrorText(result);
+    el.querySelector('#pfmStartupRetry').addEventListener('click', () => pfmStartWithKey(_pfmBoot.key, { manual: true }));
+    // Announce the state once (a heading in focus is read out); later
+    // retries only update the countdown, which stays silent.
+    if (first) {
+        const h = el.querySelector('#pfmStartupTitle');
+        if (h) h.focus();
+    }
+}
+
+function _pfmBootCountdown() {
+    const next = document.getElementById('pfmStartupNext');
+    if (!next) return;
+    const s = Math.max(0, Math.ceil((_pfmBoot.due - Date.now()) / 1000));
+    next.textContent = s > 0 ? `Trying again in ${s} s.` : 'Trying again…';
+}
+
+async function pfmStartWithKey(key, opts) {
+    if (!key || _pfmBoot.running) return;
+    _pfmBoot.key = key;
+    _pfmBoot.running = true;
+    clearTimeout(_pfmBoot.timer);
+    clearInterval(_pfmBoot.tick);
+    if (opts && opts.manual) _pfmBoot.attempt = 0;
+    window.__pfmBooting = true;
+    _pfmBootShell(true);
+    if (!document.querySelector('#pfmStartup .pfm-startup-error')) _pfmBootShowChecking();
+    else {
+        const next = document.getElementById('pfmStartupNext');
+        if (next) next.textContent = 'Trying again…';
+    }
+    const result = await window.apiClient.checkApiKey(key);
+    _pfmBoot.running = false;
+    const action = startupAuthAction(result);
+    if (action === 'enter') {
+        _pfmBootClear();
+        _pfmBoot.attempt = 0;
+        window.apiClient.setApiKey(key);
+        window.authManager.showDashboard();
+        return;
+    }
+    if (action === 'login') {
+        _pfmBootClear();
+        window.apiClient.clearApiKey();
+        const shell = document.getElementById('appShell');
+        if (shell) shell.style.display = 'none';
+        window.authManager.showLoginModal();
+        return;
+    }
+    _pfmBootShowUnreachable(result);
+    const wait = startupRetryDelay(_pfmBoot.attempt++);
+    _pfmBoot.due = Date.now() + wait;
+    _pfmBootCountdown();
+    _pfmBoot.tick = setInterval(_pfmBootCountdown, 1000);
+    _pfmBoot.timer = setTimeout(() => pfmStartWithKey(key), wait);
+}
+window.pfmStartWithKey = pfmStartWithKey;
+
+// Back online: try at once instead of waiting out the backoff.
+if (typeof window.addEventListener === 'function') {
+    window.addEventListener('online', () => {
+        if (window.__pfmBooting && _pfmBoot.key && !_pfmBoot.running) pfmStartWithKey(_pfmBoot.key, { manual: true });
+    });
+}
 
 // ---------------------------------------------------------------------------
 // Spending Page
@@ -10010,6 +10243,20 @@ function _wireSpBulkActions() {
         delBtn.addEventListener('click', async () => {
             const ids = _selectedSpendingIds();
             if (!ids.length) return;
+            // One row: delete with Undo. Two or more keep the confirmation.
+            if (ids.length === 1) {
+                const id = ids[0];
+                const cb = document.querySelector(`#spTxBody .sp-row-check[data-id="${id}"]`);
+                const row = (window._spendingAllRows || []).find(r => r.id === id);
+                deferredDeleteRow(cb, {
+                    label: row && row.description ? `transaction "${row.description}"` : 'bank transaction',
+                    commit: () => window.apiClient.deleteSpendingTransaction(id),
+                    onCommitted: () => _refreshSpendingData(),
+                });
+                if (cb) cb.checked = false;
+                _updateSpBulkBar();
+                return;
+            }
             if (!(await confirmDialog({ title: `Delete ${ids.length} transaction${ids.length === 1 ? '' : 's'}`, message: `Delete the ${ids.length} selected bank transaction${ids.length === 1 ? '' : 's'}? Spending totals and budgets are recalculated without them. This cannot be undone.`, danger: true }))) return;
             delBtn.disabled = true;
             let succeeded = 0, failed = 0;
@@ -10207,7 +10454,7 @@ function _renderSpendingRules(rules) {
             <td class="text-end">${esc(String(r.priority ?? 100))}</td>
             <td class="pe-3 text-end text-nowrap">
                 <button class="btn btn-sm btn-outline-secondary" onclick="window.editSpendingRule(${r.id})" title="Edit"><i class="bi bi-pencil"></i></button>
-                <button class="btn btn-sm btn-outline-danger" onclick="window.deleteSpendingRule(${r.id})" title="Delete"><i class="bi bi-trash"></i></button>
+                <button class="btn btn-sm btn-outline-danger" onclick="window.deleteSpendingRule(${r.id}, this)" title="Delete"><i class="bi bi-trash"></i></button>
             </td>
         </tr>`).join('') : '<tr><td colspan="5" class="text-center text-muted py-2">No rules yet.</td></tr>';
     document.querySelectorAll('#spPaneRules th[data-key]').forEach(th => {
@@ -10535,12 +10782,14 @@ window.editSpendingCategory = function (id) {
     });
 };
 
-window.deleteSpendingRule = async function (id) {
-    if (!(await confirmDialog({ title: 'Delete rule', message: 'Delete this categorisation rule? Rows it already categorised keep their category; future imports won\'t match it.', danger: true }))) return;
-    try {
-        await window.apiClient.deleteSpendingRule(id);
-        await _refreshSpendingData();
-    } catch (err) { notify('Error: ' + err.message); }
+// Undo toast instead of a confirmation (deferredDeleteRow, pfm_core.js).
+window.deleteSpendingRule = function (id, btn) {
+    const rule = (window._spRulesData || []).find(r => r.id === id);
+    deferredDeleteRow(btn, {
+        label: rule && rule.pattern ? `rule "${rule.pattern}"` : 'rule',
+        commit: () => window.apiClient.deleteSpendingRule(id),
+        onCommitted: () => _refreshSpendingData(),
+    });
 };
 
 // Loads a rule into the Rules form; the form's submit then saves it (PUT).
@@ -11632,7 +11881,7 @@ function _renderBgLines() {
             <td class="text-end text-nowrap">
                 <button class="btn btn-sm btn-link p-0 me-2" onclick="editBudgetLineAmount(${line.id})" title="Edit monthly amount"><i class="bi bi-pencil"></i></button>
                 <button class="btn btn-sm btn-link p-0 me-2" onclick="openBudgetOverrides(${line.id})" title="Per-month overrides"><i class="bi bi-calendar3"></i></button>
-                <button class="btn btn-sm btn-link p-0 text-danger" onclick="deleteBudgetLine(${line.id})" title="Remove line"><i class="bi bi-trash"></i></button>
+                <button class="btn btn-sm btn-link p-0 text-danger" onclick="deleteBudgetLine(${line.id}, this)" title="Remove line"><i class="bi bi-trash"></i></button>
             </td>
         </tr>`;
     }).join('');
@@ -12016,15 +12265,15 @@ async function deleteBudget(id) {
 }
 window.deleteBudget = deleteBudget;
 
-async function deleteBudgetLine(lineId) {
+// Undo toast instead of a confirmation (deferredDeleteRow, pfm_core.js).
+function deleteBudgetLine(lineId, btn) {
     const line = window._bgLines.find(l => l.id === lineId);
-    if (!(await confirmDialog({ title: 'Remove budget line', message: `Remove the budget line for "${line ? line.label : lineId}"? Its spending then shows as unbudgeted.`, confirmLabel: 'Remove', danger: true }))) return;
-    try {
-        await window.apiClient.deleteBudgetLine(window._bgSelectedId, lineId);
-        await _refreshBudgetData();
-    } catch (err) {
-        _bgStatus(err.message, 'danger');
-    }
+    const budgetId = window._bgSelectedId;
+    deferredDeleteRow(btn, {
+        label: line ? `budget line "${_bgLabel(line.label)}"` : 'budget line',
+        commit: () => window.apiClient.deleteBudgetLine(budgetId, lineId),
+        onCommitted: () => _refreshBudgetData(),
+    });
 }
 window.deleteBudgetLine = deleteBudgetLine;
 
@@ -14068,10 +14317,11 @@ async function _bgPlanAction(button) {
             _bgPlanStatus('Marked done: it no longer enters the forecast.', 'success');
             await loadCashflowForecast();
         } else if (button.classList.contains('bg-plan-delete')) {
-            if (!(await confirmDialog({ title: 'Delete planned item', message: `Delete "${item.description}"?`, confirmLabel: 'Delete', danger: true }))) return;
-            await window.apiClient.deletePlannedItem(id);
-            _bgPlanStatus('Deleted.', 'success');
-            await loadCashflowForecast();
+            deferredDeleteRow(button, {
+                label: `planned item "${item.description}"`,
+                commit: () => window.apiClient.deletePlannedItem(id),
+                onCommitted: () => loadCashflowForecast(),
+            });
         } else if (button.classList.contains('bg-plan-edit')) {
             document.getElementById('bgPlanEditId').value = String(id);
             document.getElementById('bgPlanDate').value = item.date;

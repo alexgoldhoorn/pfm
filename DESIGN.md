@@ -786,6 +786,15 @@ columns span the row.
   message. Success, warning and danger headers take that level's subtle tint
   and text-emphasis colour (the icon follows the text); info stays neutral.
   They stay 4, 6, 7 and 12 seconds for success, info, warning and danger.
+- **Undo toast** (the action toast): one row in the same stack, no header, an
+  opaque body with a hairline border, a muted trash icon, "Deleted <thing>",
+  then a small outline-primary **Undo** and a ×. It is the receipt for a
+  single-row delete, which never asks first: the row disappears at once and
+  the delete is only sent after 8 seconds (or when the user leaves the page).
+  Hovering it or tabbing into it pauses the countdown. A delete that fails
+  brings the row back with a danger toast that says so. A confirmation
+  dialog is kept for deletes at scale (several rows, a portfolio, a budget
+  with its lines, a restore).
 
 ### Inputs
 
@@ -806,6 +815,11 @@ search, free text or a field with a long label 24rem (`.pfm-w-search`). The
 class goes on the `.row` column (the row then packs left) or on the input or
 input group. Below 1800px the grid columns decide, so a phone keeps full-width
 fields.
+
+**Large euro amounts** a user types (the Wealth Simulator's balances) are
+text fields with a decimal keypad, right-aligned tabular figures and
+thousands separators shown once the field is left ("189,024"); what is
+typed is read back in either convention.
 
 **Checkboxes and switches** with text are one `label.pfm-check-line` around a
 `.pfm-check-hit` (24px box, the box itself unchanged) and the text, so the
@@ -845,6 +859,13 @@ edge, avatars are hidden and the composer is one row. The chat has its own
 - **Error:** each card fails on its own and shows the reason in place; one
   failing call does not blank the page. Messages to the user are toasts;
   persistent conditions are Bootstrap alerts (warning is the most used).
+- **Server unreachable:** the one full-page error. The shell stays (dimmed,
+  not clickable), and the content area centres a muted cloud-slash icon, the
+  heading "Can't reach the server", one sentence that says the user is still
+  signed in and the app keeps trying, the last error with a quiet countdown
+  ("Trying again in 5 s."), and a small primary "Retry now". Before that, a
+  stored key is checked behind a plain "Connecting to the server…" loading
+  line, never a blank page. Only a refused key (401/403) leads to the login.
 - **Stale or low confidence:** an amber marker with its note, or a dashed tile
   border, plus words.
 - **Privacy mode:** every money figure is blurred (`blur(0.45em)`) until

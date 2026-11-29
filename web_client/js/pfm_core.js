@@ -2538,6 +2538,42 @@ function assetRowMenuHtml(symbol, name) {
 window.assetRowMenuHtml = assetRowMenuHtml;
 
 // ---------------------------------------------------------------------------
+// Startup: what a key check means (pure, unit-tested)
+// ---------------------------------------------------------------------------
+const STARTUP_CHECK_TIMEOUT_MS = 10000;
+// Waits between automatic retries while the server cannot be reached.
+const STARTUP_RETRY_DELAYS_MS = [2000, 5000, 10000, 20000, 30000];
+
+// The result of apiClient.checkApiKey() -> 'enter' (key works), 'login'
+// (the server refused the key: only 401 and 403 forget it) or 'retry'
+// (no answer, a timeout or a server error: keep the key, try again).
+function startupAuthAction(result) {
+    const r = result || {};
+    if (r.status === 200) return 'enter';
+    if (r.status === 401 || r.status === 403) return 'login';
+    return 'retry';
+}
+window.startupAuthAction = startupAuthAction;
+
+// Wait before automatic retry number `attempt` (0-based): 2 s, 5 s, 10 s,
+// 20 s, then every 30 s.
+function startupRetryDelay(attempt) {
+    const n = Math.max(0, Math.floor(Number(attempt) || 0));
+    return STARTUP_RETRY_DELAYS_MS[Math.min(n, STARTUP_RETRY_DELAYS_MS.length - 1)];
+}
+window.startupRetryDelay = startupRetryDelay;
+
+// One sentence for the "Can't reach the server" page, from the same result.
+function startupErrorText(result) {
+    const r = result || {};
+    if (r.error === 'timeout') return `${r.message || 'No answer in time'}.`;
+    if (r.error === 'network') return `No connection to the server (${r.message || 'network error'}).`;
+    if (r.status) return `The server answered ${r.status}${r.statusText ? ' ' + r.statusText : ''}.`;
+    return 'No answer from the server.';
+}
+window.startupErrorText = startupErrorText;
+
+// ---------------------------------------------------------------------------
 // API Client
 // ---------------------------------------------------------------------------
 function createAPIClient() {
@@ -2559,19 +2595,27 @@ function createAPIClient() {
             localStorage.removeItem('apiKey');
         },
 
-        validateApiKey: async function(key) {
+        // The startup check of a stored or typed key. Never throws: resolves
+        // { status } when the server answered (200 good key, 401/403 bad
+        // key, anything else the server's own trouble) or { error:
+        // 'network'|'timeout', message } when it did not. startupAuthAction()
+        // turns this into what the app does next.
+        checkApiKey: async function(key, timeoutMs) {
+            const ms = timeoutMs || STARTUP_CHECK_TIMEOUT_MS;
+            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
             try {
                 const response = await fetch(this.baseURL + '/api/v1/transactions/?limit=1', {
                     method: 'GET',
-                    headers: { 'X-API-Key': key }
+                    headers: { 'X-API-Key': key },
+                    signal: ctrl ? ctrl.signal : undefined,
                 });
-                return response.status === 200;
+                return { status: response.status, statusText: response.statusText || '' };
             } catch (error) {
-                if (error instanceof TypeError) {
-                    throw new Error('Cannot reach the server. Please check that the backend is running.');
-                }
-                console.error('API validation error:', error);
-                return false;
+                if (error && error.name === 'AbortError') return { error: 'timeout', message: `No answer within ${Math.round(ms / 1000)} seconds` };
+                return { error: 'network', message: (error && error.message) || 'No connection' };
+            } finally {
+                if (timer) clearTimeout(timer);
             }
         },
 
@@ -5264,9 +5308,8 @@ const NOTIFY_STYLE = {
     danger:  { icon: 'bi-x-octagon-fill', cls: 'text-danger', title: 'Something went wrong', delay: 12000 },
 };
 
-function notify(msg, level) {
-    const lvl = NOTIFY_STYLE[level] ? level : notifyLevel(msg);
-    const st = NOTIFY_STYLE[lvl];
+// The one toast stack (top right), shared by notify() and actionToast().
+function _pfmToastHost() {
     let host = document.getElementById('pfmToastStack');
     if (!host) {
         host = document.createElement('div');
@@ -5276,6 +5319,13 @@ function notify(msg, level) {
         host.setAttribute('aria-live', 'polite');
         document.body.appendChild(host);
     }
+    return host;
+}
+
+function notify(msg, level) {
+    const lvl = NOTIFY_STYLE[level] ? level : notifyLevel(msg);
+    const st = NOTIFY_STYLE[lvl];
+    const host = _pfmToastHost();
     const el = document.createElement('div');
     el.className = `toast pfm-toast pfm-toast-${lvl}`;
     el.setAttribute('role', lvl === 'danger' ? 'alert' : 'status');
@@ -5288,8 +5338,13 @@ function notify(msg, level) {
         <div class="toast-body" style="white-space:pre-line;"></div>`;
     el.querySelector('.toast-body').textContent = String(msg == null ? '' : msg);
     host.appendChild(el);
-    // Keep at most 4 on screen; the oldest goes first.
-    while (host.children.length > 4) host.removeChild(host.firstChild);
+    // Keep at most 4 on screen; the oldest goes first. An Undo toast is
+    // never pushed out: its delete is still waiting on it.
+    while (host.children.length > 4) {
+        const old = host.querySelector('.pfm-toast:not(.pfm-toast-action)');
+        if (!old || old === el) break;
+        old.remove();
+    }
     if (typeof bootstrap !== 'undefined' && bootstrap.Toast) {
         const t = new bootstrap.Toast(el, { delay: st.delay, autohide: true });
         el.addEventListener('hidden.bs.toast', () => el.remove());
@@ -5400,6 +5455,273 @@ async function noteDialog(opts) {
     return ta ? ta.value.trim() : '';
 }
 window.noteDialog = noteDialog;
+
+// ---------------------------------------------------------------------------
+// Undo for single-row deletes. The row goes at once and a toast offers Undo
+// for ~8 seconds; the DELETE is only sent when the toast runs out, when the
+// user moves to another page, or when the tab is hidden or closed (then with
+// fetch keepalive). Undo puts the row back without any request. A DELETE
+// that fails puts the row back and says so. Bulk and destructive-at-scale
+// actions (a whole portfolio, a budget with its lines, a restore) keep
+// confirmDialog.
+// ---------------------------------------------------------------------------
+const DEFERRED_DELETE_MS = 8000;
+// A paused toast (hovered or focused) gets at least this long once resumed.
+const DEFERRED_DELETE_RESUME_MS = 2000;
+
+// The queue behind deferredDelete(), with its clock, timers and toast passed
+// in so the JS tests can drive it with fake timers. env: { setTimer,
+// clearTimer, now, showToast({label, onUndo, onPause, onResume, onDismiss})
+// -> {close}, notify(msg, level), withKeepalive(fn) }.
+function createDeferredDeleteQueue(env) {
+    const e = env || {};
+    const pending = new Map();
+    const afterCommit = [];
+    let seq = 0;
+    let inflight = 0;
+
+    function arm(entry, ms) {
+        entry.due = (e.now ? e.now() : 0) + ms;
+        entry.timer = e.setTimer(() => commit(entry.id), ms);
+    }
+    function closeToast(entry) {
+        if (entry.toast && entry.toast.close) {
+            try { entry.toast.close(); } catch (_) { /* already gone */ }
+        }
+    }
+    function restore(entry, reason) {
+        if (!entry.opts.restoreUi) return;
+        try { entry.opts.restoreUi(reason); } catch (err) { console.error('restoreUi failed', err); }
+    }
+
+    // opts: { label, removeUi(), restoreUi(reason: 'undo'|'failed'),
+    // commit() -> Promise, onCommitted(), delay }. Returns the entry id.
+    function add(opts) {
+        const o = opts || {};
+        if (typeof o.commit !== 'function') throw new Error('deferredDelete needs a commit function');
+        const id = ++seq;
+        const entry = { id, opts: o, label: String(o.label || 'item'), timer: null, due: 0, paused: null, toast: null };
+        if (o.removeUi) o.removeUi();
+        pending.set(id, entry);
+        arm(entry, o.delay != null ? o.delay : DEFERRED_DELETE_MS);
+        if (e.showToast) {
+            entry.toast = e.showToast({
+                label: entry.label,
+                onUndo: () => undo(id),
+                onPause: () => pause(id),
+                onResume: () => resume(id),
+                onDismiss: () => commit(id),
+            });
+        }
+        return id;
+    }
+
+    function pause(id) {
+        const entry = pending.get(id);
+        if (!entry || entry.paused != null) return;
+        e.clearTimer(entry.timer);
+        entry.paused = Math.max(0, entry.due - (e.now ? e.now() : 0));
+    }
+
+    function resume(id) {
+        const entry = pending.get(id);
+        if (!entry || entry.paused == null) return;
+        const ms = Math.max(entry.paused, DEFERRED_DELETE_RESUME_MS);
+        entry.paused = null;
+        arm(entry, ms);
+    }
+
+    // Undo: nothing was sent, so only the row comes back.
+    function undo(id) {
+        const entry = pending.get(id);
+        if (!entry) return false;
+        pending.delete(id);
+        e.clearTimer(entry.timer);
+        closeToast(entry);
+        restore(entry, 'undo');
+        runAfterCommit();
+        return true;
+    }
+
+    // Send the DELETE now. opt.keepalive: the page is going away, so the
+    // request must outlive it. Resolves true once deleted, false otherwise.
+    async function commit(id, opt) {
+        const entry = pending.get(id);
+        if (!entry) return false;
+        pending.delete(id);
+        e.clearTimer(entry.timer);
+        closeToast(entry);
+        const run = () => entry.opts.commit();
+        let ok = true;
+        inflight++;
+        try {
+            const keep = opt && opt.keepalive && e.withKeepalive;
+            await (keep ? e.withKeepalive(run) : run());
+        } catch (err) {
+            ok = false;
+            restore(entry, 'failed');
+            const why = err && err.message ? err.message : String(err);
+            if (e.notify) e.notify(`Could not delete ${entry.label}: ${why}. It is back in the list.`, 'danger');
+        }
+        inflight--;
+        if (ok && entry.opts.onCommitted) afterCommit.push(entry.opts.onCommitted);
+        await runAfterCommit();
+        return ok;
+    }
+
+    // The reloads (onCommitted) wait until nothing else is pending or in
+    // flight: reloading a list while another of its rows waits for Undo
+    // would bring that row back from the server.
+    async function runAfterCommit() {
+        if (pending.size || inflight || !afterCommit.length) return;
+        const fns = afterCommit.splice(0);
+        for (const fn of fns) {
+            try { await fn(); } catch (err) { console.error('onCommitted failed', err); }
+        }
+    }
+
+    // Send every waiting DELETE now (page change, tab hidden or closed).
+    function flush(opt) {
+        return Promise.all(Array.from(pending.keys()).map(id => commit(id, opt)));
+    }
+
+    return { add, undo, commit, flush, pause, resume, size: () => pending.size, has: id => pending.has(id) };
+}
+window.createDeferredDeleteQueue = createDeferredDeleteQueue;
+
+// Run fn with every fetch it starts synchronously marked keepalive, so a
+// DELETE sent while the tab closes still reaches the server. The API client
+// methods call fetch before their first await, which is what this relies on.
+function pfmWithKeepalive(fn) {
+    const orig = window.fetch;
+    window.fetch = (input, init) => orig(input, Object.assign({}, init, { keepalive: true }));
+    try {
+        return fn();
+    } finally {
+        window.fetch = orig;
+    }
+}
+window.pfmWithKeepalive = pfmWithKeepalive;
+
+// Toast with one action button ("Deleted goal · Undo"). It has no timer of
+// its own: the caller closes it. Hover or keyboard focus pauses the caller's
+// timer (onPause/onResume) so Undo can be reached without a race. Returns
+// { el, close, focusAction }.
+function actionToast(o) {
+    const opts = o || {};
+    const host = _pfmToastHost();
+    const el = document.createElement('div');
+    el.className = 'toast show pfm-toast pfm-toast-action';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-atomic', 'true');
+    el.innerHTML = `
+        <div class="toast-body d-flex align-items-center gap-2">
+            <i class="bi bi-trash3 text-body-secondary" aria-hidden="true"></i>
+            <span class="pfm-toast-msg me-auto"></span>
+            <button type="button" class="btn btn-sm btn-outline-primary pfm-toast-act"></button>
+            <button type="button" class="btn-close pfm-toast-dismiss" title="Dismiss"></button>
+        </div>`;
+    el.querySelector('.pfm-toast-msg').textContent = String(opts.message || '');
+    const act = el.querySelector('.pfm-toast-act');
+    act.textContent = opts.actionLabel || 'Undo';
+    if (opts.actionAriaLabel) act.setAttribute('aria-label', opts.actionAriaLabel);
+    const dismiss = el.querySelector('.pfm-toast-dismiss');
+    dismiss.setAttribute('aria-label', opts.dismissAriaLabel || 'Dismiss');
+    let closed = false;
+    const close = () => {
+        if (closed) return;
+        closed = true;
+        el.remove();
+    };
+    act.addEventListener('click', () => { if (opts.onAction) opts.onAction(); close(); });
+    dismiss.addEventListener('click', () => { if (opts.onDismiss) opts.onDismiss(); close(); });
+    // Focus the app moves here itself (the deleted row had it) does not
+    // pause the countdown; a hover or a user's Tab into the toast does.
+    let quietFocus = false;
+    const pause = () => { if (!quietFocus && opts.onPause) opts.onPause(); };
+    const resume = () => { if (opts.onResume) opts.onResume(); };
+    el.addEventListener('mouseenter', pause);
+    el.addEventListener('mouseleave', () => { if (!el.contains(document.activeElement)) resume(); });
+    el.addEventListener('focusin', pause);
+    const focusAction = () => {
+        quietFocus = true;
+        act.focus();
+        quietFocus = false;
+    };
+    el.addEventListener('focusout', (ev) => { if (!el.contains(ev.relatedTarget) && !el.matches(':hover')) resume(); });
+    host.appendChild(el);
+    return { el, close, focusAction };
+}
+window.actionToast = actionToast;
+
+// The app's one queue: real timers and the action toast.
+const pfmDeletes = createDeferredDeleteQueue({
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: t => clearTimeout(t),
+    now: () => Date.now(),
+    notify: (msg, level) => notify(msg, level),
+    withKeepalive: fn => pfmWithKeepalive(fn),
+    showToast: ({ label, onUndo, onPause, onResume, onDismiss }) => {
+        // The row that held focus is gone; keep keyboard users next to the
+        // one thing they can still do about it.
+        const ae = document.activeElement;
+        const lostFocus = !ae || ae === document.body || !!(ae.closest && ae.closest('[hidden]'));
+        const t = actionToast({
+            message: `Deleted ${label}`,
+            actionLabel: 'Undo',
+            actionAriaLabel: `Undo: put back ${label}`,
+            dismissAriaLabel: `Dismiss and delete ${label} now`,
+            onAction: onUndo, onPause, onResume, onDismiss,
+        });
+        if (lostFocus) t.focusAction();
+        return t;
+    },
+});
+window.pfmDeletes = pfmDeletes;
+
+// Delete one row with Undo instead of a confirmation. opts: { label (the
+// thing, e.g. 'goal "Holiday"'), removeUi, restoreUi, commit, onCommitted }.
+function deferredDelete(opts) {
+    return pfmDeletes.add(opts);
+}
+window.deferredDelete = deferredDelete;
+
+// removeUi/restoreUi for the common case: hide the row around the clicked
+// button (a table row, list item or anything marked [data-pfm-row]) and, on
+// Undo, show it again and give the button its focus back.
+function pfmRowUi(trigger, selector) {
+    const row = trigger && trigger.closest
+        ? trigger.closest(selector || '[data-pfm-row], tr, li, .list-group-item')
+        : null;
+    return {
+        row,
+        removeUi() { if (row) row.hidden = true; },
+        restoreUi(reason) {
+            if (!row) return;
+            row.hidden = false;
+            if (reason === 'undo' && trigger && trigger.isConnected && trigger.focus) trigger.focus();
+        },
+    };
+}
+window.pfmRowUi = pfmRowUi;
+
+// One-call form for a row button: hide its row, wait, then commit.
+function deferredDeleteRow(trigger, opts) {
+    const ui = pfmRowUi(trigger, opts && opts.rowSelector);
+    return deferredDelete(Object.assign({}, opts, { removeUi: ui.removeUi, restoreUi: ui.restoreUi }));
+}
+window.deferredDeleteRow = deferredDeleteRow;
+
+// A closing or hidden tab sends what is waiting (keepalive); the sandbox the
+// JS tests load this file into has no window events, hence the guards.
+if (typeof window.addEventListener === 'function') {
+    window.addEventListener('pagehide', () => { pfmDeletes.flush({ keepalive: true }); });
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') pfmDeletes.flush({ keepalive: true });
+    });
+}
 
 // Result box: headline + stat chips + key facts + collapsible lists.
 // model: { title, level, chips: [{label, value, cls}], facts: [{label, value}],

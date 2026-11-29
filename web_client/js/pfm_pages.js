@@ -642,7 +642,7 @@ function createPageManager() {
                                         <i class="bi bi-pencil"></i>
                                     </button>
                                     <button class="btn btn-outline-danger" title="Delete transaction" aria-label="Delete transaction"
-                                        onclick="confirmDeleteTransaction(${tx.id}, ${esc(JSON.stringify(tx.symbol || ''))})">
+                                        onclick="confirmDeleteTransaction(${tx.id}, ${esc(JSON.stringify(tx.symbol || ''))}, this)">
                                         <i class="bi bi-trash"></i>
                                     </button>
                                 </div>
@@ -681,7 +681,7 @@ function createPageManager() {
                             <td class="text-nowrap">
                                 <div class="btn-group btn-group-sm">
                                     <button class="btn btn-outline-danger"
-                                        onclick="confirmDeleteBooking(${b.id})" title="Delete cash booking">
+                                        onclick="confirmDeleteBooking(${b.id}, this)" title="Delete cash booking">
                                         <i class="bi bi-trash"></i>
                                     </button>
                                 </div>
