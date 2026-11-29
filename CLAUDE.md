@@ -70,6 +70,7 @@ Cross-cutting rule: route ordering — single-segment GETs (`/summary`, `/prefil
 - `notify()` / `await confirmDialog({...})`, no native `alert()`/`confirm()`.
 - Money via `Fmt.money(v, currency)` only; numbers `Fmt.num()`, dates `Fmt.date()`. `Fmt.amt` formatters emit a `<span>` — never put them in an attribute.
 - Web files are baked into the image — redeploy after every edit.
+- Visual system (tokens, components, states, bans): `DESIGN.md`. Read it before adding or restyling UI.
 
 Full rules (Bootstrap `d-flex` hiding, colours, help text, dashboard blocks, PWA share target, 390px check): `docs/features/web-client.md`, section "Rules summary".
 

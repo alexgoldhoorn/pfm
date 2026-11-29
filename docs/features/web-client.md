@@ -2,6 +2,8 @@
 
 > Moved out of `CLAUDE.md` on 2026-09-25 so it isn't loaded into every session. CLAUDE.md keeps the must-know gotchas and links here; this file is the full reference. "See the X section" means the matching file in `docs/features/`, or CLAUDE.md.
 
+> **Visual system:** colour tokens, typography, components, states, accessibility and the bans are in [`DESIGN.md`](../../DESIGN.md) (repo root); this file covers wiring and behaviour.
+
 ## Web Client (`web_client/`)
 Single `index.html` + five JS files (no build step), **must load in order**: `help_text.js` → `pfm_core.js` → `pfm_pages.js` → `pfm_analytics.js` → `pfm_features.js`. They share one global scope.
 
