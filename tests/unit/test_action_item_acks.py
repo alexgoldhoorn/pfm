@@ -205,6 +205,75 @@ class TestEndpoints:
         assert resp.status_code == 422
 
     @pytest.mark.asyncio
+    async def test_bulk_checks_snoozes_and_reopens(
+        self, async_test_client: AsyncClient, auth_headers, test_database
+    ):
+        ids = ["goals:1", "goals:2", "goals:1", " "]
+        resp = await async_test_client.post(
+            "/api/v1/action-items/ack/bulk",
+            json={"ids": ids, "status": "snoozed", "days": 7},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"status": "snoozed", "ids": ["goals:1", "goals:2"]}
+        acks = list_acks(test_database)
+        until = (date.today() + timedelta(days=7)).isoformat()
+        assert acks["goals:1"]["until"] == until
+        assert acks["goals:2"]["status"] == "snoozed"
+
+        resp = await async_test_client.post(
+            "/api/v1/action-items/ack/bulk",
+            json={"ids": ["goals:1", "goals:2"], "status": "open"},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 200
+        assert list_acks(test_database) == {}
+
+    @pytest.mark.asyncio
+    async def test_bulk_bad_snooze_writes_nothing(
+        self, async_test_client: AsyncClient, auth_headers, test_database
+    ):
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        for body in (
+            {"ids": ["goals:1", "goals:2"], "status": "snoozed"},
+            {"ids": ["goals:1"], "status": "snoozed", "until": yesterday},
+            {"ids": [], "status": "checked"},
+        ):
+            resp = await async_test_client.post(
+                "/api/v1/action-items/ack/bulk", json=body, headers=auth_headers
+            )
+            assert resp.status_code == 422
+        assert list_acks(test_database) == {}
+
+    @pytest.mark.asyncio
+    async def test_bulk_expands_a_group_and_requires_a_key(
+        self, async_test_client: AsyncClient, auth_headers, monkeypatch
+    ):
+        from portf_server.routers import action_items as router_mod
+
+        monkeypatch.setattr(
+            router_mod,
+            "open_family_item_ids",
+            lambda db, family: ["budget:pace:1:2026-11", "budget:pace:2:2026-11"],
+        )
+        resp = await async_test_client.post(
+            "/api/v1/action-items/ack/bulk",
+            json={"ids": ["group:budget_pace", "goals:3"], "status": "checked"},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 200
+        assert resp.json()["ids"] == [
+            "budget:pace:1:2026-11",
+            "budget:pace:2:2026-11",
+            "goals:3",
+        ]
+        resp = await async_test_client.post(
+            "/api/v1/action-items/ack/bulk",
+            json={"ids": ["x"], "status": "checked"},
+        )
+        assert resp.status_code == 401
+
+    @pytest.mark.asyncio
     async def test_requires_api_key(self, async_test_client: AsyncClient):
         resp = await async_test_client.post(
             "/api/v1/action-items/ack", json={"id": "x", "status": "checked"}

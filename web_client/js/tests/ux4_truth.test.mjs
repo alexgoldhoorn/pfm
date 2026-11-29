@@ -53,51 +53,6 @@ test("historyValueSplitHtml: words and signs carry the direction; only the marke
     assert.match(w.historyValueSplitHtml(w.historyValueSplit(1, 2, null), "error"), /not available/);
 });
 
-// ── Performance card: since-funded lead when the all-time TWR misleads ──────
-
-const perfBase = {
-    total_return_pct: 12, total_gain_eur: 100, income_eur: 5, invested_eur: 800, current_value_eur: 900,
-    inception_date: "2024-01-10", funded_since: "2024-09-01",
-    period_return_pct: -4.5, annualised_twr_pct: -1.8, benchmark_return_pct: 30, benchmark_label: "Example World",
-    funded_twr_pct: 21.4, funded_twr_annualised_pct: 9.6, funded_benchmark_return_pct: 18.2,
-    money_weighted_irr_pct: 8.1,
-};
-
-test("performanceLeadsWithFunded: All, flagged and funded well after inception", () => {
-    assert.equal(w.performanceLeadsWithFunded(perfBase, "all"), true);
-    assert.equal(w.performanceLeadsWithFunded(perfBase, "ytd"), false);
-    // Not flagged (IRR and TWR agree): no change of lead.
-    assert.equal(w.performanceLeadsWithFunded({ ...perfBase, annualised_twr_pct: 7.5 }, "all"), false);
-    // Funded within 60 days of inception.
-    assert.equal(w.performanceLeadsWithFunded({ ...perfBase, funded_since: "2024-02-20" }, "all"), false);
-    assert.equal(w.performanceLeadsWithFunded({ ...perfBase, funded_twr_pct: null }, "all"), false);
-});
-
-test("performanceCardHtml: leads with since-funded, keeps all-time as a labelled second line", () => {
-    const html = w.performanceCardHtml(perfBase, "all", "X");
-    assert.match(html, /against the market, since [^,]+ \(when most of the money arrived\), time-weighted/);
-    // Lead figures are the funded ones, difference included.
-    const lead = html.slice(html.indexOf('id="perfMarketHead"'), html.indexOf("perfAllTimeLine"));
-    assert.match(lead, /\+21\.40%/);
-    assert.match(lead, /\+9\.6% a year/);
-    assert.match(lead, /\+18\.20%/);
-    assert.match(lead, /\+3\.20 pts/);
-    assert.match(lead, /ahead of the benchmark/);
-    // All-time stays visible, labelled, with its own benchmark and difference.
-    assert.match(html, /All-time \(incl\. the small early months\): you <span class="fw-semibold">−4\.50%<\/span> \(−1\.8% a year\), benchmark <span class="fw-semibold">\+30\.00%<\/span>, −34\.50 pts behind it\./);
-    // The plain funded line is not repeated under a funded lead.
-    assert.ok(!/perfFundedLine/.test(html));
-    assert.match(html, /The market comparison starts on/);
-});
-
-test("performanceCardHtml: unflagged All keeps the all-time lead and the funded line", () => {
-    const d = { ...perfBase, annualised_twr_pct: 7.5, period_return_pct: 25 };
-    const html = w.performanceCardHtml(d, "all", "X");
-    assert.match(html, /against the market, All-Time, time-weighted/);
-    assert.match(html, /perfFundedLine/);
-    assert.ok(!/perfAllTimeLine/.test(html));
-});
-
 // ── Page addresses ──────────────────────────────────────────────────────────
 
 test("parseLaunchParams: reads a tab pane id, rejects anything selector-unsafe", () => {

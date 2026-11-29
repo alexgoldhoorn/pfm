@@ -366,7 +366,7 @@
                                     <div class="d-flex justify-content-between align-items-start">
                                         <div class="d-flex align-items-center gap-1 mb-1">
                                             <div class="kpi-label" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Return: for 'All', your total gain (price changes, sales, dividends and interest) as a share of everything you've bought, with your money-weighted return per year (IRR) below it. YTD/1Y are time-weighted returns from daily snapshots. The P&L line below is unrealised gain on positions you still hold.">Return</div>
-                                            <select class="form-select form-select-sm py-0 ps-1 border-0 bg-transparent" id="dashReturnPeriod" style="width:auto;font-size:.72rem;" title="Return timeframe">
+                                            <select class="form-select form-select-sm py-0 ps-1 border-0 bg-transparent" id="dashReturnPeriod" style="width:auto;font-size:var(--pfm-fs-caption);" title="Return timeframe">
                                                 <option value="all">All</option>
                                                 <option value="ytd">YTD</option>
                                                 <option value="1y">1Y</option>
@@ -1360,33 +1360,49 @@
                         </div>
                     </div>
 
-                    <!-- Sub-navigation: each tab lazy-loads only its own sections -->
-                    <ul class="nav nav-tabs mb-3" id="analyticsTabs">
-                        <li class="nav-item">
+                    <!-- Sub-navigation in two levels (UX round 9): seven groups on
+                         one line, and under a group with more than one view its
+                         tabs. #analyticsTabs keeps every original tab button, id
+                         and pane, so &tab=<pane id> links, pfmShowTab and the
+                         palette work unchanged; analyticsTabGroups() wires the
+                         group row. Each tab lazy-loads only its own sections. -->
+                    <nav class="pfm-an-groups mb-2" aria-label="Analytics sections">
+                        <ul class="nav nav-tabs" id="analyticsGroups" data-cmdk-skip>
+                            <li class="nav-item"><button type="button" class="nav-link active" data-an-group="performance" aria-current="true" aria-controls="analyticsTabs"><i class="bi bi-speedometer2 me-1" aria-hidden="true"></i>Performance</button></li>
+                            <li class="nav-item"><button type="button" class="nav-link" data-an-group="income" aria-controls="analyticsTabs"><i class="bi bi-cash-coin me-1" aria-hidden="true"></i>Income</button></li>
+                            <li class="nav-item"><button type="button" class="nav-link" data-an-group="risk" aria-controls="analyticsTabs"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>Risk</button></li>
+                            <li class="nav-item"><button type="button" class="nav-link" data-an-group="costs" aria-controls="analyticsTabs"><i class="bi bi-cash-stack me-1" aria-hidden="true"></i>Costs</button></li>
+                            <li class="nav-item"><button type="button" class="nav-link" data-an-group="tax" aria-controls="analyticsTabs"><i class="bi bi-receipt me-1" aria-hidden="true"></i>Tax</button></li>
+                            <li class="nav-item"><button type="button" class="nav-link" data-an-group="progress" aria-controls="analyticsTabs"><i class="bi bi-graph-up-arrow me-1" aria-hidden="true"></i>Progress</button></li>
+                            <li class="nav-item"><button type="button" class="nav-link" data-an-group="comparison" aria-controls="analyticsTabs"><i class="bi bi-briefcase me-1" aria-hidden="true"></i>Comparison</button></li>
+                        </ul>
+                    </nav>
+                    <ul class="nav nav-pills pfm-an-subtabs mb-3" id="analyticsTabs" data-an-single="true" aria-label="Views in this section">
+                        <li class="nav-item" data-an-group="performance">
                             <button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#anPanePerformance" id="anTabPerformance"><i class="bi bi-speedometer2 me-1"></i>Performance</button>
                         </li>
-                        <li class="nav-item">
+                        <li class="nav-item" data-an-group="progress">
                             <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#anPaneProgress" id="anTabProgress"><i class="bi bi-graph-up-arrow me-1"></i>Progress</button>
                         </li>
-                        <li class="nav-item">
+                        <li class="nav-item" data-an-group="income">
                             <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#anPaneDividends" id="anTabDividends"><i class="bi bi-cash-coin me-1"></i>Dividends</button>
                         </li>
-                        <li class="nav-item">
+                        <li class="nav-item" data-an-group="income">
                             <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#anPaneGainLoss" id="anTabGainLoss"><i class="bi bi-trophy me-1"></i>Gain / Loss</button>
                         </li>
-                        <li class="nav-item">
+                        <li class="nav-item" data-an-group="tax">
                             <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#anPaneTax" id="anTabTax"><i class="bi bi-receipt me-1"></i>Tax</button>
                         </li>
-                        <li class="nav-item">
+                        <li class="nav-item" data-an-group="risk">
                             <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#anPaneRisk" id="anTabRisk"><i class="bi bi-shield-check me-1"></i>Risk &amp; Diversification</button>
                         </li>
-                        <li class="nav-item">
+                        <li class="nav-item" data-an-group="costs">
                             <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#anPaneFees" id="anTabFees"><i class="bi bi-cash-stack me-1"></i>Fees &amp; Costs</button>
                         </li>
-                        <li class="nav-item">
-                            <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#anPaneStress" id="anTabStress"><i class="bi bi-lightning-charge me-1"></i>Stress Test</button>
+                        <li class="nav-item" data-an-group="risk">
+                            <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#anPaneStress" id="anTabStress"><i class="bi bi-lightning-charge me-1"></i>Stress tests</button>
                         </li>
-                        <li class="nav-item">
+                        <li class="nav-item" data-an-group="comparison">
                             <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#anPanePortfolios" id="anTabPortfolios"><i class="bi bi-briefcase me-1"></i>Comparison</button>
                         </li>
                     </ul>
@@ -1458,7 +1474,7 @@
                     <div class="card mb-4">
                         <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <span><i class="bi bi-graph-up me-2 text-primary"></i>Portfolio value over time</span>
-                            <div class="d-flex gap-3 align-items-center" style="font-size:0.8rem;">
+                            <div class="d-flex gap-3 align-items-center" style="font-size:var(--pfm-fs-caption);">
                                 <span><svg width="18" height="3" aria-hidden="true"><line x1="0" y1="1.5" x2="18" y2="1.5" style="stroke:var(--viz-1)" stroke-width="2.5"/></svg> Value</span>
                                 <span><svg width="18" height="3" aria-hidden="true"><line x1="0" y1="1.5" x2="18" y2="1.5" style="stroke:var(--viz-cost)" stroke-width="2" stroke-dasharray="5 4"/></svg> Invested</span>
                                 <button class="btn btn-sm btn-outline-secondary" id="anBackfillBtn" title="Reconstruct daily history from your transactions + historical prices (back to your first transaction)">
@@ -1605,24 +1621,6 @@
                         </div>
                     </div>
 
-                    <!-- g) Stress test, instant shock. Two stress tests answer two
-                         questions: this one "what if a preset drop hit today, and
-                         what does it do to retirement" (fund look-through, by asset
-                         type); the Stress Test tab's "Historical replay" applies
-                         what past crashes did to each holding. Each names the other. -->
-                    <div class="card mb-4">
-                        <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span><i class="bi bi-lightning-charge me-2 text-secondary"></i>Instant shock <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="anShockHelp"></i></span>
-                            <select class="form-select form-select-sm" id="anShockSelect" style="width:auto;max-width:100%;" aria-label="Shock scenario"></select>
-                        </div>
-                        <div class="card-body">
-                            <p class="small text-muted mb-3">A sudden drop by asset type applied to what you hold today, with your retirement verdict after it. To see what past crashes did to each holding, open <a href="?page=analytics&amp;tab=anPaneStress" onclick="event.preventDefault();pfmShowTab('analytics','anPaneStress')">Historical replay</a>.</p>
-                            <div id="anShockBody">
-                                <div class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…</div>
-                            </div>
-                        </div>
-                    </div>
-
                     </div><!-- /#anPaneRisk -->
                     <div class="tab-pane fade" id="anPaneFees">
                     <!-- g) Fees & costs -->
@@ -1650,9 +1648,28 @@
                     </div>
                     </div><!-- /#anPaneProgress -->
                     <div class="tab-pane fade" id="anPaneStress">
-                    <!-- h) Stress Test: Historical replay (as wide as its table and
-                         side panel from 1800px) -->
-                    <div class="card mb-4 pfm-fit-card">
+                    <!-- Stress tests, one place for both (UX round 9). Two stress
+                         tests answer two questions: "Instant shock" is "what if a
+                         preset drop hit today, and what does it do to retirement"
+                         (fund look-through, by asset type); "Historical replay"
+                         applies what past crashes did to each holding. Each names
+                         the other. -->
+                    <div class="card mb-4" id="anStressShockCard">
+                        <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span><i class="bi bi-lightning-charge me-2 text-secondary"></i>Instant shock <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="anShockHelp"></i></span>
+                            <select class="form-select form-select-sm" id="anShockSelect" style="width:auto;max-width:100%;" aria-label="Shock scenario"></select>
+                        </div>
+                        <div class="card-body">
+                            <p class="small text-muted mb-3">A sudden drop by asset type applied to what you hold today, with your retirement verdict after it. To see what past crashes did to each holding, see <a href="#anStressReplayCard" onclick="event.preventDefault();document.getElementById('anStressReplayCard').scrollIntoView({block:'start'})">Historical replay</a> below.</p>
+                            <div id="anShockBody">
+                                <div class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Historical replay (as wide as its table and side panel
+                         from 1800px) -->
+                    <div class="card mb-4 pfm-fit-card" id="anStressReplayCard">
                         <div class="card-header fw-semibold d-flex align-items-center justify-content-between">
                             <span><i class="bi bi-lightning-charge me-2 text-secondary"></i>Historical replay</span>
                             <button class="btn btn-sm btn-link p-0 ms-2" onclick="showPageHelp('stressTest')" title="How does this work?"><i class="bi bi-question-circle"></i></button>
@@ -2763,7 +2780,7 @@
                                             <strong id="fcYearsDisplay">30</strong>
                                         </label>
                                         <input type="range" class="form-range" id="fcYears" min="5" max="40" step="1" value="30">
-                                        <div class="d-flex justify-content-between text-muted" style="font-size:0.75rem;">
+                                        <div class="d-flex justify-content-between text-muted" style="font-size:var(--pfm-fs-caption);">
                                             <span>5</span><span>40</span>
                                         </div>
                                     </div>
@@ -2807,7 +2824,7 @@
                             <div class="card" id="fcChartCard">
                                 <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
                                     <span><i class="bi bi-bar-chart-line me-2 text-secondary"></i>Net worth projection</span>
-                                    <div class="d-flex flex-wrap column-gap-3 row-gap-1 align-items-center" style="font-size:0.8rem;">
+                                    <div class="d-flex flex-wrap column-gap-3 row-gap-1 align-items-center" style="font-size:var(--pfm-fs-caption);">
                                         <span><svg width="18" height="3" aria-hidden="true"><line x1="0" y1="1.5" x2="18" y2="1.5" style="stroke:var(--viz-1)" stroke-width="2.5"/></svg> Net worth</span>
                                         <span><svg width="18" height="3" aria-hidden="true"><line x1="0" y1="1.5" x2="18" y2="1.5" style="stroke:var(--viz-8)" stroke-width="2" stroke-dasharray="5 5"/></svg> Mortgage</span>
                                         <span><svg width="18" height="10" aria-hidden="true"><rect x="0" y="0" width="18" height="10" style="fill:var(--viz-1)" fill-opacity="0.22"/><line x1="0" y1="0.5" x2="18" y2="0.5" style="stroke:var(--viz-1)" stroke-opacity="0.5" stroke-dasharray="4 3"/><line x1="0" y1="9.5" x2="18" y2="9.5" style="stroke:var(--viz-1)" stroke-opacity="0.5" stroke-dasharray="4 3"/></svg> Confidence band</span>
@@ -3557,6 +3574,16 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     </div>
                     <div id="actionItemsList">
                         <div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>
+                    </div>
+                    <!-- Bulk follow-up for the selected entries (UX round 9). Stuck
+                         to the bottom of the screen while anything is selected;
+                         the Undo toast lifts above it (data-pfm-sticky-bottom). -->
+                    <div class="pfm-ai-bulk" id="aiBulkBar" role="toolbar" aria-label="Selected action items" data-pfm-sticky-bottom hidden>
+                        <span class="fw-semibold me-auto" id="aiBulkCount" aria-live="polite"></span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-ai-bulk="checked"><i class="bi bi-check2-all me-1" aria-hidden="true"></i>Mark checked</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-ai-bulk="snoozed" data-ai-days="7"><i class="bi bi-alarm me-1" aria-hidden="true"></i>Snooze 1 week</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-ai-bulk="snoozed" data-ai-days="30">Snooze 1 month</button>
+                        <button type="button" class="btn btn-sm btn-link" data-ai-bulk="clear">Clear</button>
                     </div>
                 </div>
 

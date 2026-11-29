@@ -83,8 +83,47 @@ passes `bank_accounts` to `computeNetWorthChecklist`, as the Dashboard
 already did, so both build the same Net Worth items. Tests:
 `web_client/js/tests/ux2_numbers.test.mjs`.
 
+### Bulk follow-up (2026-11-29, UX round 9)
+
+About 50 open items were handled one at a time. Now each **open** top-level
+entry on the Action Items page has a checkbox (`data-ai-select`, a 24px hit
+area, `aria-label="Select: <title>"`), each severity section (or the
+filtered list) a "Select all" box (indeterminate when some are picked), and
+while anything is selected a toolbar sticks to the bottom of the screen
+(`#aiBulkBar`, `role="toolbar"`, `data-pfm-sticky-bottom` so the Undo toast
+lifts above it): "N selected · M items", **Mark checked** (one optional note
+for all, `noteDialog`), **Snooze 1 week** (7 days), **Snooze 1 month** (30
+days, the same spans as the per-item menu) and Clear. A group entry is
+selected as a whole and acts on its open children, the same as its own "Mark
+all checked"; checked/snoozed entries keep Reopen and cannot be selected; a
+filter change drops what is no longer shown from the selection.
+
+- **API.** `POST /api/v1/action-items/ack/bulk` body `{ids: [1..500],
+  status, note?, until?, days?}` → `{status, ids}` with every finding id
+  written (a `group:<family>` id expanded to its open children, duplicates
+  once). The status and snooze date are validated once before anything is
+  written (`set_ack` against a dry-run store), so a bad snooze writes nothing
+  (422). Same storage as `POST /ack`; nothing new is stored for a batch.
+- **Undo.** The batch is committed at once (it only writes follow-up state,
+  nothing is deleted), the list reloads and one action toast says what
+  happened ("Snoozed 12 items for 1 week") with **Undo** for 10 s (paused on
+  hover/focus); Undo sends one more bulk call with `status: open` for exactly
+  the ids written. An item whose snooze had already expired loses that old
+  note on Undo (it is reopened, not restored).
+- **Pure helpers** (`pfm_features.js`, window-exported, tested in
+  `js/tests/ux9_ui.test.mjs`): `actionItemSelectableIds`,
+  `pruneActionItemSelection`, `actionItemSelectionText`,
+  `actionItemSectionSelectState`, `actionItemBulkMessage` and
+  `applyActionItemBulk(api, ids, status, opts)` (the commit path with a fake
+  client: one call, `undo()` reopens what was written). Server tests:
+  `tests/unit/test_action_item_acks.py` (`test_bulk_*`).
+- **Wide screens.** From 1800px the list is a grid of columns at least 40rem
+  wide (two at 1920, three at 2560) instead of two stretched columns, so a
+  card's buttons stay near its title.
+
 ## Must-know gotchas before editing
 
+- Bulk follow-up goes through `POST /ack/bulk`, never a loop of single calls from the page: one request, one Undo. A new bulk action keeps validating before the first write.
 - A new check that writes must still commit explicitly: inside `reuse_connection()` all checks share one connection, so an uncommitted write would leak into later checks' reads instead of being discarded on close.
 
 _Area: Action Items, Diagnostics follow-up. Kept here from the CLAUDE.md feature table._

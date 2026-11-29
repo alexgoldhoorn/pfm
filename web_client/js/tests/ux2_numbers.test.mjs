@@ -70,16 +70,6 @@ test("dashNwHeadline: live balance-sheet total first, snapshot as the fallback",
 
 // ── Performance card ────────────────────────────────────────────────────────
 
-test("performanceNeedsExplaining: opposite signs or a gap over 5 points", () => {
-    const d = (irr, twr) => ({ money_weighted_irr_pct: irr, annualised_twr_pct: twr });
-    assert.equal(w.performanceNeedsExplaining(d(4, -1)), true);
-    assert.equal(w.performanceNeedsExplaining(d(12, 6.5)), true);
-    assert.equal(w.performanceNeedsExplaining(d(6, 4)), false);
-    assert.equal(w.performanceNeedsExplaining(d(6, 1)), false);
-    assert.equal(w.performanceNeedsExplaining(d(null, 4)), false);
-    assert.equal(w.performanceNeedsExplaining(null), false);
-});
-
 test("performanceCardHtml: one closed disclosure, even when the methods disagree; headings are h2", () => {
     // help_text.js is not loaded in this context; the card only reads keys.
     if (!w.METRIC_HELP) w.METRIC_HELP = {};

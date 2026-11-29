@@ -177,7 +177,7 @@ body {
 .chat-model-select {
     width: auto;
     max-width: 16rem;
-    font-size: 0.8rem;
+    font-size: var(--pfm-fs-caption);
 }
 .chat-thread {
     overflow-y: auto;
@@ -214,7 +214,7 @@ body {
     color: inherit;
     border-radius: 999px;
     padding: 0.25rem 0.75rem;
-    font-size: 0.8rem;
+    font-size: var(--pfm-fs-caption);
     cursor: pointer;
 }
 .chat-suggestion:hover {
@@ -240,7 +240,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.95rem;
+    font-size: var(--pfm-fs-body);
 }
 .chat-user .chat-avatar {
     background: var(--chat-user-bg);
@@ -319,7 +319,7 @@ body {
     border: 1px solid transparent;
     border-radius: 0.25rem;
     padding: 0 0.35rem;
-    font-size: 0.75rem;
+    font-size: var(--pfm-fs-caption);
     line-height: 1.5;
     color: var(--bs-secondary-color);
     cursor: pointer;
@@ -348,7 +348,7 @@ body {
 }
 .chat-followup { text-align: left; max-width: 100%; }
 .chat-sources {
-    font-size: 0.78rem;
+    font-size: var(--pfm-fs-caption);
     margin-top: 0.3rem;
     color: var(--bs-secondary-color);
     overflow-wrap: anywhere;
@@ -363,7 +363,7 @@ body {
 }
 .chat-starter-label {
     display: block;
-    font-size: 0.7rem;
+    font-size: var(--pfm-fs-micro);
     text-transform: uppercase;
     letter-spacing: 0.04em;
 }
@@ -391,7 +391,7 @@ body {
 .chat-bubble table {
     width: 100%;
     margin-bottom: 0.5rem;
-    font-size: 0.9em;
+    font-size: var(--pfm-fs-small);
 }
 .chat-bubble th,
 .chat-bubble td {
@@ -399,7 +399,7 @@ body {
     padding: 0.2rem 0.4rem;
 }
 .chat-meta {
-    font-size: 0.7rem;
+    font-size: var(--pfm-fs-micro);
     color: var(--bs-secondary-color);
     margin-top: 0.2rem;
     padding: 0 0.3rem;
@@ -421,7 +421,7 @@ body {
     color: var(--bs-primary);
 }
 .chat-tools {
-    font-size: 0.75rem;
+    font-size: var(--pfm-fs-caption);
     margin-top: 0.3rem;
     max-width: 100%;
 }
@@ -463,7 +463,7 @@ body {
     color: inherit;
     padding: 0 0.3rem;
     border-radius: 0.25rem;
-    font-size: 0.8rem;
+    font-size: var(--pfm-fs-caption);
     overflow-wrap: anywhere;
 }
 .chat-typing {
@@ -496,7 +496,7 @@ body {
     overflow-y: auto;
 }
 .chat-hint {
-    font-size: 0.72rem;
+    font-size: var(--pfm-fs-caption);
 }
 .chat-send-btn {
     border-radius: 999px;
@@ -617,7 +617,7 @@ body {
         border-radius: 0.9rem;
     }
     .chat-bubble table {
-        font-size: 0.82em;
+        font-size: var(--pfm-fs-caption);
     }
     /* A wide table scrolls across the whole bubble, not just its text box. */
     .chat-table-scroll {
@@ -714,7 +714,7 @@ body {
 }
 
 .sidebar-brand {
-    font-size: 0.95rem;
+    font-size: var(--pfm-fs-body);
     font-weight: 700;
     line-height: 1.5;
     padding: 1rem 0.75rem 0.75rem;
@@ -729,7 +729,7 @@ body {
 
 /* Small uppercase section labels grouping the nav links */
 .sidebar-section {
-    font-size: 0.75rem;
+    font-size: var(--pfm-fs-caption);
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -751,7 +751,7 @@ body {
     background: none;
     border: none;
     text-align: left;
-    font-size: 0.75rem;
+    font-size: var(--pfm-fs-caption);
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -769,7 +769,7 @@ body {
     color: var(--bs-primary, #0d6efd);
 }
 .sect-chevron {
-    font-size: 0.7rem;
+    font-size: var(--pfm-fs-micro);
     transition: transform 0.15s ease;
 }
 /* Collapsed: hide the items and rotate the chevron */
@@ -790,7 +790,7 @@ body {
     padding: 0.5rem 0.75rem;
     margin: 0.0625rem 0.5rem;
     border-radius: 0.375rem;
-    font-size: 0.92rem;
+    font-size: var(--pfm-fs-small);
     border-left: 0;
     transition: background 0.12s ease;
 }
@@ -915,7 +915,7 @@ body {
 .pfm-chart-tip {
     position: fixed; z-index: 2000; display: none; pointer-events: none;
     min-width: 150px; max-width: 280px;
-    padding: 8px 10px; border-radius: 6px; font-size: 12px; line-height: 1.35;
+    padding: 8px 10px; border-radius: 6px; font-size: var(--pfm-fs-caption); line-height: 1.35;
     background: var(--bs-body-bg); color: var(--bs-body-color);
     border: 1px solid var(--bs-border-color);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
@@ -932,7 +932,7 @@ body {
 .pfm-donut-arc { transition: opacity .12s ease; cursor: pointer; }
 .pfm-donut-center-label { fill: var(--bs-secondary-color); }
 .pfm-donut-center-value { fill: var(--bs-body-color); }
-.pfm-legend { flex: 1 1 200px; min-width: 190px; font-size: .85rem; }
+.pfm-legend { flex: 1 1 200px; min-width: 190px; font-size: var(--pfm-fs-small); }
 .pfm-legend-row {
     display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 3.4rem; gap: .5rem;
     align-items: center; padding: 3px 4px; border-radius: 4px; transition: opacity .12s ease;
@@ -941,7 +941,7 @@ body {
 .pfm-legend-clickable { cursor: pointer; }
 .pfm-legend-value { text-align: right; }
 .pfm-legend-pct { text-align: right; color: var(--bs-secondary-color); }
-.pfm-legend-note { font-size: .78rem; color: var(--bs-secondary-color); padding: 4px 4px 0; }
+.pfm-legend-note { font-size: var(--pfm-fs-caption); color: var(--bs-secondary-color); padding: 4px 4px 0; }
 .pfm-dim { opacity: .3; }
 
 /* KPI tiles: neutral cards. Colour is kept for meaning only: the signed
@@ -985,36 +985,36 @@ body {
 
 /* Dashboard: KPI tiles (size: see "Large screens: KPI values") */
 .kpi-value { font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; white-space: nowrap; }
-.kpi-sub { font-size: .8rem; opacity: .85; line-height: 1.35; }
-.kpi-label { font-size: .8rem; opacity: .8; text-transform: uppercase; letter-spacing: .04em; }
+.kpi-sub { font-size: var(--pfm-fs-caption); opacity: .85; line-height: 1.35; }
+.kpi-label { font-size: var(--pfm-fs-caption); opacity: .8; text-transform: uppercase; letter-spacing: .04em; }
 
 /* Dashboard: section labels */
 .dash-section-label {
-    font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+    font-size: var(--pfm-fs-caption); font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
     color: var(--bs-secondary-color); margin: 0 0 .5rem .1rem;
 }
 
 /* Dashboard: slim "needs attention" strip (alerts + action items) */
 .pfm-attn {
     display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem;
-    padding: .45rem .75rem; border-radius: .5rem; font-size: .85rem;
+    padding: .45rem .75rem; border-radius: .5rem; font-size: var(--pfm-fs-small);
     border: 1px solid var(--bs-border-color); background: var(--bs-tertiary-bg);
 }
 .pfm-attn-group { display: inline-flex; align-items: center; gap: .35rem; }
 .pfm-attn-toggle { background: none; border: 0; padding: 0; color: inherit; display: inline-flex; align-items: center; gap: .35rem; }
 .pfm-attn-toggle:hover { text-decoration: underline; }
 .pfm-attn-sep { width: 1px; align-self: stretch; background: var(--bs-border-color); }
-.pfm-attn-detail { border: 1px solid var(--bs-border-color); border-top: 0; border-radius: 0 0 .5rem .5rem; padding: .6rem .9rem; font-size: .85rem; }
+.pfm-attn-detail { border: 1px solid var(--bs-border-color); border-top: 0; border-radius: 0 0 .5rem .5rem; padding: .6rem .9rem; font-size: var(--pfm-fs-small); }
 .pfm-attn.has-open { border-radius: .5rem .5rem 0 0; }
 
 /* Dashboard: history range buttons */
-.dash-range .btn { padding: .1rem .5rem; font-size: .75rem; }
+.dash-range .btn { padding: .1rem .5rem; font-size: var(--pfm-fs-caption); }
 
 /* Dashboard: weight bar inside the Top Positions table */
 .pfm-weight { display: flex; align-items: center; gap: .4rem; justify-content: flex-end; }
 .pfm-weight-bar { width: 48px; height: 5px; border-radius: 3px; background: var(--bs-tertiary-bg); overflow: hidden; }
 .pfm-weight-bar > span { display: block; height: 100%; background: var(--viz-1); border-radius: 3px; }
-.pfm-attn .badge { font-size: .72rem; font-weight: 600; padding: .3em .5em; }
+.pfm-attn .badge { font-size: var(--pfm-fs-caption); font-weight: 600; padding: .3em .5em; }
 
 /* Rated metric tiles (see rateMetric / metricTile in pfm_core.js). The colour
    is always paired with a word, never the only carrier of the verdict. */
@@ -1023,11 +1023,11 @@ body {
     border: 1px solid var(--bs-border-color);
     font-variant-numeric: tabular-nums;
 }
-.pfm-metric-label { font-size: .75rem; color: var(--bs-secondary-color); text-transform: uppercase; letter-spacing: .04em; }
-.pfm-metric-value { font-size: 1.3rem; font-weight: 700; line-height: 1.2; white-space: nowrap; }
-.pfm-metric-rating { font-size: .75rem; font-weight: 600; }
+.pfm-metric-label { font-size: var(--pfm-fs-caption); color: var(--bs-secondary-color); text-transform: uppercase; letter-spacing: .04em; }
+.pfm-metric-value { font-size: var(--pfm-fs-title); font-weight: 700; line-height: 1.2; white-space: nowrap; }
+.pfm-metric-rating { font-size: var(--pfm-fs-caption); font-weight: 600; }
 .pfm-metric-rating::before { content: "\25CF"; margin-right: .3em; }
-.pfm-metric-sub { font-size: .75rem; color: var(--bs-secondary-color); }
+.pfm-metric-sub { font-size: var(--pfm-fs-caption); color: var(--bs-secondary-color); }
 .pfm-metric-good .pfm-metric-rating { color: var(--pfm-pos); }
 .pfm-metric-ok .pfm-metric-rating { color: var(--pfm-warn); }
 .pfm-metric-bad .pfm-metric-rating { color: var(--pfm-neg); }
@@ -1042,13 +1042,13 @@ body {
     background: var(--bs-tertiary-bg);
     font-variant-numeric: tabular-nums;
 }
-.pfm-stat-value { font-size: 1.35rem; font-weight: 700; line-height: 1.1; }
-.pfm-stat-label { font-size: .75rem; color: var(--bs-secondary-color); }
+.pfm-stat-value { font-size: var(--pfm-fs-title); font-weight: 700; line-height: 1.1; }
+.pfm-stat-label { font-size: var(--pfm-fs-caption); color: var(--bs-secondary-color); }
 .pfm-stat-good .pfm-stat-value { color: var(--pfm-pos); }
 .pfm-stat-bad .pfm-stat-value { color: var(--pfm-neg); }
 .pfm-stat-warn .pfm-stat-value { color: var(--pfm-warn); }
 .pfm-stat-muted .pfm-stat-value { color: var(--bs-secondary-color); }
-.pfm-facts { font-size: .875rem; }
+.pfm-facts { font-size: var(--pfm-fs-small); }
 .pfm-fact { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-bottom: 1px dashed var(--bs-border-color); }
 .pfm-fact:last-child { border-bottom: 0; }
 .pfm-result-list { max-height: 220px; overflow: auto; }
@@ -1089,11 +1089,11 @@ svg[tabindex]:focus-visible { border-radius: 4px; }
 .fc-scn-active a[data-action="load"] { color: var(--bs-primary-text-emphasis); }
 
 /* Headings inside an answer or a report stay close to body size. */
-.chat-bubble h1, .report-body h1 { font-size: 1.3rem; margin: 0.6rem 0 0.4rem; }
-.chat-bubble h2, .report-body h2 { font-size: 1.15rem; margin: 0.6rem 0 0.35rem; }
-.chat-bubble h3, .report-body h3 { font-size: 1.05rem; margin: 0.5rem 0 0.3rem; }
+.chat-bubble h1, .report-body h1 { font-size: var(--pfm-fs-title); margin: 0.6rem 0 0.4rem; }
+.chat-bubble h2, .report-body h2 { font-size: var(--pfm-fs-body); margin: 0.6rem 0 0.35rem; }
+.chat-bubble h3, .report-body h3 { font-size: var(--pfm-fs-body); margin: 0.5rem 0 0.3rem; }
 .chat-bubble h4, .chat-bubble h5, .chat-bubble h6,
-.report-body h4, .report-body h5, .report-body h6 { font-size: 1rem; margin: 0.5rem 0 0.25rem; }
+.report-body h4, .report-body h5, .report-body h6 { font-size: var(--pfm-fs-body); margin: 0.5rem 0 0.25rem; }
 .chat-sources > summary { cursor: pointer; }
 /* Narrow screens: the header controls wrap instead of running off the edge. */
 .chat-header > .ms-auto { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
@@ -1119,7 +1119,7 @@ svg[tabindex]:focus-visible { border-radius: 4px; }
 #dashBlocks.dash-editing .dash-block-bar { display: flex; align-items: center; gap: .25rem; padding: .3rem .5rem; }
 .dash-block-handle {
     flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: .5rem;
-    padding: .25rem 0; cursor: grab; touch-action: none; user-select: none; font-weight: 600; font-size: .9rem;
+    padding: .25rem 0; cursor: grab; touch-action: none; user-select: none; font-weight: 600; font-size: var(--pfm-fs-small);
 }
 .dash-block-handle .dash-block-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dash-block-off .dash-block-handle { opacity: .45; }
@@ -1152,7 +1152,7 @@ svg[tabindex]:focus-visible { border-radius: 4px; }
     .bg-seed-table td[data-label]::before {
         content: attr(data-label);
         color: var(--bs-secondary-color);
-        font-size: .875em;
+        font-size: var(--pfm-fs-caption);
     }
     .bg-seed-table td.bg-seed-reason { grid-column: 2; }
 }
@@ -1219,7 +1219,7 @@ svg[tabindex]:focus-visible { border-radius: 4px; }
     /* Two-column tables: the c2 cells are the right-hand figures. */
     #assetsTable .pfm-m-c2 { text-align: right; }
     .pfm-cardtable td:first-child.pfm-m-c1:has(> input) { grid-row: span 3; padding-top: .15rem; }
-    .pfm-cardtable .pfm-m-meta { font-size: .8rem; color: var(--bs-secondary-color); }
+    .pfm-cardtable .pfm-m-meta { font-size: var(--pfm-fs-caption); color: var(--bs-secondary-color); }
     /* The raw bank descriptor doubles each row; the merchant is enough here. */
     .pfm-cardtable .sp-raw-desc { display: none; }
 }
@@ -1234,7 +1234,7 @@ button[onclick^="showPageHelp"] { min-width: 24px; min-height: 24px; }
 }
 
 /* Action Items: one collapsible section per severity. */
-.ai-sev-summary { font-weight: 600; font-size: 1rem; cursor: pointer; padding: .25rem 0; min-height: 24px; }
+.ai-sev-summary { font-weight: 600; font-size: var(--pfm-fs-body); cursor: pointer; padding: .25rem 0; min-height: 24px; }
 
 /* Bootstrap's contextual table rows keep their light-mode fills under
    data-bs-theme="dark" (a bright yellow band on a dark page). Tint instead. */
@@ -1270,7 +1270,7 @@ button[onclick^="showPageHelp"] { min-width: 24px; min-height: 24px; }
 
 /* Status tags (pace, tier, yearly, transfer, recurring): 12px, AA in both
    themes. Builds on .pfm-chip; warn is the amber step between neutral and bad. */
-.badge.pfm-tag { font-size: .75rem; font-weight: 600; line-height: 1.2; vertical-align: .1em; }
+.badge.pfm-tag { font-size: var(--pfm-fs-caption); font-weight: 600; line-height: 1.2; vertical-align: .1em; }
 .pfm-chip-warn {
     background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis);
     border-color: var(--bs-warning-border-subtle);
@@ -1317,8 +1317,8 @@ button[onclick^="showPageHelp"] { min-width: 24px; min-height: 24px; }
 
 /* Large screens: KPI values scale with the viewport, from the phone sizes
    (1.3rem / 1.55rem lead) to a value that reads across a 440px tile. */
-.kpi-value { font-size: clamp(1.3rem, 1.05rem + 0.55vw, 2.1rem); }
-.kpi-card-lead .kpi-value { font-size: clamp(1.55rem, 1.3rem + 0.75vw, 2.6rem); }
+.kpi-value { font-size: var(--pfm-fs-figure); }
+.kpi-card-lead .kpi-value { font-size: var(--pfm-fs-display); }
 
 /* Large screens: reading measure. Prose and notes stop at ~80 characters
    however wide the page; right- and centre-aligned ones keep their side. */
@@ -1528,7 +1528,7 @@ summary.text-primary { padding-top: 2px; padding-bottom: 2px; }
     min-height: 32px;
     margin: 0.6rem 0.5rem 0.1rem;
     padding: 0.3rem 0.4rem 0.3rem 0.65rem;
-    font-size: 0.875rem;
+    font-size: var(--pfm-fs-small);
     color: var(--bs-secondary-color);
     background: var(--bs-tertiary-bg);
     border: 1px solid var(--bs-border-color);
@@ -1579,7 +1579,7 @@ body.pfm-cmdk-open { overflow: hidden; }
 .pfm-cmdk-search input {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 1rem;
+    font-size: var(--pfm-fs-body);
     color: var(--bs-body-color);
     background: transparent;
     border: 0;
@@ -1614,18 +1614,18 @@ body.pfm-cmdk-open { overflow: hidden; }
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.8rem;
+    font-size: var(--pfm-fs-caption);
     color: var(--bs-secondary-color);
 }
 .pfm-cmdk-keys { flex: 0 0 auto; white-space: nowrap; }
 .pfm-cmdk-item.active { background: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); }
 .pfm-cmdk-item.active > .bi { color: inherit; }
-.pfm-cmdk-empty { padding: 1rem 0.75rem; font-size: 0.9rem; color: var(--bs-secondary-color); }
+.pfm-cmdk-empty { padding: 1rem 0.75rem; font-size: var(--pfm-fs-small); color: var(--bs-secondary-color); }
 .pfm-cmdk-foot {
     display: flex;
     gap: 1rem;
     padding: 0.45rem 0.9rem;
-    font-size: 0.75rem;
+    font-size: var(--pfm-fs-caption);
     color: var(--bs-secondary-color);
     border-top: 1px solid var(--bs-border-color);
     background: var(--bs-tertiary-bg);
@@ -1633,7 +1633,7 @@ body.pfm-cmdk-open { overflow: hidden; }
 .pfm-keys { max-width: 720px; max-height: 80vh; }
 .pfm-keys-body { overflow-y: auto; }
 .pfm-keys-h {
-    font-size: 0.8rem;
+    font-size: var(--pfm-fs-caption);
     font-weight: 600;
     color: var(--bs-secondary-color);
     margin: 0 0 0.35rem;
@@ -1682,7 +1682,7 @@ body.pfm-cmdk-open { overflow: hidden; }
 
 /* Compact KPI tile: a kpi-card used for figures inside a card (Tax, Stress,
    Wealth Simulator results), so the value is a title, not a page headline. */
-.kpi-card.pfm-kpi-compact .kpi-value { font-size: 1.15rem; }
+.kpi-card.pfm-kpi-compact .kpi-value { font-size: var(--pfm-fs-title); }
 .kpi-card.pfm-kpi-compact .card-body { padding: .75rem .9rem; }
 
 /* Correlation heatmap: a real table with square cells and the value in each.
@@ -1699,7 +1699,7 @@ body.pfm-cmdk-open { overflow: hidden; }
 .pfm-corr-side { flex: 1 1 14rem; max-width: 24rem; }
 .pfm-corr-wrap { max-width: 100%; }
 .pfm-corr {
-    border-collapse: separate; border-spacing: 2px; font-size: .75rem;
+    border-collapse: separate; border-spacing: 2px; font-size: var(--pfm-fs-caption);
     font-variant-numeric: tabular-nums;
 }
 .pfm-corr-cell {
@@ -1738,7 +1738,7 @@ body.pfm-cmdk-open { overflow: hidden; }
 .pfm-corr-phone-note { display: none; }
 .pfm-corr-legend-bar { display: flex; gap: 2px; }
 .pfm-corr-legend-bar > span { flex: 1 1 0; height: .9rem; border-radius: 2px; }
-.pfm-corr-legend-ticks { display: flex; justify-content: space-between; font-size: .75rem; color: var(--bs-secondary-color); margin-top: .2rem; }
+.pfm-corr-legend-ticks { display: flex; justify-content: space-between; font-size: var(--pfm-fs-caption); color: var(--bs-secondary-color); margin-top: .2rem; }
 .pfm-corr-pairs li { display: flex; align-items: baseline; gap: .5rem; padding: .2rem 0; }
 .pfm-corr-pairs .pfm-corr-pair { flex: 1 1 auto; min-width: 0; }
 .pfm-corr-pairs .pfm-corr-swatch { align-self: center; }
@@ -1752,7 +1752,7 @@ body.pfm-cmdk-open { overflow: hidden; }
     .pfm-corr-col { text-align: center; }
     .pfm-corr-row .pfm-corr-n { margin-right: .35rem; color: var(--bs-secondary-color); font-weight: 400; }
     .pfm-corr-rlbl { max-width: 5.5rem; }
-    .pfm-corr-cell { width: 2.15rem; min-width: 2.15rem; height: 2.15rem; font-size: .7rem; }
+    .pfm-corr-cell { width: 2.15rem; min-width: 2.15rem; height: 2.15rem; font-size: var(--pfm-fs-micro); }
     .pfm-corr-side { max-width: none; }
 }
 
@@ -1795,7 +1795,7 @@ body.pfm-cmdk-open { overflow: hidden; }
 .pfm-asset { display: inline; min-width: 0; }
 .pfm-asset-name { font-weight: 600; color: var(--bs-body-color); }
 .pfm-asset-id {
-    margin-left: .4em; font-size: .8em; font-weight: 400;
+    margin-left: .4em; font-size: var(--pfm-fs-caption); font-weight: 400;
     color: var(--bs-secondary-color); font-variant-numeric: tabular-nums;
 }
 .pfm-asset-stack { display: block; }
@@ -1814,7 +1814,7 @@ body.pfm-cmdk-open { overflow: hidden; }
    the card or table that is waiting. */
 .pfm-loading {
     display: flex; align-items: center; min-height: 1.5rem;
-    font-size: .875rem; color: var(--bs-secondary-color);
+    font-size: var(--pfm-fs-small); color: var(--bs-secondary-color);
 }
 .pfm-loading .spinner-border { flex: 0 0 auto; }
 /* Skeleton tiles: the Dashboard Progress and Risk rows reserve their final
@@ -1849,7 +1849,7 @@ body.pfm-cmdk-open { overflow: hidden; }
     .pfm-cardtable td.pfm-m-full { text-align: left; }
     /* A cell's own label before its figure ("Plan", "Actual"). */
     .pfm-cardtable [data-m-label]::before {
-        content: attr(data-m-label) " "; font-size: .75rem; font-weight: 400;
+        content: attr(data-m-label) " "; font-size: var(--pfm-fs-caption); font-weight: 400;
         color: var(--bs-secondary-color);
     }
     /* Group headers and totals: one full-width row, name left, figure right. */
@@ -1903,7 +1903,7 @@ body.pfm-cmdk-open { overflow: hidden; }
     color: var(--bs-body-color);
 }
 .pfm-row-selected .pfm-thread-name { font-weight: 600; }
-.pfm-thread-date { font-size: .75rem; color: var(--bs-secondary-color); }
+.pfm-thread-date { font-size: var(--pfm-fs-caption); color: var(--bs-secondary-color); }
 /* The web-search switch's On / Off word. */
 #chatWebSearchState { min-width: 1.7em; display: inline-block; }
 
@@ -2090,7 +2090,7 @@ div.small[data-bs-toggle="tooltip"][tabindex]:is(:hover, :focus-visible) {
    negative margin cancels, so the tile does not grow. */
 .pfm-metric-label[tabindex] { padding-block: 3px; margin-block: -3px; }
 /* Attribution: the "priced" marker when most rows are valued at cost. */
-.pfm-attr-priced { font-size: 0.75rem; margin-left: 0.25rem; }
+.pfm-attr-priced { font-size: var(--pfm-fs-caption); margin-left: 0.25rem; }
 
 /* ==========================================================================
    UX round 6, hierarchy + copy (2026-11-29)
@@ -2247,7 +2247,7 @@ td.pfm-date { white-space: nowrap; }
 }
 .pfm-toast-secs {
     display: none; flex: 0 0 auto; min-width: 2.5em; text-align: right;
-    font-size: .8125rem; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums;
+    font-size: var(--pfm-fs-caption); color: var(--bs-secondary-color); font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: reduce) {
     .pfm-toast-timer { display: none; }
@@ -2259,7 +2259,7 @@ td.pfm-date { white-space: nowrap; }
    reason in body text, a Try again link button (>= 24px). An incomplete
    figure (composeFigure) shows a muted dash and the amber "incomplete"
    chip; the tile never takes a good/bad tone. */
-.pfm-card-error { font-size: .875rem; color: var(--bs-body-color); }
+.pfm-card-error { font-size: var(--pfm-fs-small); color: var(--bs-body-color); }
 span.pfm-card-error { font-size: inherit; }
 .pfm-card-error .pfm-card-error-icon { color: var(--pfm-neg); margin-right: .35rem; }
 .pfm-card-error .pfm-retry {
@@ -2329,3 +2329,121 @@ span.pfm-card-error { font-size: inherit; }
 /* Goal names and "readiness" in the Dashboard Goals card: a 24px hit area
    from padding on the inline link, so the line does not grow. */
 #dashGoalsArea a { padding-block: .3rem; }
+
+/* === UX round 9, UI: type scale, dark surfaces, Analytics groups, wide ======
+   1. Type scale. Seven roles, one custom property each; every font size in
+      this file and in Bootstrap's heading/size utilities resolves to one of
+      them (DESIGN.md, Typography). Icon glyph sizes (2rem, 2.5rem, sort
+      arrows in em) are not text and stay literal.
+      display  the one lead figure (lead KPI tile, Performance lead)
+      figure   every other KPI value and comparison lead (.fs-3, .fs-4)
+      title    page titles, modal titles, metric-tile and stat values (.fs-5)
+      body     body text, card headers, h6 (Bootstrap's 1rem)
+      small    secondary text (.small), legends, the attention strip
+      caption  labels, sublines, tags, chart tooltips
+      micro    chart axes, keyboard keys, correlation cells: never under 11px
+   ========================================================================== */
+:root {
+    --pfm-fs-display: clamp(1.55rem, 1.3rem + 0.75vw, 2.6rem);
+    --pfm-fs-figure: clamp(1.3rem, 1.05rem + 0.55vw, 2.1rem);
+    --pfm-fs-title: 1.25rem;
+    --pfm-fs-body: 1rem;
+    --pfm-fs-small: 0.875rem;
+    --pfm-fs-caption: 0.75rem;
+    --pfm-fs-micro: 0.6875rem;
+}
+/* Bootstrap's own sizes, mapped onto the roles. h5/.h5/.fs-5 (1.25rem) and
+   h6/.h6/.fs-6 (1rem) already equal title and body, so they are not
+   restated: a later .h6 rule here would beat component classes on the same
+   element (.dash-section-label). .h1-.h3 and .fs-1/.fs-2 are left alone: the
+   app uses .fs-1 only for empty-state icons. .h4 is the page title. */
+.display-6 { font-size: var(--pfm-fs-display); }
+.fs-3, .fs-4 { font-size: var(--pfm-fs-figure) !important; }
+h4, .h4 { font-size: var(--pfm-fs-title); }
+/* .small is .875em in Bootstrap: nested inside another small context it
+   compounded to 11.2-12.3px. One absolute size, and inside text that is
+   already small or smaller it keeps its parent's size. */
+small, .small { font-size: var(--pfm-fs-small); }
+:is(small, .small, .kpi-sub, .kpi-label, .pfm-attn, .pfm-attn-detail, .pfm-metric-sub,
+    .pfm-metric-label, .pfm-stat-label, .pfm-legend, .pfm-legend-note, .badge,
+    .pfm-m-meta, .dash-section-label, .form-text, .btn-sm, .table-sm) :is(small, .small) {
+    font-size: inherit;
+}
+.badge { font-size: var(--pfm-fs-caption); }
+kbd, .pfm-kbd { font-size: var(--pfm-fs-micro); }
+.pfm-fs-caption { font-size: var(--pfm-fs-caption); }
+.pfm-fs-micro { font-size: var(--pfm-fs-micro); }
+.pfm-fs-small { font-size: var(--pfm-fs-small); }
+
+/* 2. Dark surfaces. Cards and the page used to share #212529, so card edges
+   rested on header tints alone. The page steps down to #1a1d20, as light
+   mode's #f8f9fa page sits under white cards; cards, tables, inputs and
+   every --bs-body-bg surface keep #212529, so no text token changes on
+   them. Text on the page itself gains contrast (every token is lighter than
+   both surfaces): on #1a1d20 / #212529 body 13.0 / 11.8:1, muted 6.9 / 6.3,
+   links 7.0 / 6.4, pos 7.2 / 6.6, neg 6.7 / 6.1, warn 10.1 / 9.2. Card
+   borders stay Bootstrap's translucent white; no shadow (DESIGN.md,
+   Elevation: flat). */
+[data-bs-theme="dark"] {
+    --pfm-page-bg: #1a1d20;
+}
+[data-bs-theme="dark"] body { background-color: var(--pfm-page-bg); }
+
+/* 3. Analytics sections: seven groups in the tab row, and under a group with
+   two views its own tabs as small pills. Tabs of other groups stay in the
+   DOM (deep links, palette) but are not shown. */
+#analyticsTabs > .pfm-tab-off { display: none; }
+#analyticsTabs[data-an-single="true"] { display: none; }
+.pfm-an-groups:has(+ #analyticsTabs[data-an-single="true"]) { margin-bottom: 1rem !important; }
+.pfm-an-subtabs { gap: .25rem; }
+.pfm-an-subtabs .nav-link {
+    padding: .25rem .75rem; font-size: var(--pfm-fs-small); min-height: 24px;
+}
+.pfm-an-subtabs .nav-link:not(.active) { color: var(--bs-secondary-color); }
+.pfm-an-subtabs .nav-link:not(.active):hover { color: var(--bs-body-color); background: var(--bs-tertiary-bg); }
+
+/* 4. Action Items bulk follow-up: a box per open entry, and a toolbar stuck
+   to the bottom of the screen while anything is selected. */
+.ai-select { flex: 0 0 auto; margin-top: .1rem; }
+.pfm-ai-bulk {
+    position: sticky; bottom: 0; z-index: 5;
+    display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
+    margin-top: .5rem; padding: .5rem .75rem calc(.5rem + env(safe-area-inset-bottom));
+    background: var(--bs-body-bg); border: var(--bs-border-width) solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius) var(--bs-border-radius) 0 0;
+    font-size: var(--pfm-fs-small);
+}
+.pfm-ai-bulk[hidden] { display: none; }
+
+/* 5. Wide screens (2560): no single stretched stack. From 1800px
+   - Net Worth › Manage flows its cards into as many 40rem columns as fit
+     (two at 1920, three at 2560), each card kept whole, reading down;
+   - Goals and Action Items cards sit in a grid of columns at least 28rem /
+     40rem wide (three to four goals and three items a row at 2560), so a
+     card's buttons stay near its title instead of ~930px away.
+   1440 and phones are unchanged. */
+@media (min-width: 1800px) {
+    .nw-manage {
+        display: block; columns: 40rem; column-gap: 1.5rem;
+        margin-left: 0; margin-right: 0;
+    }
+    .nw-manage > .col-12 { break-inside: avoid; padding-left: 0; padding-right: 0; display: block; }
+    .nw-manage > .col-12 > .card { width: 100%; min-width: 0; }
+    /* In a 40rem column a figure never splits from its sign ("−" / "€1,176"). */
+    .nw-manage .table :is(td, th).text-end { white-space: nowrap; }
+
+    #goalsList {
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
+        gap: 1rem; margin: 0;
+    }
+    #goalsList > * { width: auto; max-width: none; margin: 0; padding: 0; }
+    #goalsList > .col-12:only-child { grid-column: 1 / -1; }
+
+    .ai-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 40rem), 1fr)); }
+}
+
+/* 6. Performance card: the standard windows table is as wide as its
+   figures, so each one stays next to its window's name. */
+.pfm-perf-windows { width: auto; min-width: min(100%, 26rem); }
+.pfm-perf-windows > :not(caption) > * > * { padding-inline: .5rem; background-color: transparent; }
+.table.pfm-perf-windows tbody th { font-weight: 400; background-color: transparent; }

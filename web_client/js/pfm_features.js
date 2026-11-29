@@ -1056,7 +1056,78 @@ function renderDashThisWeek(report, err) {
 window.renderDashThisWeek = renderDashThisWeek;
 
 // Page state: every item (annotated with status/ack) plus the filters.
-const _aiState = { items: [], acks: {}, severity: 'all', showResolved: false, expanded: new Set(), openSev: new Set(['high']) };
+const _aiState = { items: [], acks: {}, severity: 'all', showResolved: false, expanded: new Set(), openSev: new Set(['high']), selected: new Set() };
+
+// ── Bulk follow-up (UX round 9) ─────────────────────────────────────────────
+// Entries can be selected (a checkbox per open entry, "Select all" per
+// severity section) and marked checked or snoozed together through
+// POST /action-items/ack/bulk, with one Undo for the whole batch. A group
+// entry is selected as a whole: the server acks its open children, as the
+// group's own "Mark all checked" does.
+
+// Ids of the entries that can be selected: open ones only (a checked or
+// snoozed entry has Reopen instead).
+function actionItemSelectableIds(entries) {
+    return (entries || []).filter(e => e && e.id && (e.status || 'open') === 'open').map(e => e.id);
+}
+window.actionItemSelectableIds = actionItemSelectableIds;
+
+// Drop selected ids that are no longer open entries (after a reload).
+function pruneActionItemSelection(selected, entries) {
+    const keep = new Set(actionItemSelectableIds(entries));
+    return new Set([...(selected || [])].filter(id => keep.has(id)));
+}
+window.pruneActionItemSelection = pruneActionItemSelection;
+
+// "3 selected · 12 items": entries picked, and the items they stand for
+// (a group counts its children), so the toolbar says what a click touches.
+function actionItemSelectionText(entries, selected) {
+    const sel = new Set(selected || []);
+    const picked = (entries || []).filter(e => sel.has(e.id));
+    if (!picked.length) return '';
+    const items = actionItemCount(picked);
+    return picked.length === items
+        ? `${items} selected`
+        : `${picked.length} selected · ${items} items`;
+}
+window.actionItemSelectionText = actionItemSelectionText;
+
+// State of a section's "Select all" box: 'all', 'some' or 'none'.
+function actionItemSectionSelectState(entries, selected) {
+    const ids = actionItemSelectableIds(entries);
+    const n = ids.filter(id => (selected || new Set()).has(id)).length;
+    if (!ids.length || !n) return 'none';
+    return n === ids.length ? 'all' : 'some';
+}
+window.actionItemSectionSelectState = actionItemSectionSelectState;
+
+// Toast line for a finished batch: "Marked 12 items checked", "Snoozed 12
+// items for 1 week" / "for 1 month" / "for N days".
+function actionItemBulkMessage(status, n, days) {
+    const what = `${n} item${n === 1 ? '' : 's'}`;
+    if (status === 'snoozed') {
+        const span = days === 7 ? '1 week' : days === 30 ? '1 month' : `${days} days`;
+        return `Snoozed ${what} for ${span}`;
+    }
+    if (status === 'open') return `Reopened ${what}`;
+    return `Marked ${what} checked`;
+}
+window.actionItemBulkMessage = actionItemBulkMessage;
+
+// The commit path, kept free of the DOM so it can be tested with a fake
+// client: one bulk call, then { ids written, message, undo() } where undo
+// reopens exactly those ids in one more call.
+async function applyActionItemBulk(api, entryIds, status, opts) {
+    const o = opts || {};
+    const resp = await api.setActionItemStatusBulk({ ids: [...entryIds], status, note: o.note, days: o.days });
+    const ids = (resp && resp.ids) || [];
+    return {
+        ids,
+        message: actionItemBulkMessage(status, ids.length, o.days),
+        undo: () => api.setActionItemStatusBulk({ ids, status: 'open' }),
+    };
+}
+window.applyActionItemBulk = applyActionItemBulk;
 
 const AI_SEVERITY_ORDER = ['high', 'medium', 'low'];
 const AI_SEVERITY_LABEL = { high: 'High', medium: 'Medium', low: 'Low' };
@@ -1078,7 +1149,10 @@ function _renderActionItems() {
     const summaryEl = document.getElementById('aiSummary');
     if (summaryEl) summaryEl.textContent = actionItemsSummaryText(_aiState.items);
     const items = filterActionItems(_aiState.items, { severity: _aiState.severity, showResolved: _aiState.showResolved });
+    // Only what is on screen can stay selected (a filter change hides rows).
+    _aiState.selected = pruneActionItemSelection(_aiState.selected, items);
     if (!items.length) {
+        _syncAiBulkBar();
         const resolved = _aiState.items.filter(i => i.status !== 'open').length;
         const hint = !_aiState.showResolved && resolved
             ? ` <span class="text-muted">${resolved} item${resolved === 1 ? '' : 's'} checked or snoozed — switch on "Show checked &amp; snoozed" to review them.</span>` : '';
@@ -1088,7 +1162,8 @@ function _renderActionItems() {
     // One severity picked: a flat list. All: a section per severity, only
     // High open by default so the page starts on what matters most.
     if (_aiState.severity !== 'all') {
-        wrap.innerHTML = `<div class="ai-list">${items.map(item => _aiEntryHtml(item)).join('')}</div>`;
+        wrap.innerHTML = `${_aiSelectAllHtml(items, _aiState.severity)}<div class="ai-list">${items.map(item => _aiEntryHtml(item)).join('')}</div>`;
+        _syncAiBulkBar();
         return;
     }
     wrap.innerHTML = groupActionItemsBySeverity(items).map(g => {
@@ -1096,15 +1171,117 @@ function _renderActionItems() {
         const label = AI_SEVERITY_LABEL[g.severity] || g.severity;
         return `<details class="ai-sev-section mb-3" data-ai-sev-section="${esc(g.severity)}"${open ? ' open' : ''}>
             <summary class="ai-sev-summary">${esc(label)} <span class="text-muted fw-normal">· ${actionItemCount(g.items)}</span></summary>
+            ${_aiSelectAllHtml(g.items, g.severity)}
             <div class="ai-list mt-2">${g.items.map(item => _aiEntryHtml(item)).join('')}</div>
         </details>`;
     }).join('');
+    _syncAiBulkBar();
     wrap.querySelectorAll('details[data-ai-sev-section]').forEach(d => {
         d.addEventListener('toggle', () => {
             if (d.open) _aiState.openSev.add(d.dataset.aiSevSection);
             else _aiState.openSev.delete(d.dataset.aiSevSection);
         });
     });
+}
+
+// "Select all" for one severity section (or the filtered list): a checkbox
+// with a 24px hit area, indeterminate when only some are picked (set in
+// _syncAiBulkBar, since indeterminate is not an attribute).
+function _aiSelectAllHtml(entries, sev) {
+    const n = actionItemSelectableIds(entries).length;
+    if (n < 2) return '';
+    const state = actionItemSectionSelectState(entries, _aiState.selected);
+    const label = AI_SEVERITY_LABEL[sev] || sentenceCase(String(sev));
+    return `<label class="pfm-check-line small text-muted mt-2 mb-0">
+        <span class="pfm-check-hit"><input class="form-check-input" type="checkbox" data-ai-select-all="${esc(sev)}"${state === 'all' ? ' checked' : ''} aria-label="Select all ${n} open ${esc(label.toLowerCase())} entries"></span>
+        <span>Select all</span>
+    </label>`;
+}
+
+// The entries the visible "Select all" box of a severity acts on.
+function _aiSectionEntries(sev) {
+    const items = filterActionItems(_aiState.items, { severity: _aiState.severity, showResolved: _aiState.showResolved });
+    return _aiState.severity !== 'all' ? items : items.filter(i => i.severity === sev);
+}
+
+// Toolbar visibility and count, and each section box's checked/indeterminate.
+function _syncAiBulkBar() {
+    const bar = document.getElementById('aiBulkBar');
+    const visible = filterActionItems(_aiState.items, { severity: _aiState.severity, showResolved: _aiState.showResolved });
+    const text = actionItemSelectionText(visible, _aiState.selected);
+    if (bar) {
+        bar.hidden = !text;
+        const count = document.getElementById('aiBulkCount');
+        if (count) count.textContent = text;
+    }
+    document.querySelectorAll('#actionItemsList [data-ai-select-all]').forEach(box => {
+        const state = actionItemSectionSelectState(_aiSectionEntries(box.dataset.aiSelectAll), _aiState.selected);
+        box.checked = state === 'all';
+        box.indeterminate = state === 'some';
+    });
+}
+
+// Run one bulk action on the selection: commit, reload, one Undo toast.
+async function _aiRunBulk(status, days) {
+    const ids = [..._aiState.selected];
+    if (!ids.length) return;
+    const opts = { days };
+    if (status === 'checked') {
+        const entries = _aiState.items.filter(i => _aiState.selected.has(i.id));
+        const note = await noteDialog({
+            title: 'Mark as checked',
+            message: `${actionItemSelectionText(entries, _aiState.selected)}\n\nWhy are these fine? (optional, shown on each item and to the AI chat)`,
+            placeholder: 'e.g. reviewed in the monthly close',
+            confirmLabel: 'Mark checked',
+        });
+        if (note === null) return;
+        if (note) opts.note = note;
+    }
+    let result;
+    try {
+        result = await applyActionItemBulk(window.apiClient, ids, status, opts);
+    } catch (e) {
+        notify('Could not save: ' + e.message, 'danger');
+        return;
+    }
+    _aiState.selected = new Set();
+    await loadActionItemsPage();
+    _aiUndoToast(result);
+}
+
+// One toast for the whole batch, 10 s, with Undo that reopens every item it
+// wrote. Hover or focus pauses the countdown, as for deletes.
+const AI_BULK_UNDO_MS = 10000;
+function _aiUndoToast(result) {
+    let left = AI_BULK_UNDO_MS;
+    let started = Date.now();
+    let timer = null;
+    let t = null;
+    const stop = () => { if (timer) clearTimeout(timer); timer = null; };
+    const run = () => { started = Date.now(); timer = setTimeout(() => t && t.close(), left); };
+    t = actionToast({
+        message: result.message,
+        actionLabel: 'Undo',
+        actionAriaLabel: `Undo: ${result.message.charAt(0).toLowerCase()}${result.message.slice(1)}`,
+        durationMs: AI_BULK_UNDO_MS,
+        onAction: async () => {
+            stop();
+            try {
+                await result.undo();
+                notify(actionItemBulkMessage('open', result.ids.length), 'success');
+            } catch (e) {
+                notify('Could not undo: ' + e.message, 'danger');
+            }
+            await loadActionItemsPage();
+        },
+        onDismiss: stop,
+        onPause: () => { stop(); left = Math.max(0, left - (Date.now() - started)); t.countdown({ remaining: left, total: AI_BULK_UNDO_MS, paused: true }); },
+        onResume: () => { if (timer) return; run(); t.countdown({ remaining: left, total: AI_BULK_UNDO_MS, paused: false }); },
+    });
+    // The shared toast shows a bin icon (it was made for deletes).
+    const icon = t.el.querySelector('.bi-trash3');
+    if (icon) icon.className = 'bi bi-check2-all text-body-secondary';
+    run();
 }
 
 // One entry: a plain item card, or a group card that expands to its children.
@@ -1165,8 +1342,14 @@ function _aiRowHtml(item, isChild, grp) {
     const link = item.link_page
         ? `<a href="#" data-page="${esc(item.link_page)}"${symAttr}${impAttr}${tabAttr} class="btn btn-sm btn-outline-primary">Go to page</a>` : '';
     const chatBtn = grp ? '' : `<button class="btn btn-sm btn-outline-primary" data-ai-chat="${esc(item.id)}" title="Ask AI about this item" aria-label="Ask AI about: ${esc(item.title)}"><i class="bi bi-robot"></i></button>`;
+    // Selection box for bulk follow-up: open top-level entries only (a
+    // group's children follow their group).
+    const select = !isChild && !resolved
+        ? `<span class="pfm-check-hit ai-select"><input class="form-check-input" type="checkbox" data-ai-select="${esc(item.id)}"${_aiState.selected.has(item.id) ? ' checked' : ''} aria-label="Select: ${esc(item.title)}"></span>`
+        : '';
     const inner = `
         <div class="${isChild ? 'py-2 border-bottom ' : 'card-body py-2 '}d-flex flex-wrap justify-content-between align-items-start gap-2">
+            ${select}
             <div class="flex-grow-1" style="min-width:0;">
                 <span class="badge ${ACTIONITEMS_SEVERITY_BADGE[item.severity] || 'pfm-chip pfm-tag'} me-2">${esc(actionItemSeverityLabel(item.severity))}</span>
                 <span class="text-muted small">${esc(ACTIONITEMS_CATEGORY_LABELS[item.category] || sentenceCase(item.category))}</span>${countBadge}${statusHtml}
@@ -1258,6 +1441,37 @@ async function loadActionItemsPage() {
         }
     }
 
+    if (!wrap._selectWired) {
+        wrap._selectWired = true;
+        wrap.addEventListener('change', (e) => {
+            const box = e.target.closest('[data-ai-select]');
+            if (box) {
+                if (box.checked) _aiState.selected.add(box.dataset.aiSelect);
+                else _aiState.selected.delete(box.dataset.aiSelect);
+                _syncAiBulkBar();
+                return;
+            }
+            const all = e.target.closest('[data-ai-select-all]');
+            if (all) {
+                const ids = actionItemSelectableIds(_aiSectionEntries(all.dataset.aiSelectAll));
+                ids.forEach(id => { if (all.checked) _aiState.selected.add(id); else _aiState.selected.delete(id); });
+                wrap.querySelectorAll('[data-ai-select]').forEach(b => { b.checked = _aiState.selected.has(b.dataset.aiSelect); });
+                _syncAiBulkBar();
+            }
+        });
+        const bulk = document.getElementById('aiBulkBar');
+        if (bulk) bulk.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-ai-bulk]');
+            if (!btn) return;
+            if (btn.dataset.aiBulk === 'clear') {
+                _aiState.selected = new Set();
+                wrap.querySelectorAll('[data-ai-select]').forEach(b => { b.checked = false; });
+                _syncAiBulkBar();
+                return;
+            }
+            _aiRunBulk(btn.dataset.aiBulk, btn.dataset.aiDays ? parseInt(btn.dataset.aiDays, 10) : undefined);
+        });
+    }
     if (!wrap._actionsWired) {
         wrap._actionsWired = true;
         wrap.addEventListener('click', (e) => {
@@ -2776,13 +2990,13 @@ function setupChatPage() {
         }
         sessionsList.innerHTML = sessions.map(s => `
             <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2 py-2 px-3 ${chatThreadRowClass(s.id === sessionId)}"
-                    data-session-id="${esc(s.id)}"${s.id === sessionId ? ' aria-current="true"' : ''} style="font-size:0.85rem;">
+                    data-session-id="${esc(s.id)}"${s.id === sessionId ? ' aria-current="true"' : ''} style="font-size:var(--pfm-fs-small);">
                 <span class="flex-grow-1 text-truncate" style="min-width:0;">
                     <span class="d-block text-truncate pfm-thread-name">${esc(s.name)}</span>
                     <span class="d-block pfm-thread-date">${Fmt.date(s.last_message_at) || ''}</span>
                 </span>
-                <span class="badge rounded-pill pfm-chip" style="font-size:0.7rem;">${s.message_count || 0}</span>
-                <i class="bi bi-pencil chat-rename-session flex-shrink-0" title="Rename thread" style="cursor:pointer;opacity:0.6;font-size:0.8rem;"></i>
+                <span class="badge rounded-pill pfm-chip">${s.message_count || 0}</span>
+                <i class="bi bi-pencil chat-rename-session flex-shrink-0" title="Rename thread" style="cursor:pointer;opacity:0.6;font-size:var(--pfm-fs-caption);"></i>
                 <i class="bi bi-x chat-delete-session flex-shrink-0" title="Delete thread" style="cursor:pointer;opacity:0.6;"></i>
             </button>`).join('');
 
