@@ -2070,3 +2070,26 @@ body.pfm-cmdk-open { overflow: hidden; }
 .pfm-corr-wrap { overflow-x: auto; }
 /* Wealth Simulator refresh link button: 24px target. */
 #fcRefreshBtn { min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center; }
+
+/* ==========================================================================
+   Section: UX round 6, performance (2026-11-29)
+   ========================================================================== */
+/* Definition tooltips are keyboard-reachable (prepareTooltipTrigger gives
+   each trigger tabindex=0). An info icon is ~14px: an invisible 24px square
+   centred on it is the hit area (WCAG 2.5.8) without moving the text. */
+.bi[data-bs-toggle="tooltip"][tabindex] { position: relative; }
+.bi[data-bs-toggle="tooltip"][tabindex]::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: 24px; height: 24px; transform: translate(-50%, -50%);
+}
+/* Text labels that carry a definition read as such: a dotted underline on
+   hover and focus, so the extra Tab stop has a visible reason. */
+span[data-bs-toggle="tooltip"][tabindex]:is(:hover, :focus-visible),
+div.small[data-bs-toggle="tooltip"][tabindex]:is(:hover, :focus-visible) {
+    text-decoration: underline dotted; text-underline-offset: 3px;
+}
+/* Rated-metric labels (12px text, 18px tall) reach 24px with padding that a
+   negative margin cancels, so the tile does not grow. */
+.pfm-metric-label[tabindex] { padding-block: 3px; margin-block: -3px; }
+/* Attribution: the "priced" marker when most rows are valued at cost. */
+.pfm-attr-priced { font-size: 0.75rem; margin-left: 0.25rem; }

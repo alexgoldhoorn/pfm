@@ -598,6 +598,13 @@ border, no shadow.
   always the uppercase `.kpi-label`, short; a period or qualifier goes in the
   subline ("last 30 days", "6 months"), never in brackets in the label. A
   definition goes in the label's tooltip (`tabindex="0"`, hover focus click).
+- **Definitions are reachable by keyboard:** every element that carries a
+  definition tooltip is a Tab stop that opens it on focus, with a name (its
+  text, or the definition itself on an icon) and a 24px hit area.
+  `initTooltips()` applies this to all `data-bs-toggle="tooltip"` elements
+  (`prepareTooltipTrigger`); write the plain trigger and let it. Purely
+  decorative repeats stay out of the Tab order: mark them `aria-hidden="true"`,
+  and never put a trigger inside a button or link.
 - **Words, not bare arrows:** a tile that compares two figures says so in its
   subline ("Plan −€X · €Y worse than plan", "over plan"); a value like
   "A → B −C" is not used.

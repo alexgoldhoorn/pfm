@@ -12456,7 +12456,11 @@ function ccHelpIcon(key) {
 /** Point a static info icon at its METRIC_HELP sentence. */
 function ccApplyHelpTitle(id, key) {
     const el = document.getElementById(id);
-    if (el) el.setAttribute('title', (window.METRIC_HELP || {})[key] || '');
+    if (!el) return;
+    const text = (window.METRIC_HELP || {})[key] || '';
+    el.setAttribute('title', text);
+    // An icon named by its definition (prepareTooltipTrigger) keeps the name in step.
+    if (el.getAttribute('data-pfm-tip-label')) el.setAttribute('aria-label', text);
 }
 
 // ── Comparison ──────────────────────────────────────────────────────────────

@@ -159,6 +159,19 @@ footnote is one line, "✱ N positions valued at cost (no stored price at the
 start or end of this period)", with the identifiers behind a `<details>`
 (`attributionUnpricedHtml`).
 
+**Cost-valued markers follow the smaller set (UX round 6).**
+`attributionMarkMode(by_asset)` decides once per card: `none` (every position
+priced), `cost` (cost-valued positions are at most half: those rows keep the
+amber asterisk, now with `aria-label="Valued at cost"`) or `priced` (most are
+cost-valued). In `priced` mode no row carries an asterisk;
+`attributionCostBannerHtml` puts one line above the lists ("Most positions
+have no stored price at the start or end of this window, so their
+contribution is measured from cost. Rows marked “priced” use market prices at
+both ends.", or "No position has…" when all are) and only priced rows get a
+muted "priced" marker (`.pfm-attr-priced`). Group rows (asset type, broker)
+follow the same mode with their own `priced` flag. The footnote `<details>`
+stays, without the asterisk icon in `priced` mode.
+
 #### Performance card: two questions, each with its method (2026-11-28)
 
 `performanceCardHtml(d, period, benchmark)` (pfm_analytics.js) renders
@@ -179,14 +192,42 @@ history, so the note never asserts timing alone. Under the market row,
 arrived): you X (Y a year), benchmark Z" from the `funded_*` fields, only for
 the All period and when `funded_since` is more than
 `PERF_FUNDED_MIN_GAP_DAYS` (60, mirrors `FUNDED_MIN_GAP_DAYS`) after inception.
-`performanceNeedsExplaining(d)` opens the `<details>` by default when IRR and
-annualised TWR have opposite signs or differ by more than 5 points
-(2026-11-29). Section headings inside the card are `h2` styled `.h6` (the page
+`performanceNeedsExplaining(d)` flags IRR and annualised TWR with opposite
+signs or more than 5 points apart (2026-11-29; it used to open the `<details>`,
+which UX round 6 removed). Section headings inside the card are `h2` styled `.h6` (the page
 title is the page's `h1`; card headers are not headings); the attribution
 card's sub-headings are `h2` too. From 1800px the two sections sit side by
 side (`.perf-split` wrapper, `hr.perf-split-rule` hidden; UX round 5). The
 Risk pane and Tax tab headings are `h2` styled `.h6` as well (UX round 5;
 they were `h6`), and dark-mode correlation cells use the emphasis colour.
+
+**Distilled card (UX round 6).** `performanceCardHtml(d, period, benchmark,
+today?)` now shows one lead figure, one comparison and one closed disclosure:
+
+- "Your money, since <inception>" leads with **one** figure, chosen by
+  `performanceLead(d, today)`: the money-weighted IRR per year ("Per year,
+  money-weighted (IRR)") when the history is at least
+  `PERF_IRR_LEAD_MIN_DAYS` (365) long, else the total return. Why IRR: it is
+  the honest answer to "how did my money do" (timing counted) and in the same
+  per-year unit as the market comparison; total return divides the gain by
+  every purchase (recycled money counts twice) and is not annualised. A young
+  history leads with total return because annualising a few months turns
+  noise into a headline (the backend's rule for the time-weighted figure).
+  Under the lead: one line with total return, gain and income (or gain and
+  income when total return leads), one line "Invested · value now".
+- "Your investments against the market, <window>, time-weighted" leads with
+  the difference in points ("ahead of / behind the benchmark"), then one line
+  "You X (Y a year, All only) · <benchmark> Z, in EUR". The window is the
+  since-funded one when `performanceLeadsWithFunded`, else the period buttons'.
+  With no history for the window only the reason is shown.
+- `<details>` "More ways to measure this", **always closed** (the old
+  auto-open is gone; `performanceNeedsExplaining` now only drives
+  `performanceLeadsWithFunded`): the IRR when it does not lead
+  (`perfIrrLine`), `performanceAllTimeLine` under a since-funded lead or
+  `performanceFundedLine` otherwise, the method explainer, the since-funded
+  start sentence and `performanceTimingNote`.
+
+No API field or calculation changed. Tests: `js/tests/ux6_perf.test.mjs`.
 
 **Since-funded lead (2026-11-29, UX round 4).** When
 `performanceLeadsWithFunded(d, period)` is true (All period,
@@ -426,7 +467,7 @@ off by > 1 % and 5 missing days; the stale rows inflated the post-June TWR).
 ## Must-know gotchas before editing
 
 - Snapshot history: a new write path for `transactions` must call `db.mark_history_dirty(date)` or history goes stale again; never clear `history_dirty_from` except through `clear_history_dirty(raw)` after a successful backfill. Unpriced held positions count at cost (`price_of` returns None, never 0). Never ask Yahoo for an asset that fails `yahoo_priceable`.
-- The Performance card's top row is lifetime and money-weighted; only the second row follows the period buttons. Keep every return label naming its method (money-weighted / time-weighted); unlabelled "Return" figures with different signs side by side were the critique's top trust issue.
+- The Performance card's top row is lifetime and money-weighted; only the second row follows the period buttons. One lead figure per section and one `<details>` that is never opened by code: put a new framing inside "More ways to measure this", not beside the leads. Keep every return label naming its method (money-weighted / time-weighted); unlabelled "Return" figures with different signs side by side were the critique's top trust issue.
 
 _Area: Analytics, fund look-through, PDF reports. Kept here from the CLAUDE.md feature table._
 

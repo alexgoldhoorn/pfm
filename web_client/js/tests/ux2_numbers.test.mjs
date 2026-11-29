@@ -80,14 +80,16 @@ test("performanceNeedsExplaining: opposite signs or a gap over 5 points", () => 
     assert.equal(w.performanceNeedsExplaining(null), false);
 });
 
-test("performanceCardHtml: the why-section opens itself; headings are h2 under the page h1", () => {
+test("performanceCardHtml: one closed disclosure, even when the methods disagree; headings are h2", () => {
     // help_text.js is not loaded in this context; the card only reads keys.
     if (!w.METRIC_HELP) w.METRIC_HELP = {};
     const base = { total_return_pct: 5, total_gain_eur: 10, income_eur: 1, invested_eur: 100, current_value_eur: 110 };
     const split = w.performanceCardHtml({ ...base, money_weighted_irr_pct: 3, annualised_twr_pct: -2 }, "all", "SPY");
-    assert.match(split, /<details class="mt-3 small" open>/);
+    assert.match(split, /<details class="mt-3 small" data-testid="perfMore">/);
+    assert.ok(!/<details[^>]* open/.test(split));
+    assert.equal((split.match(/<details/g) || []).length, 1);
     const close = w.performanceCardHtml({ ...base, money_weighted_irr_pct: 3, annualised_twr_pct: 2 }, "all", "SPY");
-    assert.match(close, /<details class="mt-3 small">/);
+    assert.ok(!/<details[^>]* open/.test(close));
     assert.ok(!/<h[3-6]/.test(close));
     assert.match(close, /<h2 [^>]*id="perfMoneyHead"/);
 });

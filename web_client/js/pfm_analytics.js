@@ -1888,13 +1888,84 @@ function _nwWizardRenderStep() {
     };
 }
 
+// What a definition-tooltip trigger needs so a keyboard can reach it. Pure:
+// takes facts about the element, returns the attributes to set, or null when
+// it must not become a Tab stop (decorative: aria-hidden, inside a control or
+// another trigger, a repeat of a definition just before it, or no text yet).
+//   info: { focusable, inInteractive, nestedTrigger, ariaHidden, duplicate,
+//           hasText, title, ariaLabel, role, trigger }
+//   → { tabindex: '0' | null, trigger, ariaLabel: string | null, role }
+function tooltipFocusPlan(info) {
+    if (!info || info.ariaHidden || info.inInteractive || info.nestedTrigger || info.duplicate) return null;
+    const title = (info.title || '').trim();
+    if (!title) return null;
+    // Focus has to open it too; a 'click' or 'manual' trigger is left alone.
+    let trigger = info.trigger || '';
+    if (!trigger) trigger = 'hover focus';
+    else if (/\bhover\b/.test(trigger) && !/\bfocus\b/.test(trigger)) trigger += ' focus';
+    // An icon has no text to name it: its definition becomes its name. A
+    // label with text keeps its text as the name; Bootstrap links the open
+    // tooltip with aria-describedby while it is focused.
+    const iconOnly = !info.hasText && !(info.ariaLabel || '').trim();
+    return {
+        tabindex: info.focusable ? null : '0',
+        trigger,
+        ariaLabel: iconOnly ? title : null,
+        role: iconOnly && !info.role ? 'img' : null,
+    };
+}
+window.tooltipFocusPlan = tooltipFocusPlan;
+
+const TOOLTIP_NATIVE_FOCUS = 'a[href], button, input, select, textarea, summary, [tabindex]';
+const TOOLTIP_INTERACTIVE = 'a[href], button, summary, select, textarea, [role="button"], [role="tab"], .nav-link';
+
+// Apply tooltipFocusPlan to one [data-bs-toggle="tooltip"] element. Runs
+// before Bootstrap reads the title (which it moves to data-bs-original-title).
+function prepareTooltipTrigger(el) {
+    if (!el || !el.getAttribute) return null;
+    const title = el.getAttribute('title') || el.getAttribute('data-bs-original-title') || '';
+    const parent = el.parentElement;
+    const before = (o) => o !== el && typeof o.compareDocumentPosition === 'function'
+        && (o.compareDocumentPosition(el) & 4) !== 0;
+    const duplicate = !!(parent && parent.querySelectorAll && title
+        && [...parent.querySelectorAll('[data-bs-toggle="tooltip"]')].some(o => before(o)
+            && (o.getAttribute('title') || o.getAttribute('data-bs-original-title')) === title));
+    const info = {
+        focusable: el.matches(TOOLTIP_NATIVE_FOCUS),
+        inInteractive: !!(parent && parent.closest && parent.closest(TOOLTIP_INTERACTIVE)),
+        nestedTrigger: !!(parent && parent.closest && parent.closest('[data-bs-toggle="tooltip"]')),
+        ariaHidden: el.getAttribute('aria-hidden') === 'true',
+        duplicate,
+        hasText: !!(el.textContent || '').trim(),
+        title,
+        // A label this helper wrote earlier is refreshed, not kept.
+        ariaLabel: el.getAttribute('data-pfm-tip-label') ? '' : el.getAttribute('aria-label'),
+        role: el.getAttribute('role'),
+        trigger: el.getAttribute('data-bs-trigger'),
+    };
+    const plan = tooltipFocusPlan(info);
+    if (!plan) return null;
+    if (plan.tabindex !== null) el.setAttribute('tabindex', plan.tabindex);
+    el.setAttribute('data-bs-trigger', plan.trigger);
+    if (plan.ariaLabel !== null) {
+        el.setAttribute('aria-label', plan.ariaLabel);
+        el.setAttribute('data-pfm-tip-label', '1');
+    }
+    if (plan.role) el.setAttribute('role', plan.role);
+    return plan;
+}
+window.prepareTooltipTrigger = prepareTooltipTrigger;
+
 // (Re)initialise Bootstrap tooltips on all [data-bs-toggle="tooltip"] elements.
-// Disposes any existing instance first so re-rendered tiles don't leak handlers.
+// Disposes any existing instance first so re-rendered tiles don't leak
+// handlers, then makes each definition reachable by keyboard
+// (prepareTooltipTrigger) before Bootstrap takes the title over.
 function initTooltips() {
     if (!window.bootstrap || !bootstrap.Tooltip) return;
     document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
         const existing = bootstrap.Tooltip.getInstance(el);
         if (existing) existing.dispose();
+        prepareTooltipTrigger(el);
         new bootstrap.Tooltip(el);
     });
 }
@@ -2027,8 +2098,9 @@ function performanceTimingNote(d) {
 window.performanceTimingNote = performanceTimingNote;
 
 // True when the money-weighted IRR and the annualised TWR disagree enough
-// that the reader needs the explanation without asking: opposite signs, or
-// more than 5 points a year apart. The card then opens its "Why" section.
+// that the since-inception comparison misleads: opposite signs, or more than
+// 5 points a year apart. performanceLeadsWithFunded then switches the market
+// block to the since-funded window (the card no longer opens a disclosure).
 function performanceNeedsExplaining(d) {
     if (!d || d.money_weighted_irr_pct == null || d.annualised_twr_pct == null) return false;
     const irr = parseFloat(d.money_weighted_irr_pct);
@@ -2084,16 +2156,38 @@ function performanceAllTimeLine(d) {
 }
 window.performanceAllTimeLine = performanceAllTimeLine;
 
-// Analytics Performance card. Two clearly separated questions, each with its
-// method named: "how did my money do" (lifetime, money-weighted) and "how did
-// the investments do against the market" (selected window, time-weighted).
-function performanceCardHtml(d, period, benchmark) {
+// Which figure leads "Your money": the money-weighted IRR per year when the
+// history is at least PERF_IRR_LEAD_MIN_DAYS long, else the total return.
+// IRR answers "how did my money do" with timing counted and in the same
+// per-year unit as the market comparison; total return divides the gain by
+// every purchase (recycled money counts twice) and is not annualised.
+// Annualising a few months turns noise into a headline (the backend keeps the
+// same rule for the time-weighted figure), so a young history leads with the
+// total return and the IRR moves under "More ways to measure this".
+const PERF_IRR_LEAD_MIN_DAYS = 365;
+function performanceLead(d, today) {
+    if (!d || _perfPct(d.money_weighted_irr_pct, 1) == null || !d.inception_date) return 'total';
+    const now = today ? Date.parse(today) : Date.now();
+    const days = (now - Date.parse(d.inception_date)) / 86400000;
+    return days >= PERF_IRR_LEAD_MIN_DAYS ? 'irr' : 'total';
+}
+window.performanceLead = performanceLead;
+
+// Analytics Performance card, distilled to two answers and one disclosure:
+// "Your money" leads with one figure, its method named (performanceLead);
+// "against the market" leads with the difference from the benchmark
+// (since-funded when performanceLeadsWithFunded, else the selected window).
+// Every other framing (all-time or since-funded line, the IRR when it does
+// not lead, the method explainer) sits in one <details>, closed by default:
+// the two leads never contradict each other, so nothing needs opening.
+function performanceCardHtml(d, period, benchmark, today) {
     const label = anPeriodLabel(period);
+    const lead = performanceLead(d, today);
     const totalTxt = _perfPct(d.total_return_pct, 2) || '—';
-    const irrTxt = _perfPct(d.money_weighted_irr_pct, 1, ' a year');
+    const irrTxt = _perfPct(d.money_weighted_irr_pct, 1);
     // When the since-inception figure is skewed by a small early base, the
-    // market row leads with the since-funded comparison instead and the
-    // all-time figures move to a labelled line under it.
+    // market block leads with the since-funded comparison instead and the
+    // all-time figures move to a labelled line in "More ways to measure this".
     const funded = performanceLeadsWithFunded(d, period);
     const youPct = funded ? d.funded_twr_pct : d.period_return_pct;
     const benchPct = funded ? d.funded_benchmark_return_pct : d.benchmark_return_pct;
@@ -2105,71 +2199,65 @@ function performanceCardHtml(d, period, benchmark) {
     const marketWindow = funded
         ? `since ${esc(Fmt.date(d.funded_since))} (when most of the money arrived)`
         : esc(label);
+    const tip = (key, text) => `<span data-bs-toggle="tooltip" title="${esc(METRIC_HELP[key] || '')}">${text}</span>`;
+
+    // Lead figure: IRR a year, or the total return for a young history.
+    const leadHtml = lead === 'irr'
+        ? `<div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.irr || '')}">Per year, money-weighted (IRR)</div>
+            <div class="display-6 fw-bold font-tabular ${_perfCls(d.money_weighted_irr_pct)}" data-testid="perfLead">${irrTxt}<span class="fs-6 fw-normal text-muted ms-2">a year</span></div>
+            <div class="small text-muted">${tip('totalReturn', 'Total return')} <span class="fw-semibold ${_perfCls(d.total_return_pct)}">${totalTxt}</span>: gain ${anFmtEur(d.total_gain_eur)} on everything you bought, incl. ${anFmtEur(d.income_eur)} dividends &amp; interest.</div>`
+        : `<div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.totalReturn || '')}">Total return</div>
+            <div class="display-6 fw-bold font-tabular ${_perfCls(d.total_return_pct)}" data-testid="perfLead">${totalTxt}</div>
+            <div class="small text-muted">Gain ${anFmtEur(d.total_gain_eur)} on everything you bought, incl. ${anFmtEur(d.income_eur)} dividends &amp; interest.</div>`;
+
     let diffHtml;
     if (periodTxt && benchTxt) {
         const diff = parseFloat(youPct) - parseFloat(benchPct);
         const word = diff >= 0 ? 'ahead of the benchmark' : 'behind the benchmark';
-        diffHtml = `<div class="fs-5 fw-bold ${_perfCls(diff)}">${(diff >= 0 ? '+' : '') + diff.toFixed(2)} pts</div><div class="small text-muted">${word}</div>`;
+        diffHtml = `<div class="fs-4 fw-bold font-tabular ${_perfCls(diff)}" data-testid="perfDiff">${(diff >= 0 ? '+' : '') + diff.toFixed(2)} pts <span class="fs-6 fw-normal text-muted">${word}</span></div>`;
     } else {
         const why = periodTxt
             ? 'Benchmark data is unavailable right now.'
             : 'Daily history doesn\'t cover this window yet. Rebuild history on the Net Worth page.';
-        diffHtml = `<div class="fs-5 fw-bold text-muted">—</div><div class="small text-muted">${why}</div>`;
+        diffHtml = `<div class="fs-4 fw-bold text-muted">—</div><div class="small text-muted">${why}</div>`;
+    }
+    const perYear = period === 'all' && twrYearTxt ? ` (${twrYearTxt})` : '';
+    const vsLine = `<div class="small text-muted mt-1" data-testid="perfVsLine">${tip('periodReturn', 'You')} <span class="fw-semibold ${_perfCls(youPct)}">${periodTxt || '—'}</span>${periodTxt ? perYear : ''} · ${tip('benchmark', benchName)} <span class="fw-semibold">${benchTxt || '—'}</span>, in EUR</div>`;
+
+    // Everything else, in one closed disclosure.
+    const more = [];
+    if (lead === 'total' && irrTxt) {
+        more.push(`<p class="mb-1" data-testid="perfIrrLine">Money-weighted (IRR): <strong>${irrTxt} a year</strong>. With less than a year of history it is annualised from a few months, so it swings a lot.</p>`);
+    }
+    const otherWindow = funded ? performanceAllTimeLine(d) : performanceFundedLine(d, period);
+    if (otherWindow) more.push(otherWindow);
+    more.push(`<p class="mt-2 mb-1">"Your money" is <strong>money-weighted</strong>: it counts when you added money, gains on positions you already sold, and dividends. The comparison with the market is <strong>time-weighted</strong>: it measures the holdings as if one euro had been invested from the start, which is how funds and indices report. Total return is the lifetime gain divided by everything you bought, not per year.</p>`);
+    if (funded) {
+        more.push(`<p class="mb-1">The market comparison starts on ${esc(Fmt.date(d.funded_since))}, the first day your investments were worth at least a tenth of today's value. The all-time line above includes the months before, when little money was in.</p>`);
     }
     const note = performanceTimingNote(d);
+    if (note) more.push(`<p class="mb-0">${esc(note)}</p>`);
+
     return `
         <div class="perf-split">
         <section aria-labelledby="perfMoneyHead">
             <h2 class="h6 text-muted mb-2" id="perfMoneyHead">Your money, ${since}</h2>
-            <div class="row g-3 align-items-end mb-1">
-                <div class="col-12 col-md-5">
-                    <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.totalReturn)}">Total return</div>
-                    <div class="display-6 fw-bold font-tabular ${_perfCls(d.total_return_pct)}">${totalTxt}</div>
-                    <div class="small text-muted">Gain ${anFmtEur(d.total_gain_eur)} on everything you bought, incl. ${anFmtEur(d.income_eur)} dividends &amp; interest</div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.irr)}">Per year, money-weighted (IRR)</div>
-                    <div class="fs-5 fw-bold ${_perfCls(d.money_weighted_irr_pct)}">${irrTxt || '—'}</div>
-                </div>
-                <div class="col-6 col-md-2">
-                    <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.invested)}">Invested</div>
-                    <div class="fs-6 fw-semibold">${anFmtEur(d.invested_eur)}</div>
-                </div>
-                <div class="col-6 col-md-2">
-                    <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.netWorth)}">Value now</div>
-                    <div class="fs-6 fw-semibold">${anFmtEur(d.current_value_eur)}</div>
-                </div>
-            </div>
+            ${leadHtml}
+            <div class="small text-muted">${tip('invested', 'Invested')} ${anFmtEur(d.invested_eur)} · ${tip('netWorth', 'value now')} ${anFmtEur(d.current_value_eur)}</div>
         </section>
         <hr class="my-3 perf-split-rule">
         <section aria-labelledby="perfMarketHead">
             <h2 class="h6 text-muted mb-2" id="perfMarketHead">Your investments against the market, ${marketWindow}, time-weighted</h2>
-            <div class="row g-3">
-                <div class="col-6 col-md-3">
-                    <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.periodReturn)}">You</div>
-                    <div class="fs-5 fw-bold ${_perfCls(youPct)}">${periodTxt || '—'}</div>
-                    ${period === 'all' && twrYearTxt ? `<div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.annualisedTwr)}">${twrYearTxt}</div>` : ''}
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="small text-muted text-truncate" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.benchmark)}">${benchName}</div>
-                    <div class="fs-5 fw-bold">${benchTxt || '—'}</div>
-                    <div class="small text-muted">in EUR</div>
-                </div>
-                <div class="col-12 col-md-6">
-                    <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.vsBenchmark)}">Difference</div>
-                    ${diffHtml}
-                </div>
-            </div>
-            ${funded ? performanceAllTimeLine(d) : performanceFundedLine(d, period)}
+            ${diffHtml}
+            ${periodTxt ? vsLine : ''}
         </section>
         </div>
-        <details class="mt-3 small"${performanceNeedsExplaining(d) ? ' open' : ''}>
-            <summary class="text-primary">Why these numbers can disagree</summary>
-            <p class="mt-2 mb-1">The top row is <strong>money-weighted</strong>: it counts when you added money, gains on positions you already sold, and dividends. The comparison with the market is <strong>time-weighted</strong>: it measures the holdings as if one euro had been invested from the start, which is how funds and indices report.</p>
-            ${funded ? `<p class="mb-1">The market comparison starts on ${esc(Fmt.date(d.funded_since))}, the first day your investments were worth at least a tenth of today's value. The all-time line under it includes the months before, when little money was in.</p>` : ''}
-            ${note ? `<p class="mb-0">${esc(note)}</p>` : ''}
+        <details class="mt-3 small" data-testid="perfMore">
+            <summary class="text-primary">More ways to measure this</summary>
+            ${more.join('\n            ')}
         </details>`;
 }
+window.performanceCardHtml = performanceCardHtml;
 
 async function loadAnalyticsPerformance() {
     const body = document.getElementById('anPerformanceBody');
@@ -2205,17 +2293,37 @@ function _attrGain(v) {
     return (n > 0 ? '+' : '') + Fmt.money(n, 'EUR', 2);
 }
 
+// Which rows carry a marker. Decided once for the whole card from the
+// position rows (by_asset): 'none' when every position is priced, 'cost' when
+// cost-valued rows are at most half (mark those, the usual asterisk), and
+// 'priced' when most rows are cost-valued: then an asterisk on nearly every
+// row says nothing, so one banner line covers them and only the priced rows
+// are marked (the smaller set).
+function attributionMarkMode(rows) {
+    const list = (rows || []).filter(r => r && typeof r === 'object');
+    const cost = list.filter(r => r.priced === false).length;
+    if (!cost) return 'none';
+    return cost * 2 > list.length ? 'priced' : 'cost';
+}
+window.attributionMarkMode = attributionMarkMode;
+
 // Compact list rows. labelKey picks the primary label ('symbol', 'asset_type'
 // or 'portfolio'); position rows show the name first and the symbol muted.
-function attributionRowsHtml(rows, labelKey) {
+// mode (attributionMarkMode, default 'cost') picks which rows get a marker.
+function attributionRowsHtml(rows, labelKey, mode) {
     const key = labelKey || 'symbol';
+    const markMode = mode || 'cost';
     if (!rows || !rows.length) return '<div class="text-muted small">None</div>';
     return rows.map(r => {
         const cls = _attrSignCls(r.gain_eur);
         const share = r.contribution_pct != null && !isNaN(parseFloat(r.contribution_pct))
             ? `<div class="small text-muted">${parseFloat(r.contribution_pct).toFixed(2)}% of start</div>` : '';
-        const marker = r.priced === false
-            ? ' <i class="bi bi-asterisk text-warning" title="Valued at cost at a boundary: no stored price"></i>' : '';
+        let marker = '';
+        if (markMode === 'cost' && r.priced === false) {
+            marker = ' <i class="bi bi-asterisk text-warning" role="img" aria-label="Valued at cost" title="Valued at cost at a boundary: no stored price"></i>';
+        } else if (markMode === 'priced' && r.priced === true) {
+            marker = ' <span class="small text-muted pfm-attr-priced" title="Valued at market prices at both ends of the window">priced</span>';
+        }
         // Asset types arrive as codes ('mutual_fund'); show the chart's label.
         const label = r[key] == null ? '—' : (key === 'asset_type' ? vizTypeLabel(r[key]) : r[key]);
         // Positions: the name first, the ticker or ISIN muted after it.
@@ -2230,15 +2338,30 @@ function attributionRowsHtml(rows, labelKey) {
 }
 window.attributionRowsHtml = attributionRowsHtml;
 
+// One line above the lists when most positions are valued at cost
+// (mode 'priced'); '' otherwise.
+function attributionCostBannerHtml(rows, mode) {
+    if (mode !== 'priced') return '';
+    const list = (rows || []).filter(r => r && typeof r === 'object');
+    const all = list.length && list.every(r => r.priced === false);
+    const text = all
+        ? 'No position has a stored price at the start or end of this window, so every contribution is measured from cost.'
+        : 'Most positions have no stored price at the start or end of this window, so their contribution is measured from cost. Rows marked “priced” use market prices at both ends.';
+    return `<p class="small text-muted mb-2" data-testid="attrCostBanner"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>${text}</p>`;
+}
+window.attributionCostBannerHtml = attributionCostBannerHtml;
+
 // Footnote for positions with no stored price at a window boundary: one
 // short line, the identifiers behind a <details> so a long list does not
-// push the card down.
-function attributionUnpricedHtml(unpriced) {
+// push the card down. The asterisk ties it to the row markers, so it is
+// left out when the rows carry no asterisk (mode 'priced').
+function attributionUnpricedHtml(unpriced, mode) {
     const list = (unpriced || []).filter(x => x != null && x !== '');
     if (!list.length) return '';
     const n = list.length;
+    const icon = mode === 'priced' ? '' : '<i class="bi bi-asterisk text-warning me-1"></i>';
     return `<details class="small text-muted mt-3">
-            <summary><i class="bi bi-asterisk text-warning me-1"></i>${n} position${n === 1 ? '' : 's'} valued at cost (no stored price at the start or end of this period)</summary>
+            <summary>${icon}${n} position${n === 1 ? '' : 's'} valued at cost (no stored price at the start or end of this period)</summary>
             <div class="mt-1 text-break">${list.map(x => esc(x)).join(', ')}</div>
         </details>`;
 }
@@ -2253,7 +2376,8 @@ function attributionHtml(d) {
     const ret = t.return_pct != null && !isNaN(parseFloat(t.return_pct))
         ? `${parseFloat(t.return_pct) > 0 ? '+' : ''}${parseFloat(t.return_pct).toFixed(2)}%` : 'n/a';
     const retCls = t.return_pct != null ? _attrSignCls(t.return_pct) : 'text-muted';
-    const unpriced = attributionUnpricedHtml(d.unpriced);
+    const mode = attributionMarkMode(d.by_asset);
+    const unpriced = attributionUnpricedHtml(d.unpriced, mode);
     return `
         <div class="d-flex flex-wrap align-items-baseline gap-x-3 mb-3" style="column-gap:1.5rem;row-gap:.25rem;">
             <div><span class="fs-4 fw-bold ${_attrSignCls(t.gain_eur)}">${Fmt.amt(esc(_attrGain(t.gain_eur)))}</span>
@@ -2262,11 +2386,12 @@ function attributionHtml(d) {
             <div class="small text-muted">Income ${Fmt.amt(esc(Fmt.money(t.income_eur, 'EUR', 2)))}</div>
             <div class="small text-muted">${esc(Fmt.date(p.start))} – ${esc(Fmt.date(p.end))}</div>
         </div>
+        ${attributionCostBannerHtml(d.by_asset, mode)}
         <div class="row g-3">
-            <div class="col-12 col-md-6 pfm-wide-quarter"><h2 class="h6 small text-uppercase text-muted">Top contributors</h2>${attributionRowsHtml(d.top_contributors, 'symbol')}</div>
-            <div class="col-12 col-md-6 pfm-wide-quarter"><h2 class="h6 small text-uppercase text-muted">Top detractors</h2>${attributionRowsHtml(d.top_detractors, 'symbol')}</div>
-            <div class="col-12 col-md-6 pfm-wide-quarter"><h2 class="h6 small text-uppercase text-muted">By asset type</h2>${attributionRowsHtml(d.by_type, 'asset_type')}</div>
-            <div class="col-12 col-md-6 pfm-wide-quarter"><h2 class="h6 small text-uppercase text-muted">By broker</h2>${attributionRowsHtml(d.by_portfolio, 'portfolio')}</div>
+            <div class="col-12 col-md-6 pfm-wide-quarter"><h2 class="h6 small text-uppercase text-muted">Top contributors</h2>${attributionRowsHtml(d.top_contributors, 'symbol', mode)}</div>
+            <div class="col-12 col-md-6 pfm-wide-quarter"><h2 class="h6 small text-uppercase text-muted">Top detractors</h2>${attributionRowsHtml(d.top_detractors, 'symbol', mode)}</div>
+            <div class="col-12 col-md-6 pfm-wide-quarter"><h2 class="h6 small text-uppercase text-muted">By asset type</h2>${attributionRowsHtml(d.by_type, 'asset_type', mode)}</div>
+            <div class="col-12 col-md-6 pfm-wide-quarter"><h2 class="h6 small text-uppercase text-muted">By broker</h2>${attributionRowsHtml(d.by_portfolio, 'portfolio', mode)}</div>
         </div>${unpriced}`;
 }
 window.attributionHtml = attributionHtml;
