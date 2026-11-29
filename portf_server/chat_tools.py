@@ -1319,6 +1319,8 @@ def _get_diagnostics(db: Database) -> str:
             "stale_count": fresh.get("stale_count"),
             "stale": fresh.get("stale", [])[:15],
         }
+        # Daily value history: days written before a later import/edit.
+        out["snapshot_history"] = fresh.get("history")
     except Exception as e:
         out["price_data"] = {"error": str(e)}
 

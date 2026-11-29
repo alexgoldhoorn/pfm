@@ -4,6 +4,7 @@ Analytics Router — dividends, performance, net-worth history, tax estimate.
 
 import logging
 import math
+import os
 import statistics
 import threading
 from collections import defaultdict
@@ -30,11 +31,15 @@ from portf_manager.services.performance import (
     DEFAULT_BENCHMARK,
     PERFORMANCE_BENCHMARKS,
     benchmark_info,
+    benchmark_return_from,
     compute_performance,
+    funded_since,
     lifetime_twr,
     portfolio_totals,
+    snapshot_history_check,
     to_eur_closes,
     to_eur_transactions,
+    twr_from,
 )
 from portf_manager.services import inflation
 from portf_manager.services.attribution import compute_attribution
@@ -53,7 +58,10 @@ from portf_manager.services.risk_metrics import (
 from portf_manager.tax_calculator import TaxCalculator
 from portf_manager.positions import compute_positions
 from portf_manager.cache import cached
-from portf_manager.services.price_updater import _CRYPTO_YF_OVERRIDES
+from portf_manager.services.price_updater import (
+    _CRYPTO_YF_OVERRIDES,
+    yahoo_priceable,
+)
 from portf_manager import market
 
 from ..auth_middleware import APIKeyManager, require_api_key
@@ -426,6 +434,7 @@ def get_performance(
 
     benchmark_ret = None
     info = benchmark_info(benchmark)
+    closes: list = []
     if start is not None:
         try:
             closes, info = _benchmark_closes_eur(db, benchmark, start)
@@ -433,6 +442,26 @@ def get_performance(
                 benchmark_ret = round((closes[-1][1] / closes[0][1] - 1) * 100, 2)
         except Exception as e:
             logger.warning(f"Benchmark fetch failed: {e}")
+
+    # "Since funded": from the first day the value reached FUNDED_THRESHOLD of
+    # today's. Only when the history reaches back to inception (twr_total set),
+    # or the first day found could be later than the real one.
+    funded = (
+        funded_since(snapshots, perf["current_value_eur"])
+        if twr_total is not None
+        else None
+    )
+    funded_twr = funded_annual = funded_bench = None
+    if funded:
+        funded_twr, funded_annual = twr_from(snapshots, realised_by_day, funded)
+        try:
+            # Benchmark closes from inception are the same cached series the
+            # "all" period uses; slice them from the funded day.
+            if (period or "all").lower() != "all" or not closes:
+                closes, _ = _benchmark_closes_eur(db, benchmark, inception)
+            funded_bench = benchmark_return_from(closes, funded)
+        except Exception as e:
+            logger.warning(f"Benchmark fetch (since funded) failed: {e}")
 
     return {
         **perf,
@@ -444,6 +473,10 @@ def get_performance(
         "benchmark_label": info["label"],
         "benchmark_total_return": info["total_return"],
         "benchmark_return_pct": benchmark_ret,
+        "funded_since": funded,
+        "funded_twr_pct": funded_twr,
+        "funded_twr_annualised_pct": funded_annual,
+        "funded_benchmark_return_pct": funded_bench,
     }
 
 
@@ -705,9 +738,10 @@ def take_snapshot(
     txs = [t for t in db.get_all_transactions() if t.get("transaction_date")]
     assets = {a["id"]: a for a in db.get_all_assets(active_only=False)}
 
+    # No stored price → None: the position counts at cost, as in the backfill.
     def price_of(aid):
         row = db.get_latest_price(aid)
-        return float(row["price"]) if row else 0.0
+        return float(row["price"]) if row else None
 
     value, cost = portfolio_totals(
         txs,
@@ -721,7 +755,30 @@ def take_snapshot(
         "date": date.today().isoformat(),
         "total_value_eur": round(value, 2),
         "total_cost_eur": round(cost, 2),
+        "history_repair": _heal_history(db),
     }
+
+
+def _heal_history(db) -> Optional[str]:
+    """Start a history repair when past transactions changed since the last one.
+
+    Called after the daily snapshot (the price cron). Returns the date the
+    repair recomputes from, or None when there was nothing to do. Never
+    raises: the snapshot itself was already recorded. ``PORTF_HISTORY_AUTOREPAIR=0``
+    turns it off (the unit tests do, so no background thread outlives a test).
+    """
+    if os.getenv("PORTF_HISTORY_AUTOREPAIR", "1") == "0":
+        return None
+    try:
+        dirty = db.get_history_dirty()
+        if not dirty:
+            return None
+        if _start_backfill(db, force=False):
+            return dirty["from"]
+        return None
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"History repair not started: {e}")
+        return None
 
 
 # ── Historical net-worth backfill ──────────────────────────────────────────────
@@ -741,6 +798,14 @@ _BACKFILL: dict = {
 
 
 def _yf_symbol(asset: dict) -> str:
+    """Yahoo ticker for *asset*, or "" when Yahoo must not be asked.
+
+    Bond, cash and manual-price assets without an explicit ``ticker`` return
+    "" (see ``price_updater.yahoo_priceable``): their symbols can match an
+    unrelated Yahoo ticker.
+    """
+    if not yahoo_priceable(asset):
+        return ""
     sym = asset.get("symbol", "")
     if asset.get("asset_type") == "crypto":
         yf_ticker, _ = _CRYPTO_YF_OVERRIDES.get(sym, (f"{sym}-EUR", "EUR"))
@@ -749,19 +814,44 @@ def _yf_symbol(asset: dict) -> str:
     return asset.get("ticker") or sym
 
 
+_BACKFILL_LOCK = threading.Lock()
+
+
+def _start_backfill(db, force: bool = False) -> bool:
+    """Start ``_run_backfill`` in a background thread unless one is running.
+
+    Returns:
+        True when a new run was started.
+    """
+    with _BACKFILL_LOCK:
+        if _BACKFILL["running"]:
+            return False
+        _BACKFILL.update(running=True, error=None, done=0, added=0)
+    threading.Thread(target=_run_backfill, args=(db, force), daemon=True).start()
+    return True
+
+
 def _run_backfill(db, force: bool = False) -> None:
     """Rebuild daily snapshots from transactions, stored and Yahoo prices.
 
     Prices: the app's own stored price for the day wins (it is what the daily
     cron recorded), then the Yahoo close, then the last earlier price of
-    either kind; with none at all the position is valued at cost. Value uses
-    the day's FX rate; cost uses each trade's own date (see
+    either kind; with none at all the position is valued at cost. Yahoo is
+    asked only for market-traded, auto-priced assets (``yahoo_priceable``).
+    Value uses the day's FX rate; cost uses each trade's own date (see
     ``performance.portfolio_totals``), the same as the live snapshot.
+
+    Without *force* it fills missing days, and recomputes every day from the
+    pending repair mark (``Database.mark_history_dirty``) on. The mark is
+    cleared only after a successful run, and only if no newer mark arrived.
     """
     try:
         _BACKFILL.update(running=True, error=None, done=0, added=0)
+        dirty = db.get_history_dirty()
         txs = [t for t in db.get_all_transactions() if t.get("transaction_date")]
         if not txs:
+            if dirty:
+                db.clear_history_dirty(dirty["raw"])
             _BACKFILL.update(running=False, message="No transactions to backfill.")
             return
 
@@ -784,6 +874,9 @@ def _run_backfill(db, force: bool = False) -> None:
             merged: dict[str, float] = {}
             try:
                 yfsym = _yf_symbol(a)
+                if not yfsym:
+                    # Bond, cash or manual-price asset: stored prices only.
+                    raise LookupError("not priced from Yahoo")
                 ticker = yf.Ticker(yfsym)
                 h = ticker.history(start=start_d, end=today + timedelta(days=1))
                 # A failed currency lookup raises here, so the Yahoo history is
@@ -794,6 +887,8 @@ def _run_backfill(db, force: bool = False) -> None:
                     merged[idx.date().isoformat()] = float(row["Close"]) / (
                         100.0 if gbx else 1.0
                     )
+            except LookupError:
+                merged = {}
             except Exception as e:
                 merged = {}
                 logger.warning(
@@ -819,8 +914,13 @@ def _run_backfill(db, force: bool = False) -> None:
             return price
 
         existing = (
-            set() if force else {d10(s["snapshot_date"]) for s in db.get_snapshots()}
+            set()
+            if force
+            else {d10(s["snapshot_date"]) for s in db.get_snapshots(limit=100_000)}
         )
+        if dirty:
+            # Days from the repair mark on were written with an older trade set.
+            existing = {ds for ds in existing if ds < dirty["from"]}
         _BACKFILL.update(message="Computing daily snapshots…")
         added = 0
         d = start_d
@@ -838,6 +938,8 @@ def _run_backfill(db, force: bool = False) -> None:
                 added += 1
                 _BACKFILL.update(added=added)
             d += timedelta(days=1)
+        if dirty:
+            db.clear_history_dirty(dirty["raw"])
         _BACKFILL.update(
             running=False, message=f"Backfilled {added} day(s) of history."
         )
@@ -853,9 +955,8 @@ async def backfill_snapshots(
     api_key_info: dict = Depends(_auth),
 ) -> dict:
     """Start a background reconstruction of historical net-worth snapshots."""
-    if _BACKFILL["running"]:
+    if not _start_backfill(db, force):
         return {"status": "running", **_BACKFILL}
-    threading.Thread(target=_run_backfill, args=(db, force), daemon=True).start()
     return {"status": "started"}
 
 
@@ -1389,11 +1490,35 @@ def compute_data_freshness(db: Database, stale_days: int = 4) -> dict:
         "checked": checked,
         "stale_count": len(stale),
         "stale": stale,
+        "history": history_consistency(db),
     }
 
 
+def history_consistency(db: Database) -> Optional[dict]:
+    """Read-only check of the stored daily snapshot history.
+
+    Counts days whose stored cost differs from the cost recomputed from the
+    current transactions by more than 1 % (written before a later import or
+    edit), days missing in the series, and the pending repair mark. None when
+    the check itself fails (it must never break the freshness report).
+    """
+    try:
+        txs = [t for t in db.get_all_transactions() if t.get("transaction_date")]
+        out = snapshot_history_check(
+            db.get_snapshots(limit=100_000),
+            txs,
+            to_eur_transactions(txs, _fx_on_db(db)),
+        )
+        dirty = db.get_history_dirty()
+        out["repair_pending_from"] = dirty["from"] if dirty else None
+        return out
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"Snapshot history check failed: {e}")
+        return None
+
+
 @router.get("/data-freshness")
-async def get_data_freshness(
+def get_data_freshness(
     stale_days: int = Query(
         4,
         description=(
@@ -1410,6 +1535,8 @@ async def get_data_freshness(
     and any currently-held auto-priced assets whose price has gone stale (or was
     never available). Manual-price assets (auto_price=0) are excluded from the
     stale check since their prices are intentionally hand-maintained.
+    ``history`` adds a read-only consistency check of the daily snapshots.
+    Plain ``def``: the check may look up historical FX rates.
     """
     return compute_data_freshness(db, stale_days)
 

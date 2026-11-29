@@ -92,6 +92,24 @@ test("performanceCardHtml: the why-section opens itself; headings are h5", () =>
     assert.match(close, /<h5 [^>]*id="perfMoneyHead"/);
 });
 
+test("performanceFundedLine: only for All and when funded well after inception", () => {
+    if (!w.METRIC_HELP) w.METRIC_HELP = {};
+    const d = {
+        inception_date: "2025-01-02", funded_since: "2025-06-10",
+        funded_twr_pct: 20.5, funded_twr_annualised_pct: 13.2, funded_benchmark_return_pct: 18,
+    };
+    const line = w.performanceFundedLine(d, "all");
+    assert.match(line, /when most of the money arrived/);
+    assert.match(line, /\+20\.50%/);
+    assert.match(line, /\+13\.2% a year/);
+    assert.match(line, /benchmark <span class="fw-semibold">\+18\.00%/);
+    assert.equal(w.performanceFundedLine(d, "ytd"), "");
+    assert.equal(w.performanceFundedLine({ ...d, funded_since: "2025-02-01" }, "all"), "");
+    assert.equal(w.performanceFundedLine({ ...d, funded_twr_pct: null }, "all"), "");
+    const base = { total_return_pct: 5, total_gain_eur: 10, income_eur: 1, invested_eur: 100, current_value_eur: 110 };
+    assert.match(w.performanceCardHtml({ ...base, ...d }, "all", "SPY"), /perfFundedLine/);
+});
+
 // ── Raw codes ───────────────────────────────────────────────────────────────
 
 test("spCategoryLabel: the catch-all reads as a word, other names unchanged", () => {

@@ -64,6 +64,17 @@ def performance(period: str = "all", benchmark: str = "VWCE.DE") -> str:
         if br is not None
         else f"  Benchmark (EUR):  n/a  [{bname}]"
     )
+    funded = data.get("funded_since")
+    ftwr = data.get("funded_twr_pct")
+    if funded and ftwr is not None and funded != data.get("inception_date"):
+        fann = data.get("funded_twr_annualised_pct")
+        fbr = data.get("funded_benchmark_return_pct")
+        lines.append(
+            f"  TWR since funded: {ftwr:+.2f}%"
+            + (f" ({fann:+.2f}%/yr)" if fann is not None else "")
+            + f"  benchmark {'n/a' if fbr is None else f'{fbr:+.2f}%'}"
+            + f"  [from {funded}, first day the value reached 10% of today's]"
+        )
     if period == "all":
         lines.extend(_progress_lines(benchmark))
     return "\n".join(lines)
@@ -482,6 +493,17 @@ def data_freshness(stale_days: int = 4) -> str:
     age_str = f" ({float(age):.1f}h ago)" if age is not None else ""
     lines.append(f"  Last price refresh: {last}{age_str}")
     lines.append(f"  Prices as of:       {str(data.get('prices_as_of') or '?')[:10]}")
+
+    hist = data.get("history")
+    if hist:
+        line = (
+            f"  Daily history:      {hist.get('stale_days', 0)} of"
+            f" {hist.get('checked_days', 0)} days stale (cost off by"
+            f" >{hist.get('tolerance_pct', 1)}%), {hist.get('missing_days', 0)} missing"
+        )
+        if hist.get("repair_pending_from"):
+            line += f"; repair pending from {hist['repair_pending_from']}"
+        lines.append(line)
 
     checked = data.get("checked") or 0
     threshold = data.get("stale_days_threshold", stale_days)

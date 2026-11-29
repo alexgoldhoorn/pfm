@@ -2970,6 +2970,81 @@ class Database:
             "DELETE FROM app_settings WHERE key = ?", (key,), write=True
         )
 
+    # ── Snapshot-history repair mark ───────────────────────────────────────
+    # A transaction written, edited or deleted with a date before today makes
+    # every stored daily snapshot from that date on stale. The earliest such
+    # date is kept in app_settings as "YYYY-MM-DD|<stamp>"; the next history
+    # backfill recomputes from it and clears the mark only if it is unchanged
+    # (the stamp changes on every mark), so an edit made during the rebuild is
+    # never lost.
+    HISTORY_DIRTY_KEY = "history_dirty_from"
+
+    def mark_history_dirty(self, *days: Any) -> None:
+        """Record that snapshots from the earliest of *days* on are stale.
+
+        Dates from today on are ignored (today's snapshot is rewritten by the
+        daily cron). Never raises: a failure is logged and the write that
+        triggered it still succeeds.
+
+        Args:
+            days: transaction dates (``YYYY-MM-DD...`` strings or dates).
+        """
+        today = date.today().isoformat()
+        valid = []
+        for d in days:
+            ds = str(d or "")[:10]
+            try:
+                datetime.strptime(ds, "%Y-%m-%d")
+            except ValueError:
+                continue
+            if ds < today:
+                valid.append(ds)
+        if not valid:
+            return
+        value = f"{min(valid)}|{datetime.now(timezone.utc).isoformat()}"
+        try:
+            # One atomic upsert: keep the earlier date, always take the new
+            # stamp, so concurrent marks can't overwrite an earlier date.
+            self._settings_query(
+                """
+                INSERT INTO app_settings (key, value, updated_at)
+                VALUES (?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(key) DO UPDATE SET
+                    value = CASE
+                        WHEN substr(excluded.value, 1, 10)
+                             < substr(app_settings.value, 1, 10)
+                        THEN excluded.value
+                        ELSE substr(app_settings.value, 1, 10)
+                             || substr(excluded.value, 11)
+                    END,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                (self.HISTORY_DIRTY_KEY, value),
+                write=True,
+            )
+        except Exception as e:  # noqa: BLE001
+            self.logger.warning(f"Could not mark snapshot history dirty: {e}")
+
+    def get_history_dirty(self) -> Optional[Dict[str, str]]:
+        """The pending repair mark as ``{"from": date, "raw": stored value}``."""
+        raw = self.get_setting(self.HISTORY_DIRTY_KEY)
+        if not raw:
+            return None
+        return {"from": raw[:10], "raw": raw}
+
+    def clear_history_dirty(self, raw: str) -> bool:
+        """Clear the repair mark only if it still holds *raw*.
+
+        Returns:
+            True when the mark was cleared, False when a newer mark arrived.
+        """
+        rows = self._settings_query(
+            "DELETE FROM app_settings WHERE key = ? AND value = ? RETURNING key",
+            (self.HISTORY_DIRTY_KEY, raw),
+            write=True,
+        )
+        return bool(rows)
+
     def list_settings(self, prefix: str) -> Dict[str, str]:
         """Return every setting whose key starts with *prefix* as {key: value}."""
         rows = self._settings_query(
@@ -4650,7 +4725,8 @@ class Database:
                 ),
             )
             conn.commit()
-            return cursor.lastrowid
+        self.mark_history_dirty(transaction_date)
+        return cursor.lastrowid
 
     # Explicit column list for transaction queries so COALESCE(t.currency, a.currency)
     # is not shadowed by t.* (sqlite3.Row dict uses the first occurrence of a column name).
@@ -4758,30 +4834,55 @@ class Database:
             set_clause = ", ".join(f"{field} = ?" for field in update_fields.keys())
             values = list(update_fields.values()) + [transaction_id]
 
+            before = conn.execute(
+                "SELECT transaction_date FROM transactions WHERE id = ?",
+                (transaction_id,),
+            ).fetchone()
             cursor = conn.execute(
                 f"UPDATE transactions SET {set_clause} WHERE id = ?", values
             )
             conn.commit()
-            return cursor.rowcount > 0
+            changed = cursor.rowcount > 0
+        if changed:
+            self.mark_history_dirty(
+                before["transaction_date"] if before else None,
+                update_fields.get("transaction_date"),
+            )
+        return changed
 
     def delete_transaction(self, transaction_id: int) -> bool:
         """Delete transaction."""
         with self.get_connection() as conn:
+            before = conn.execute(
+                "SELECT transaction_date FROM transactions WHERE id = ?",
+                (transaction_id,),
+            ).fetchone()
             cursor = conn.execute(
                 "DELETE FROM transactions WHERE id = ?", (transaction_id,)
             )
             conn.commit()
-            return cursor.rowcount > 0
+            deleted = cursor.rowcount > 0
+        if deleted and before:
+            self.mark_history_dirty(before["transaction_date"])
+        return deleted
 
     def delete_transactions_by_portfolio(self, portfolio_id: int) -> int:
         """Delete all transactions for a portfolio. Returns number of deleted rows."""
         with self.get_connection() as conn:
+            first = conn.execute(
+                "SELECT MIN(transaction_date) AS d FROM transactions "
+                "WHERE portfolio_id = ?",
+                (portfolio_id,),
+            ).fetchone()
             cursor = conn.execute(
                 "DELETE FROM transactions WHERE portfolio_id = ?",
                 (portfolio_id,),
             )
             conn.commit()
-            return cursor.rowcount
+            deleted = cursor.rowcount
+        if deleted and first:
+            self.mark_history_dirty(first["d"])
+        return deleted
 
     def delete_bookings_by_portfolio(self, portfolio_id: int) -> int:
         """Delete all bookings for a portfolio. Returns number of deleted rows."""

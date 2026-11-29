@@ -136,6 +136,14 @@ def _fast_password_hash():
 
 
 @pytest.fixture(autouse=True)
+def _no_history_autorepair(monkeypatch):
+    """The daily snapshot would start a background history repair after a
+    past-dated transaction; that thread would outlive the test (and try
+    Yahoo). Tests of the repair call it directly."""
+    monkeypatch.setenv("PORTF_HISTORY_AUTOREPAIR", "0")
+
+
+@pytest.fixture(autouse=True)
 def _no_llm_retry_sleep(monkeypatch):
     """LLM retries keep their attempts but don't wait between them."""
     monkeypatch.setenv("PORTF_LLM_RETRY_DELAY", "0")

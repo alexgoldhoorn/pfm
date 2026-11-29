@@ -401,3 +401,47 @@ def test_data_freshness_reports_error_on_failure():
     with patch("pfm_mcp.client._get", side_effect=urllib.error.URLError("boom")):
         result = analytics.data_freshness()
     assert "Error fetching data freshness:" in result
+
+
+def test_performance_reports_twr_since_funded():
+    payload = {
+        "period_return_pct": -14.0,
+        "inception_date": "2024-12-05",
+        "funded_since": "2025-06-10",
+        "funded_twr_pct": 20.0,
+        "funded_twr_annualised_pct": 13.5,
+        "funded_benchmark_return_pct": 18.0,
+    }
+    with patch("pfm_mcp.client._get", return_value=reply(payload)):
+        result = analytics.performance(period="ytd")
+    assert "TWR since funded: +20.00% (+13.50%/yr)  benchmark +18.00%" in result
+    assert "from 2025-06-10" in result
+
+
+def test_performance_omits_funded_line_when_it_is_inception():
+    payload = {
+        "inception_date": "2025-01-02",
+        "funded_since": "2025-01-02",
+        "funded_twr_pct": 5.0,
+    }
+    with patch("pfm_mcp.client._get", return_value=reply(payload)):
+        result = analytics.performance(period="ytd")
+    assert "since funded" not in result
+
+
+def test_data_freshness_reports_history_check():
+    payload = {
+        "checked": 2,
+        "stale": [],
+        "history": {
+            "checked_days": 700,
+            "stale_days": 12,
+            "missing_days": 1,
+            "tolerance_pct": 1.0,
+            "repair_pending_from": "2025-09-01",
+        },
+    }
+    with patch("pfm_mcp.client._get", return_value=reply(payload)):
+        result = analytics.data_freshness()
+    assert "12 of 700 days stale" in result
+    assert "repair pending from 2025-09-01" in result

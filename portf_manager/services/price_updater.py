@@ -43,6 +43,39 @@ def yahoo_symbol_for(asset: Optional[dict], symbol: str) -> str:
     return symbol
 
 
+# Asset types quoted on an exchange or a data feed Yahoo carries. Bonds and cash
+# (P2P loans, deposits, savings) are not: a bond's symbol or ISIN can match an
+# unrelated Yahoo ticker, which once injected a fake one-day +23.6 % gain into a
+# history rebuild. Those are priced from stored prices only, unless the asset
+# carries an explicit Yahoo ``ticker``.
+YAHOO_PRICED_TYPES = frozenset(
+    {"stock", "etf", "index", "crypto", "commodity", "mutual_fund"}
+)
+
+
+def yahoo_priceable(asset: Optional[dict]) -> bool:
+    """True when Yahoo should be asked for this asset's price.
+
+    The asset must be auto-priced (``auto_price`` not 0) and either of a
+    market-traded type (:data:`YAHOO_PRICED_TYPES`) or carry an explicit
+    ``ticker``. Manual-price, bond and cash assets use stored prices only.
+
+    Args:
+        asset: The stored asset row, or None.
+
+    Returns:
+        Whether a Yahoo lookup is meaningful for the asset.
+    """
+    if not asset:
+        return False
+    auto = asset.get("auto_price", 1)
+    if auto is not None and not int(auto):
+        return False
+    if (asset.get("ticker") or "").strip():
+        return True
+    return (asset.get("asset_type") or "").lower() in YAHOO_PRICED_TYPES
+
+
 def _today() -> date:
     """Today's date; a seam so tests can move the clock."""
     return date.today()
@@ -166,8 +199,10 @@ def run_price_update(
             a for s in symbols if (a := db.get_asset_by_symbol(s.upper()))
         ]
     else:
+        # Same rule as the history rebuild: a bond or cash asset without an
+        # explicit ticker is never sent to Yahoo, even when auto-priced.
         assets_to_update = [
-            a for a in db.get_all_assets(active_only=True) if a.get("auto_price", 1)
+            a for a in db.get_all_assets(active_only=True) if yahoo_priceable(a)
         ]
 
     updated_count = 0

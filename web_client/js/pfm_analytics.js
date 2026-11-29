@@ -1846,6 +1846,24 @@ function performanceNeedsExplaining(d) {
 }
 window.performanceNeedsExplaining = performanceNeedsExplaining;
 
+// "Since funded" line under the market row. The backend's funded_since is the
+// first day the portfolio's value reached 10% of today's; the time-weighted
+// figures from there leave out a small early base. Shown only when that day is
+// more than PERF_FUNDED_MIN_GAP_DAYS after inception (closer, it says the same
+// as since-inception) and only for the All period. Returns '' otherwise.
+const PERF_FUNDED_MIN_GAP_DAYS = 60;
+function performanceFundedLine(d, period) {
+    if (!d || period !== 'all' || !d.funded_since || !d.inception_date) return '';
+    const you = _perfPct(d.funded_twr_pct, 2);
+    if (!you) return '';
+    const gap = (Date.parse(d.funded_since) - Date.parse(d.inception_date)) / 86400000;
+    if (!(gap > PERF_FUNDED_MIN_GAP_DAYS)) return '';
+    const perYear = _perfPct(d.funded_twr_annualised_pct, 1, ' a year');
+    const bench = _perfPct(d.funded_benchmark_return_pct, 2) || '—';
+    return `<div class="small text-muted mt-2" data-testid="perfFundedLine">Since ${esc(Fmt.date(d.funded_since))} (when most of the money arrived): you <span class="fw-semibold ${_perfCls(d.funded_twr_pct)}">${you}</span>${perYear ? ` (${perYear})` : ''}, benchmark <span class="fw-semibold">${bench}</span>.</div>`;
+}
+window.performanceFundedLine = performanceFundedLine;
+
 // Analytics Performance card. Two clearly separated questions, each with its
 // method named: "how did my money do" (lifetime, money-weighted) and "how did
 // the investments do against the market" (selected window, time-weighted).
@@ -1912,6 +1930,7 @@ function performanceCardHtml(d, period, benchmark) {
                     ${diffHtml}
                 </div>
             </div>
+            ${performanceFundedLine(d, period)}
         </section>
         <details class="mt-3 small"${performanceNeedsExplaining(d) ? ' open' : ''}>
             <summary class="text-primary">Why these numbers can disagree</summary>

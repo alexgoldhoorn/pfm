@@ -79,6 +79,14 @@ PERFORMANCE_BENCHMARKS: dict[str, dict[str, Any]] = {
 }
 DEFAULT_BENCHMARK = "VWCE.DE"
 
+# "Since funded" TWR: it starts on the first day the portfolio's value reached
+# this fraction of its current value, so a tiny early base (a first small
+# position that moved a lot) doesn't dominate the time-weighted figure.
+FUNDED_THRESHOLD = 0.10
+# The UI shows the since-funded line only when it starts this many days or more
+# after inception; closer than that it says the same as since-inception.
+FUNDED_MIN_GAP_DAYS = 60
+
 
 def benchmark_info(ticker: str, currency: Optional[str] = None) -> dict[str, Any]:
     """Label, currency and total-return flag for a benchmark ticker.
@@ -159,6 +167,84 @@ def portfolio_totals(
     return value, cost
 
 
+# A stored snapshot whose cost differs from the cost recomputed from today's
+# transactions by more than this share was written before a later import or
+# edit (see ``Database.mark_history_dirty``).
+STALE_COST_TOLERANCE = 0.01
+
+
+def snapshot_history_check(
+    snapshots: list[dict],
+    transactions: list[dict],
+    eur_transactions: list[dict],
+    tolerance: float = STALE_COST_TOLERANCE,
+) -> dict[str, Any]:
+    """Read-only consistency check of the stored daily snapshots.
+
+    Recomputes each day's EUR cost basis from the current transactions (cost
+    needs no prices) and counts the days whose stored cost differs by more
+    than *tolerance*, plus calendar days missing between the first and last
+    snapshot.
+
+    Args:
+        snapshots: stored ``{snapshot_date, total_cost_eur, ...}`` rows.
+        transactions: dated transactions in their own currencies.
+        eur_transactions: the same rows from :func:`to_eur_transactions`.
+        tolerance: relative cost difference that counts as stale.
+
+    Returns:
+        ``checked_days``, ``stale_days``, ``first_stale_date``,
+        ``missing_days`` and ``tolerance_pct``.
+    """
+    ordered = sorted(snapshots, key=lambda s: _d10(s["snapshot_date"]))
+    pairs = sorted(
+        zip(transactions, eur_transactions),
+        key=lambda p: _d10(p[0].get("transaction_date")),
+    )
+    tx_dates = sorted({_d10(t.get("transaction_date")) for t, _ in pairs})
+    # Cost only changes on a trade date, so compute it once per trade date.
+    cost_on: dict[str, float] = {}
+    for day in tx_dates:
+        upto = [p for p in pairs if _d10(p[0].get("transaction_date")) <= day]
+        _, cost = portfolio_totals(
+            [t for t, _ in upto],
+            [e for _, e in upto],
+            lambda aid: None,
+            lambda aid: "EUR",
+            lambda cur: 1.0,
+        )
+        cost_on[day] = cost
+
+    stale = 0
+    first_stale: Optional[str] = None
+    idx = -1
+    for snap in ordered:
+        day = _d10(snap["snapshot_date"])
+        while idx + 1 < len(tx_dates) and tx_dates[idx + 1] <= day:
+            idx += 1
+        expected = cost_on[tx_dates[idx]] if idx >= 0 else 0.0
+        stored = float(snap.get("total_cost_eur") or 0)
+        base = max(abs(expected), abs(stored))
+        if base > 0 and abs(stored - expected) / base > tolerance:
+            stale += 1
+            first_stale = first_stale or day
+
+    missing = 0
+    if len(ordered) >= 2:
+        span = (
+            date.fromisoformat(_d10(ordered[-1]["snapshot_date"]))
+            - date.fromisoformat(_d10(ordered[0]["snapshot_date"]))
+        ).days + 1
+        missing = max(0, span - len({_d10(s["snapshot_date"]) for s in ordered}))
+    return {
+        "checked_days": len(ordered),
+        "stale_days": stale,
+        "first_stale_date": first_stale,
+        "missing_days": missing,
+        "tolerance_pct": round(tolerance * 100, 2),
+    }
+
+
 def money_weighted_irr(
     cash_flows: list[tuple[date, float]],
     final_value: float,
@@ -219,24 +305,103 @@ def lifetime_twr(
         inception: date of the first transaction.
         today: reference date (defaults to today).
     """
-    from portf_manager.services.risk_metrics import (
-        MIN_ANNUALISE_DAYS,
-        flow_adjusted_returns,
-    )
-
     if inception is None or len(snapshots) < 2:
         return None, None
     ordered = sorted(snapshots, key=lambda s: _d10(s["snapshot_date"]))
     first = date.fromisoformat(_d10(ordered[0]["snapshot_date"]))
     if (first - inception).days > 10:
         return None, None
+    return _chained_twr(ordered, realised)
+
+
+def _chained_twr(
+    ordered: list[dict], realised: dict[str, float]
+) -> tuple[Optional[float], Optional[float]]:
+    """``(total %, annualised %)`` of chained flow-adjusted daily returns.
+
+    Args:
+        ordered: snapshots sorted by date, at least two.
+        realised: realised EUR gain per day.
+    """
+    from portf_manager.services.risk_metrics import (
+        MIN_ANNUALISE_DAYS,
+        flow_adjusted_returns,
+    )
+
+    if len(ordered) < 2:
+        return None, None
     growth = math.prod(1 + r for _, r in flow_adjusted_returns(ordered, realised))
     total = round((growth - 1) * 100, 2)
+    first = date.fromisoformat(_d10(ordered[0]["snapshot_date"]))
     last = date.fromisoformat(_d10(ordered[-1]["snapshot_date"]))
     span = (last - first).days
     if span < MIN_ANNUALISE_DAYS or growth <= 0:
         return total, None
     return total, round((growth ** (365.25 / span) - 1) * 100, 2)
+
+
+def funded_since(
+    snapshots: list[dict],
+    current_value: float,
+    threshold: float = FUNDED_THRESHOLD,
+) -> Optional[str]:
+    """First day the portfolio's value reached *threshold* × its current value.
+
+    Before that day the portfolio was a small fraction of what it is now, yet
+    a since-inception TWR weights those months as fully as the later ones.
+    Starting the TWR here answers "how have my investments done since most of
+    the money arrived".
+
+    Args:
+        snapshots: daily ``{snapshot_date, total_value_eur, ...}``.
+        current_value: today's portfolio value in EUR.
+        threshold: fraction of today's value that counts as "funded".
+
+    Returns:
+        ``YYYY-MM-DD``, or None when there is no history or no positive value.
+    """
+    if not snapshots or current_value is None or current_value <= 0:
+        return None
+    level = current_value * threshold
+    for snap in sorted(snapshots, key=lambda s: _d10(s["snapshot_date"])):
+        if float(snap.get("total_value_eur") or 0) >= level:
+            return _d10(snap["snapshot_date"])
+    return None
+
+
+def twr_from(
+    snapshots: list[dict], realised: dict[str, float], start: str
+) -> tuple[Optional[float], Optional[float]]:
+    """Time-weighted return from *start* to the last snapshot: ``(total, annualised)``.
+
+    Uses the same chained flow-adjusted daily returns as :func:`lifetime_twr`,
+    annualised only with ≥ ``MIN_ANNUALISE_DAYS`` of history.
+
+    Args:
+        snapshots: daily snapshots.
+        realised: realised EUR gain per day.
+        start: first day (``YYYY-MM-DD``) of the window.
+    """
+    ordered = sorted(
+        (s for s in snapshots if _d10(s["snapshot_date"]) >= start),
+        key=lambda s: _d10(s["snapshot_date"]),
+    )
+    return _chained_twr(ordered, realised)
+
+
+def benchmark_return_from(
+    closes: list[tuple[str, float]], start: str
+) -> Optional[float]:
+    """Benchmark return in % from the first close on/after *start* to the last.
+
+    Args:
+        closes: ``(date, close)`` pairs in ascending date order.
+        start: ``YYYY-MM-DD``.
+    """
+    window = [(d, p) for d, p in closes if d >= start]
+    if len(window) < 2 or window[0][1] <= 0:
+        return None
+    return round((window[-1][1] / window[0][1] - 1) * 100, 2)
 
 
 def compute_performance(
@@ -246,6 +411,9 @@ def compute_performance(
     portfolio_id: Optional[int] = None,
 ) -> dict[str, Any]:
     """Lifetime performance in EUR: value, cost, gains, total return and IRR.
+
+    A held position with no stored price is valued at its cost basis (gain 0),
+    the same rule as the snapshot history.
 
     Args:
         db: Database handle.
@@ -265,9 +433,11 @@ def compute_performance(
     assets = {a["id"]: a for a in db.get_all_assets(active_only=False)}
     eur_txns = to_eur_transactions(dated, fx_on)
 
+    # No stored price → None, so portfolio_totals values the position at cost
+    # (as the snapshot history does), never at zero.
     def price_of(aid: int) -> Optional[float]:
         row = db.get_latest_price(aid)
-        return float(row["price"]) if row else 0.0
+        return float(row["price"]) if row else None
 
     def currency_of(aid: int) -> str:
         return (assets.get(aid) or {}).get("currency") or "EUR"
