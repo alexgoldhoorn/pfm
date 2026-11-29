@@ -200,7 +200,7 @@ test("pfmWithKeepalive marks the fetches fn starts and restores fetch", async ()
 test("single-row deletes use deferredDelete, bulk ones keep confirmDialog", () => {
     const all = ["pfm_core.js", "pfm_analytics.js", "pfm_features.js"].map(read).join("\n");
     for (const title of [
-        "Delete goal", "Delete loan", "Delete item", "Delete cash-flow entry",
+        "Delete goal", "Delete item", "Delete cash-flow entry",
         "Delete fixed deposit", "Remove from watchlist", "Delete rule",
         "Remove budget line", "Delete planned item", "Delete cash booking",
         "Delete decision", "Delete cap", "Delete income", "Delete rate period",
@@ -208,7 +208,8 @@ test("single-row deletes use deferredDelete, bulk ones keep confirmDialog", () =
     ]) {
         assert.ok(!all.includes(`title: '${title}'`), `${title} still asks for confirmation`);
     }
-    for (const title of ["Delete portfolio", "Delete budget", "Delete chat thread"]) {
+    // A loan takes its rate history and schedule with it: it asks first (UX round 8).
+    for (const title of ["Delete portfolio", "Delete budget", "Delete chat thread", "Delete this loan?"]) {
         assert.ok(all.includes(`title: '${title}'`), `${title} should keep its confirmation`);
     }
     // spending: one selected row uses Undo, two or more the confirmation
@@ -238,9 +239,12 @@ test("startupRetryDelay backs off 2, 5, 10, 20 s, then stays at 30 s", () => {
 });
 
 test("startupErrorText names what went wrong", () => {
-    assert.equal(win.startupErrorText({ status: 502, statusText: "Bad Gateway" }), "The server answered 502 Bad Gateway.");
+    assert.equal(win.startupErrorText({ status: 502, statusText: "Bad Gateway" }), "The server is not answering right now.");
+    assert.equal(win.startupErrorText({ status: 500 }), "The server hit an internal error.");
+    assert.equal(win.startupErrorText({ status: 418 }), "The server answered with error 418.");
     assert.equal(win.startupErrorText({ error: "timeout", message: "No answer within 10 seconds" }), "No answer within 10 seconds.");
-    assert.match(win.startupErrorText({ error: "network", message: "Failed to fetch" }), /No connection to the server \(Failed to fetch\)/);
+    // Plain words only: the browser's "(Failed to fetch)" stays out.
+    assert.equal(win.startupErrorText({ error: "network", message: "Failed to fetch" }), "No connection to the server.");
     assert.equal(win.startupErrorText(null), "No answer from the server.");
 });
 

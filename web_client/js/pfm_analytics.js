@@ -79,10 +79,13 @@ async function loadNetworthPage() {
     _wireValuationForm();
     _wireDepositForm();
     _wireCashflowForm();
-    _loadBalanceSheet();
+    // The retirement verdict is built from the same balance sheet: it waits
+    // for it and says so when the sheet failed, rather than a verdict beside
+    // a failed KPI row.
+    const sheetLoad = _loadBalanceSheet();
     _loadLoans();
     _loadValuations();
-    loadRetirementCard();
+    loadRetirementCard({ sheet: sheetLoad });
     if (window.loadNetworthHistory) window.loadNetworthHistory();
     const body = $('nwItemsBody');
     if (body) body.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
@@ -521,8 +524,8 @@ function renderDashboardNetworthSparkline(area, snaps) {
         const dt = new Date(dStr);
         if (isNaN(dt)) return String(dStr);
         return long
-            ? dt.toLocaleDateString(Fmt.loc(), { day: 'numeric', month: 'short', year: 'numeric' })
-            : dt.toLocaleDateString(Fmt.loc(), { month: 'short', year: '2-digit' });
+            ? Fmt.date(String(dStr).slice(0, 10))
+            : Fmt.month(dt, { short: true });
     };
 
     // X-axis: ~5 evenly spaced date labels, always including the last point.
@@ -764,10 +767,23 @@ function nwBasisLabel(basis, isoDate) {
 }
 window.nwBasisLabel = nwBasisLabel;
 
+// The balance sheet's last load on this page: {ok, err}. The KPI row and
+// the retirement verdict read it.
+const _nwSheet = { ok: null, err: null };
+
+// Pure: the KPI row when the balance sheet failed: the four tiles keep their
+// place with a dash (never 0) and one card error under them names why.
+function nwKpiErrorHtml(err, retry) {
+    const tile = (label, lead) => `<div class="col"><div class="card kpi-card${lead ? ' kpi-card-lead' : ''} h-100"><div class="card-body py-3"><div class="kpi-label mb-1">${esc(label)}</div><div class="kpi-value pfm-kpi-incomplete">—</div></div></div></div>`;
+    return tile('Net worth', true) + tile('Assets') + tile('Liabilities') + tile('Financial assets')
+        + `<div class="w-100 mt-2">${cardErrorHtml('the net worth figures', err, retry)}</div>`;
+}
+window.nwKpiErrorHtml = nwKpiErrorHtml;
+
 async function _loadBalanceSheet() {
     const body = document.getElementById('nwBalanceSheetBody');
     const foot = document.getElementById('nwBalanceSheetFoot');
-    if (!body) return;
+    if (!body) return false;
     try {
         const sheet = await window.apiClient.getBalanceSheet();
         body.innerHTML = renderBalanceSheetRows(sheet);
@@ -793,10 +809,23 @@ async function _loadBalanceSheet() {
             }
         }
         initTooltips();
+        _nwSheet.ok = true;
+        _nwSheet.err = null;
+        return true;
     } catch (err) {
-        body.innerHTML = cardErrorRowHtml('the balance sheet', err, () => _loadBalanceSheet(), 5);
+        _nwSheet.ok = false;
+        _nwSheet.err = err;
+        // Try again reloads the sheet and the verdict built from it.
+        const retry = () => { const p = _loadBalanceSheet(); loadRetirementCard({ sheet: p }); return p; };
+        body.innerHTML = cardErrorRowHtml('the balance sheet', err, retry, 5);
+        if (foot) foot.innerHTML = '';
+        const asOf = document.getElementById('nwSheetAsOf');
+        if (asOf) asOf.textContent = '';
+        const note = document.getElementById('nwStaleNote');
+        if (note) { note.innerHTML = ''; note.classList.add('d-none'); }
         const kpis = document.getElementById('nwKpis');
-        if (kpis) kpis.innerHTML = '';
+        if (kpis) kpis.innerHTML = nwKpiErrorHtml(err, retry);
+        return false;
     }
 }
 
@@ -897,6 +926,16 @@ function retirementChartSeries(scenario) {
     };
 }
 window.retirementChartSeries = retirementChartSeries;
+
+// Pure: the base-case verdict key ('on_track' | 'short' | 'at_risk') that a
+// retirement goal's card shows, or null when there is none to show.
+function retirementGoalVerdict(readiness) {
+    if (!readiness || readiness.status !== 'ok') return null;
+    const age = (readiness.plan || {}).retirement_age;
+    const b = _rtScenario(readiness, age, 'base');
+    return b && RT_VERDICTS[b.verdict] ? b.verdict : null;
+}
+window.retirementGoalVerdict = retirementGoalVerdict;
 
 // Pure: the "Readiness: ..." line on a retirement goal (Goals page).
 function retirementGoalLineHtml(readiness) {
@@ -1029,8 +1068,8 @@ function rtPlanSummary(plan) {
     if (has(p.retirement_age)) parts.push(`retire at ${p.retirement_age}`);
     if (has(p.horizon_age)) parts.push(`plan until ${p.horizon_age}`);
     if (has(p.real_return_pct)) {
-        parts.push(`${Fmt.num(p.real_return_pct, 0, 2)}% real return`
-            + (has(p.pessimistic_real_return_pct) ? ` (${Fmt.num(p.pessimistic_real_return_pct, 0, 2)}% pessimistic)` : ''));
+        parts.push(`${Fmt.pct(p.real_return_pct, 2, { min: 0 })} real return`
+            + (has(p.pessimistic_real_return_pct) ? ` (${Fmt.pct(p.pessimistic_real_return_pct, 2, { min: 0 })} pessimistic)` : ''));
     }
     if (has(p.withdrawal_tax_pct)) parts.push(`${Fmt.num(p.withdrawal_tax_pct, 0, 2)}% tax on withdrawals`);
     const n = (p.excluded_categories || []).length;
@@ -1186,14 +1225,17 @@ function _wireRetirement() {
     });
 }
 
-async function loadRetirementCard() {
+// opts.sheet: the page's balance-sheet load (a promise of true/false); the
+// verdict is built from the same sheet, so it is not shown while that failed.
+async function loadRetirementCard(opts) {
     const body = document.getElementById('nwRetirementBody');
     if (!body) return;
     _wireRetirement();
     const api = window.apiClient;
-    const [readyRes, planRes, incRes, catRes] = await Promise.allSettled([
+    const [readyRes, planRes, incRes, catRes, sheetRes] = await Promise.allSettled([
         api.getRetirementReadiness(), api.getRetirementPlan(),
         api.getRetirementIncomes(), api.getSpendingCategories(),
+        opts && opts.sheet ? opts.sheet : Promise.resolve(_nwSheet.ok !== false),
     ]);
     if (planRes.status === 'fulfilled') {
         const cats = catRes.status === 'fulfilled' && Array.isArray(catRes.value)
@@ -1206,7 +1248,16 @@ async function loadRetirementCard() {
     }
     const wrap = document.getElementById('nwRetirementChartWrap');
     if (readyRes.status !== 'fulfilled') {
-        body.innerHTML = `<p class="text-danger mb-0">${esc(readyRes.reason && readyRes.reason.message)}</p>`;
+        body.innerHTML = cardErrorHtml('the retirement verdict', readyRes.reason, () => loadRetirementCard());
+        if (wrap) wrap.style.display = 'none';
+        return;
+    }
+    if (sheetRes.status === 'fulfilled' && sheetRes.value === false) {
+        // The verdict starts from the balance sheet that just failed here.
+        body.innerHTML = cardErrorHtml('the retirement verdict', _nwSheet.err, () => {
+            const p = _loadBalanceSheet();
+            return loadRetirementCard({ sheet: p });
+        }) + '<p class="small text-muted mb-0 mt-1">It starts from the balance sheet, which did not load.</p>';
         if (wrap) wrap.style.display = 'none';
         return;
     }
@@ -1289,15 +1340,45 @@ window.editLoan = function (id) {
     });
 };
 
-// Single-row deletes on Net Worth: the row goes at once with an Undo toast
-// and the DELETE follows when the toast runs out (deferredDeleteRow).
-window.confirmDeleteLoan = function (id, btn) {
+// Pure: the confirmation for deleting a loan, naming what goes with it.
+// periods: the number of rate periods, or null when it could not be read.
+function loanDeleteMessage(loan, periods) {
+    const name = loan && loan.name ? `"${loan.name}"` : 'this loan';
+    const n = Number(periods);
+    const history = periods == null || !Number.isFinite(n)
+        ? 'its rate history'
+        : (n > 0 ? `its rate history (${pluralize(n, 'rate period')})` : null);
+    const goes = [history, 'its payment schedule', 'the comparison with your bank payments'].filter(Boolean);
+    return `Delete ${name}? ${pfmJoinAnd(goes).replace(/^./, c => c.toUpperCase())} go with it. This cannot be undone.`;
+}
+window.loanDeleteMessage = loanDeleteMessage;
+
+// Deleting a loan takes its rate history and schedule with it, so it asks
+// first (deletes at scale keep confirmDialog, DESIGN.md); simple rows keep
+// the 8 s Undo.
+window.confirmDeleteLoan = async function (id, btn) {
     const loan = _nwLoans.find(l => Number(l.id) === Number(id));
-    deferredDeleteRow(btn, {
-        label: loan && loan.name ? `loan "${loan.name}"` : 'loan',
-        commit: () => window.apiClient.deleteLoan(id),
-        onCommitted: () => loadNetworthPage(),
+    let periods = null;
+    try {
+        const ov = await window.apiClient.getLoanOverview(id);
+        if (ov && Array.isArray(ov.rate_periods)) periods = ov.rate_periods.length;
+    } catch (e) { /* the message then names the history without a count */ }
+    const ok = await confirmDialog({
+        title: 'Delete this loan?',
+        message: loanDeleteMessage(loan, periods),
+        confirmLabel: 'Delete loan',
+        danger: true,
     });
+    if (!ok) return;
+    if (btn) btn.disabled = true;
+    try {
+        await window.apiClient.deleteLoan(id);
+        notify(`Deleted ${loan && loan.name ? `loan "${loan.name}"` : 'the loan'}`, 'success');
+        loadNetworthPage();
+    } catch (err) {
+        if (btn) btn.disabled = false;
+        notify(`Could not delete the loan: ${errText(err)}.`, 'danger');
+    }
 };
 
 function _wireLoanForm() {
@@ -2138,8 +2219,7 @@ function anFmtEur2(val) {
 }
 
 function anFmtPct(val) {
-    const n = parseFloat(val || 0);
-    return (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
+    return Fmt.pct(parseFloat(val || 0), 2, { plus: true });
 }
 
 // a) Performance section
@@ -2151,8 +2231,7 @@ function anPeriodLabel(period) {
 // Signed percentage, or null when the API had no figure.
 function _perfPct(v, digits, suffix) {
     if (v == null || isNaN(parseFloat(v))) return null;
-    const n = parseFloat(v);
-    return (n >= 0 ? '+' : '') + n.toFixed(digits) + '%' + (suffix || '');
+    return Fmt.pct(v, digits, { plus: true }) + (suffix || '');
 }
 
 function _perfCls(v) {
@@ -2248,7 +2327,7 @@ function performanceAllTimeLine(d) {
     let diff = '';
     if (_perfPct(d.period_return_pct, 2) && bench) {
         const n = parseFloat(d.period_return_pct) - parseFloat(d.benchmark_return_pct);
-        diff = `, ${(n >= 0 ? '+' : '') + n.toFixed(2)} pts ${n >= 0 ? 'ahead of' : 'behind'} it`;
+        diff = `, ${Fmt.pct(n, 2, { plus: true, suffix: ' pts' })} ${n >= 0 ? 'ahead of' : 'behind'} it`;
     }
     return `<div class="small text-muted mt-2" data-testid="perfAllTimeLine">All-time (incl. the small early months): you <span class="fw-semibold">${you}</span>${perYear ? ` (${perYear})` : ''}, benchmark <span class="fw-semibold">${bench || '—'}</span>${diff}.</div>`;
 }
@@ -2312,7 +2391,7 @@ function performanceCardHtml(d, period, benchmark, today) {
     if (periodTxt && benchTxt) {
         const diff = parseFloat(youPct) - parseFloat(benchPct);
         const word = diff >= 0 ? 'ahead of the benchmark' : 'behind the benchmark';
-        diffHtml = `<div class="fs-4 fw-bold font-tabular ${_perfCls(diff)}" data-testid="perfDiff">${(diff >= 0 ? '+' : '') + diff.toFixed(2)} pts <span class="fs-6 fw-normal text-muted">${word}</span></div>`;
+        diffHtml = `<div class="fs-4 fw-bold font-tabular ${_perfCls(diff)}" data-testid="perfDiff">${Fmt.pct(diff, 2, { plus: true, suffix: ' pts' })} <span class="fs-6 fw-normal text-muted">${word}</span></div>`;
     } else {
         const why = periodTxt
             ? 'Benchmark data is unavailable right now.'
@@ -2386,9 +2465,11 @@ function _attrSignCls(v) {
     return n > 0 ? 'text-success' : 'text-danger';
 }
 
+// Whole euros, in the header and the rows alike (DESIGN.md, "Cents only in
+// rows of money that moved": a summary of gains is not a transaction row).
 function _attrGain(v) {
     const n = parseFloat(v || 0);
-    return (n > 0 ? '+' : '') + Fmt.money(n, 'EUR', 2);
+    return (Math.round(n) > 0 ? '+' : '') + Fmt.money(n, 'EUR', 0);
 }
 
 // Which rows carry a marker. Decided once for the whole card from the
@@ -2415,7 +2496,7 @@ function attributionRowsHtml(rows, labelKey, mode) {
     return rows.map(r => {
         const cls = _attrSignCls(r.gain_eur);
         const share = r.contribution_pct != null && !isNaN(parseFloat(r.contribution_pct))
-            ? `<div class="small text-muted">${parseFloat(r.contribution_pct).toFixed(2)}% of start</div>` : '';
+            ? `<div class="small text-muted">${Fmt.pct(r.contribution_pct, 2)} of start</div>` : '';
         let marker = '';
         if (markMode === 'cost' && r.priced === false) {
             marker = ' <i class="bi bi-asterisk text-warning" role="img" aria-label="Valued at cost" title="Valued at cost at a boundary: no stored price"></i>';
@@ -2472,7 +2553,7 @@ function attributionHtml(d) {
         return '<div class="text-muted text-center py-3">No priced positions in this window.</div>';
     }
     const ret = t.return_pct != null && !isNaN(parseFloat(t.return_pct))
-        ? `${parseFloat(t.return_pct) > 0 ? '+' : ''}${parseFloat(t.return_pct).toFixed(2)}%` : 'n/a';
+        ? Fmt.pct(t.return_pct, 2, { plus: true }) : 'n/a';
     const retCls = t.return_pct != null ? _attrSignCls(t.return_pct) : 'text-muted';
     const mode = attributionMarkMode(d.by_asset);
     const unpriced = attributionUnpricedHtml(d.unpriced, mode);
@@ -2481,7 +2562,7 @@ function attributionHtml(d) {
             <div><span class="fs-4 fw-bold ${_attrSignCls(t.gain_eur)}">${Fmt.amt(esc(_attrGain(t.gain_eur)))}</span>
                 <span class="${retCls} ms-1">${esc(ret)}</span></div>
             <div class="small text-muted">${Fmt.amt(esc(Fmt.money(t.start_value_eur, 'EUR', 0)))} → ${Fmt.amt(esc(Fmt.money(t.end_value_eur, 'EUR', 0)))}</div>
-            <div class="small text-muted">Income ${Fmt.amt(esc(Fmt.money(t.income_eur, 'EUR', 2)))}</div>
+            <div class="small text-muted">Income ${Fmt.amt(esc(Fmt.money(t.income_eur, 'EUR', 0)))}</div>
             <div class="small text-muted">${esc(Fmt.date(p.start))} – ${esc(Fmt.date(p.end))}</div>
         </div>
         ${attributionCostBannerHtml(d.by_asset, mode)}
@@ -2642,11 +2723,11 @@ function renderNetworthChart(snaps) {
 
     const shortDate = dStr => {
         const dt = new Date(dStr);
-        return isNaN(dt) ? String(dStr) : dt.toLocaleDateString(Fmt.loc(), { month: 'short', year: '2-digit' });
+        return isNaN(dt) ? String(dStr) : Fmt.month(dt, { short: true });
     };
     const longDate = dStr => {
         const dt = new Date(dStr);
-        return isNaN(dt) ? String(dStr) : dt.toLocaleDateString(Fmt.loc(), { day: 'numeric', month: 'short', year: 'numeric' });
+        return isNaN(dt) ? String(dStr) : Fmt.date(String(dStr).slice(0, 10));
     };
 
     // X-axis: ~5 date labels, always including the last point, without a
@@ -2777,19 +2858,19 @@ async function loadAnalyticsDividends() {
                 <div class="col-12 col-md-4">
                     <div class="border rounded p-3 h-100">
                         <div class="small text-muted mb-1">Total Received</div>
-                        <div class="fs-5 fw-bold text-success">${anFmtEur2(d.total)}</div>
+                        <div class="fs-5 fw-bold text-success">${anFmtEur(d.total)}</div>
                     </div>
                 </div>
                 <div class="col-6 col-md-4">
                     <div class="border rounded p-3 h-100">
                         <div class="small text-muted mb-1">Trailing 12 Months</div>
-                        <div class="fs-5 fw-bold">${anFmtEur2(d.ttm)}</div>
+                        <div class="fs-5 fw-bold">${anFmtEur(d.ttm)}</div>
                     </div>
                 </div>
                 <div class="col-6 col-md-4">
                     <div class="border rounded p-3 h-100">
                         <div class="small text-muted mb-1">Projected Annual</div>
-                        <div class="fs-5 fw-bold">${anFmtEur2(d.projected_annual)}</div>
+                        <div class="fs-5 fw-bold">${anFmtEur(d.projected_annual)}</div>
                     </div>
                 </div>
             </div>
@@ -2844,12 +2925,13 @@ function renderDividendBars(months, byMonth) {
         const parts = String(mKey).split('-');
         const dt = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, 1);
         if (isNaN(dt)) return mKey;
-        return dt.toLocaleDateString(Fmt.loc(), { month: 'short' }) + (parts[1] === '01' ? " '" + parts[0].slice(2) : '');
+        // January carries the year ("Jan ’26"); the other ticks just the month.
+        return parts[1] === '01' ? Fmt.month(dt, { short: true }) : Fmt.month(dt).replace(/ \d{4}$/, '');
     }
     function longMonth(mKey) {
         const parts = String(mKey).split('-');
         const dt = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, 1);
-        return isNaN(dt) ? mKey : dt.toLocaleDateString(Fmt.loc(), { month: 'long', year: 'numeric' });
+        return isNaN(dt) ? mKey : Fmt.month(dt, { long: true });
     }
 
     const baseline = PAD.top + innerH;
@@ -3274,14 +3356,14 @@ window.stressRetirementHtml = stressRetirementHtml;
 function stressSummaryHtml(r) {
     r = r || {};
     const eur = (v) => Fmt.amt(esc(Fmt.money(v, 'EUR', 0)));
-    const pct = r.loss_pct_of_portfolio != null ? `${esc(Fmt.num(r.loss_pct_of_portfolio, 1, 1))}%` : '';
+    const pct = r.loss_pct_of_portfolio != null ? esc(Fmt.pct(r.loss_pct_of_portfolio, 1)) : '';
     const lossCell = (v) => `<td class="text-end ${anSignTone(-Math.abs(parseFloat(v) || 0)) ? 'text-danger' : ''}">${eur(v)}</td>`;
     const types = (r.by_asset_type || []).map(t => `<tr>
         <td><span class="pfm-tier-tag"><span class="pfm-swatch" style="background:${vizTypeColor(t.asset_type)};" aria-hidden="true"></span>${esc(vizTypeLabel(t.asset_type))}</span></td>
-        <td class="text-end">${eur(t.value_eur)}</td>${lossCell(t.loss_eur)}<td class="text-end">${esc(Fmt.num(t.loss_pct, 1, 1))}%</td></tr>`).join('');
+        <td class="text-end">${eur(t.value_eur)}</td>${lossCell(t.loss_eur)}<td class="text-end">${esc(Fmt.pct(t.loss_pct, 1))}</td></tr>`).join('');
     const losers = (r.top_losers || []).map(l => `<tr>
         <td><span class="pfm-trunc" title="${esc(l.name || l.symbol || '')}">${anHoldingHtml(l.name, l.symbol)}</span></td>
-        ${lossCell(l.loss_eur)}<td class="text-end text-muted">${esc(Fmt.num(l.loss_pct, 1, 1))}%</td></tr>`).join('');
+        ${lossCell(l.loss_eur)}<td class="text-end text-muted">${esc(Fmt.pct(l.loss_pct, 1))}</td></tr>`).join('');
     const assumed = (r.assumed_equity || []).length
         ? `<p class="small text-muted mt-2 mb-0"><i class="bi bi-exclamation-circle me-1"></i>Assumed to be all equity (no fund profile): ${(r.assumed_equity || []).map(esc).join(', ')}.</p>` : '';
     return `<div class="d-flex flex-wrap align-items-baseline mb-3" style="column-gap:1.5rem;row-gap:.25rem;">
@@ -3508,7 +3590,7 @@ function ongoingChargesHtml(oc) {
             <div class="col-6 col-md-3">
                 <div class="border rounded p-3 h-100">
                     <div class="small text-muted mb-1">Cost per year</div>
-                    <div class="fs-5 fw-bold text-warning">${hasTer ? anFmtEur2(oc.annual_cost_eur) : '—'}</div>
+                    <div class="fs-5 fw-bold text-warning">${hasTer ? anFmtEur(oc.annual_cost_eur) : '—'}</div>
                 </div>
             </div>
             <div class="col-6 col-md-3">
@@ -3860,11 +3942,10 @@ window.openFundProfileModal = async function (assetId, symbol, name) {
     modal.show();
 };
 
-// Signed percentage for risk tiles ("+1.2%", "−3.4%").
+// Signed percentage for risk tiles ("+1.2%", "−3.4%", "−0.8 pts"): the
+// true minus through Fmt.pct, never a hyphen.
 function fmtSignedPct(v, digits = 2, suffix = '%') {
-    if (v == null) return '—';
-    const n = Number(v);
-    return (n > 0 ? '+' : '') + n.toFixed(digits) + suffix;
+    return Fmt.pct(v, digits, { plus: true, suffix });
 }
 window.fmtSignedPct = fmtSignedPct;
 
@@ -3973,7 +4054,7 @@ function progressTiles(d) {
           help: help.emergencyFund,
           sub: sv.emergency_months == null ? 'needs bank balances and statements' : 'of average spending, before the tax reserve' },
         { key: 'savingsRate', label: 'Savings rate', value: sv.savings_rate_pct,
-          text: sv.savings_rate_pct == null ? '—' : `${Number(sv.savings_rate_pct).toFixed(0)}%`,
+          text: Fmt.pct(sv.savings_rate_pct, 0),
           help: help.savingsRate,
           sub: months ? `last ${months} imported month${months === 1 ? '' : 's'}` : 'needs imported bank statements',
           lowConfidence: months > 0 && months < 6, months },
@@ -4180,13 +4261,13 @@ async function loadAnalyticsRisk() {
               text: d.volatility_pct == null ? '—' : Number(d.volatility_pct).toFixed(1) + '%', help: METRIC_HELP.volatility,
               sub: 'Annualised' },
             { key: 'sharpe', label: 'Sharpe ratio', value: d.sharpe_ratio,
-              text: d.sharpe_ratio == null ? '—' : Number(d.sharpe_ratio).toFixed(2), help: METRIC_HELP.sharpe },
+              text: Fmt.signed(d.sharpe_ratio, 2), help: METRIC_HELP.sharpe },
             { key: 'sortino', label: 'Sortino ratio', value: d.sortino_ratio,
-              text: d.sortino_ratio == null ? '—' : Number(d.sortino_ratio).toFixed(2), help: METRIC_HELP.sortino },
+              text: Fmt.signed(d.sortino_ratio, 2), help: METRIC_HELP.sortino },
             { key: 'calmar', label: 'Calmar ratio', value: d.calmar_ratio,
-              text: d.calmar_ratio == null ? '—' : Number(d.calmar_ratio).toFixed(2), help: METRIC_HELP.calmar },
+              text: Fmt.signed(d.calmar_ratio, 2), help: METRIC_HELP.calmar },
             { key: 'beta', label: 'Beta', value: d.beta,
-              text: d.beta == null ? '—' : Number(d.beta).toFixed(2), help: METRIC_HELP.beta,
+              text: Fmt.signed(d.beta, 2), help: METRIC_HELP.beta,
               sub: d.beta_observations ? `${d.beta_observations} weekly returns` : '' },
             { key: 'alpha', label: 'Alpha', value: d.alpha_pct,
               text: fmtSignedPct(d.alpha_pct, 1, '%/yr'), help: METRIC_HELP.alpha },
@@ -4225,16 +4306,14 @@ const CORR_PHONE_N = 6;
 const CORR_NAME_NOISE = /\b(ucits|etf|acc|accumulating|dist|distributing|inc|income|fund|index|idx|shares?|class|hedged|plc|s\.?a\.?|n\.?v\.?|corp\.?|ltd|eur|usd)\b\.?/gi;
 
 // Pure: a short, readable axis label from an asset name (the symbol, often an
-// ISIN, only when there is no name). All-caps names are put in title case.
+// ISIN, only when there is no name). The name keeps its stored case: title-
+// casing an all-caps name breaks brands and acronyms ("ASML" → "Asml").
 function corrShortName(name, symbol, max = 22) {
     let n = String(name || '').trim();
     if (!n) return String(symbol || '');
     let short = n.replace(/[()]/g, ' ').replace(CORR_NAME_NOISE, ' ')
         .replace(/\s*[-–·,]\s*$/, '').replace(/\s{2,}/g, ' ').trim();
     if (short.length < 3) short = n;
-    if (short === short.toUpperCase() && /[A-Z]{4}/.test(short)) {
-        short = short.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
-    }
     return short.length > max ? short.slice(0, max - 1).trimEnd() + '…' : short;
 }
 window.corrShortName = corrShortName;
@@ -4490,13 +4569,13 @@ async function loadAnalyticsFees() {
                 <div class="col-6 col-md-3">
                     <div class="border rounded p-3 h-100">
                         <div class="small text-muted mb-1">Total Fees</div>
-                        <div class="fs-5 fw-bold text-warning">${anFmtEur2(d.total_fees_eur)}</div>
+                        <div class="fs-5 fw-bold text-warning">${anFmtEur(d.total_fees_eur)}</div>
                     </div>
                 </div>
                 <div class="col-6 col-md-3">
                     <div class="border rounded p-3 h-100">
                         <div class="small text-muted mb-1">Total Tax</div>
-                        <div class="fs-5 fw-bold">${anFmtEur2(d.total_tax_eur)}</div>
+                        <div class="fs-5 fw-bold">${anFmtEur(d.total_tax_eur)}</div>
                     </div>
                 </div>
                 <div class="col-6 col-md-3">
@@ -4651,7 +4730,7 @@ function stressResultsHtml(d) {
         return `<tr>
             <td class="pfm-m-c1"><span class="pfm-trunc" title="${esc(a.name || a.symbol || '')}">${anHoldingHtml(a.name, a.symbol)}</span></td>
             <td class="text-end pfm-m-hide">${anFmtEur(a.current_value_eur)}</td>
-            <td class="text-end pfm-m-c1 pfm-m-meta ${toneCls(pct)}"><span class="d-sm-none">Scenario drop </span>${signStr(pct)}${esc(pfmTrueMinus(pct.toFixed(1)))}%${a.data_source === 'fallback' ? '<sup>*</sup>' : ''}</td>
+            <td class="text-end pfm-m-c1 pfm-m-meta ${toneCls(pct)}"><span class="d-sm-none">Scenario drop </span>${esc(Fmt.pct(pct, 1, { plus: true }))}${a.data_source === 'fallback' ? '<sup>*</sup>' : ''}</td>
             <td class="text-end pfm-m-hide">${anFmtEur(a.stressed_value_eur)}</td>
             <td class="text-end fw-semibold pfm-m-c2 ${toneCls(a.loss_eur)}">${signStr(a.loss_eur)}${anFmtEur(a.loss_eur)}</td>
         </tr>`;
@@ -4662,7 +4741,7 @@ function stressResultsHtml(d) {
             <div class="col">${anKpiTile({ label: 'Current value', value: anFmtEur(d.portfolio_current_value_eur) })}</div>
             <div class="col">${anKpiTile({ label: 'Stressed value', value: anFmtEur(d.portfolio_stressed_value_eur) })}</div>
             <div class="col">${anKpiTile({ label: 'Estimated loss', value: `${signStr(d.total_loss_eur)}${anFmtEur(d.total_loss_eur)}`, tone: anSignTone(d.total_loss_eur) })}</div>
-            <div class="col">${anKpiTile({ label: 'Loss %', value: `${signStr(lossPct)}${esc(pfmTrueMinus(lossPct.toFixed(1)))}%`, tone: anSignTone(lossPct) })}</div>
+            <div class="col">${anKpiTile({ label: 'Loss %', value: esc(Fmt.pct(lossPct, 1, { plus: true })), tone: anSignTone(lossPct) })}</div>
         </div>
         ${assets.length === 0
             ? '<p class="text-muted small">No priced positions found.</p>'
@@ -4697,7 +4776,7 @@ function stressByTypePanelHtml(assets) {
             <td><span class="pfm-tier-tag"><span class="pfm-swatch" style="background:${vizTypeColor(r.asset_type)};" aria-hidden="true"></span>${esc(vizTypeLabel(r.asset_type))}</span></td>
             <td class="text-end">${anFmtEur(r.value)}</td>
             <td class="text-end ${toneCls(r.loss)}">${signStr(r.loss)}${anFmtEur(r.loss)}</td>
-            <td class="text-end text-muted">${esc(pfmTrueMinus(Fmt.num(r.pct, 1, 1)))}%</td></tr>`).join('')}</tbody></table></aside>`;
+            <td class="text-end text-muted">${esc(Fmt.pct(r.pct, 1))}</td></tr>`).join('')}</tbody></table></aside>`;
 }
 window.stressByTypePanelHtml = stressByTypePanelHtml;
 window.stressResultsHtml = stressResultsHtml;
@@ -4724,7 +4803,7 @@ async function loadPortfolioComparison() {
         const chartHtml = '<canvas id="portfolioComparisonChart" style="max-height:300px"></canvas>';
         // Build card grid HTML for per-portfolio detail.
         const fmtEur = v => Fmt.money(v, 'EUR', 0);
-        const fmtPct = v => (v != null ? (v >= 0 ? '+' : '') + Fmt.num(v, 2, 2) + '%' : '—');
+        const fmtPct = v => Fmt.pct(v, 2, { plus: true });
         const cards = data.map(p => {
             const retCls = p.total_return_pct >= 0 ? 'text-success' : 'text-danger';
             const irrCls = (p.irr_pct != null && p.irr_pct >= 0) ? 'text-success' : 'text-danger';
@@ -4796,7 +4875,7 @@ async function loadPortfolioComparison() {
                             callbacks: {
                                 label(item) {
                                     const v = item.raw;
-                                    return ` ${v >= 0 ? '+' : ''}${Fmt.num(v, 2, 2)}%`;
+                                    return ` ${Fmt.pct(v, 2, { plus: true })}`;
                                 }
                             }
                         }
@@ -4851,7 +4930,7 @@ async function loadWatchlist() {
             const dist = w.distance_to_buy_pct != null ? parseFloat(w.distance_to_buy_pct) : null;
             const inZone = !!w.in_buy_zone;
             const distCell = dist != null
-                ? `<span class="${inZone ? 'text-success fw-semibold' : ''}">${(dist >= 0 ? '+' : '') + dist.toFixed(1)}%</span>`
+                ? `<span class="${inZone ? 'text-success fw-semibold' : ''}">${Fmt.pct(dist, 1, { plus: true })}</span>`
                 : '—';
             const symCell = inZone
                 ? `<strong>${esc(w.symbol)}</strong> <span class="badge pfm-chip pfm-tag pfm-chip-good">Buy zone</span> ${assetLinks(w.symbol, w.name)}`
@@ -5210,7 +5289,7 @@ window.loanPaidSvg = loanPaidSvg;
 function loanReconRowHtml(r, scheduledLabel) {
     const diff = r.actual_eur ? `${r.difference_eur > 0 ? '+' : r.difference_eur < 0 ? '−' : ''}${fmtEurCents(Math.abs(r.difference_eur))}` : '—';
     return `
-        <tr><td class="pfm-m-c1">${esc(r.month)}</td><td class="text-end pfm-m-c2" data-m-label="${esc(scheduledLabel)}">${fmtEurCents(r.scheduled_eur)}</td>
+        <tr><td class="pfm-m-c1 pfm-date">${esc(Fmt.month(r.month))}</td><td class="text-end pfm-m-c2" data-m-label="${esc(scheduledLabel)}">${fmtEurCents(r.scheduled_eur)}</td>
         <td class="text-end pfm-m-c2" data-m-label="Bank">${r.actual_eur ? fmtEurCents(r.actual_eur) : '—'}</td>
         <td class="text-end pfm-m-c2" data-m-label="Difference">${diff}</td>
         <td class="pfm-m-c1">${loanStatusBadge(r.status)}</td></tr>`;
@@ -5241,7 +5320,7 @@ function loanReconHtml(recon) {
     }
     const plain = before.filter(b => !b.compared);
     if (plain.length) {
-        html += `<p class="text-muted small mb-0">Before the schedule's start: ${plain.map(b => `${esc(b.month)} ${fmtEurWhole(b.actual_eur)}`).join(', ')} (no scheduled payment to compare).</p>`;
+        html += `<p class="text-muted small mb-0">Before the schedule's start: ${plain.map(b => `${esc(Fmt.month(b.month))} ${fmtEurWhole(b.actual_eur)}`).join(', ')} (no scheduled payment to compare).</p>`;
     }
     return html;
 }

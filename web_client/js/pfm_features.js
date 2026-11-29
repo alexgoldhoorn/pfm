@@ -120,6 +120,26 @@ function goalPaceModel(g) {
 }
 window.goalPaceModel = goalPaceModel;
 
+// Pure: the summary counts recounted from the verdict each card shows. A
+// retirement goal's card shows its retirement readiness ("At risk") instead
+// of the target-pace status, so the header counts that verdict too: never
+// "2 on track" above two cards that say "At risk". verdictOf(goal) returns a
+// readiness key ('on_track' | 'short' | 'at_risk'), 'none' (shown without a
+// verdict: not counted) or null (use the goal's own status).
+function goalsVerdictSummary(summary, goals, verdictOf) {
+    const out = Object.assign({}, summary || {});
+    const list = Array.isArray(goals) ? goals : [];
+    if (!list.length || typeof verdictOf !== 'function') return out;
+    const counts = { achieved: 0, on_track: 0, off_track: 0, overdue: 0, short: 0, at_risk: 0 };
+    list.forEach(g => {
+        const v = verdictOf(g);
+        const key = v || goalStatusMeta(g).key;
+        if (key in counts) counts[key] += 1;
+    });
+    return Object.assign(out, counts, { total: out.total || list.length });
+}
+window.goalsVerdictSummary = goalsVerdictSummary;
+
 // Pure: the chips of the summary strip on the Goals page. netCashflow is the
 // Net Worth page's net monthly cash flow (null when unknown).
 function goalsSummaryChips(summary, netCashflow) {
@@ -127,7 +147,9 @@ function goalsSummaryChips(summary, netCashflow) {
     const chips = [{ text: `${summary.total} goal${summary.total === 1 ? '' : 's'}`, cls: pfmTagClass('') }];
     if (summary.achieved) chips.push({ text: `${summary.achieved} achieved`, cls: pfmTagClass('good') });
     if (summary.on_track) chips.push({ text: `${summary.on_track} on track`, cls: pfmTagClass('good') });
+    if (summary.short) chips.push({ text: `${summary.short} short`, cls: pfmTagClass('warn') });
     if (summary.off_track) chips.push({ text: `${summary.off_track} off track`, cls: pfmTagClass('bad') });
+    if (summary.at_risk) chips.push({ text: `${summary.at_risk} at risk`, cls: pfmTagClass('bad') });
     if (summary.overdue) chips.push({ text: `${summary.overdue} overdue`, cls: pfmTagClass('bad') });
     const planned = parseFloat(summary.planned_monthly_eur || 0);
     if (planned > 0) {
@@ -174,7 +196,7 @@ function goalChatMessage(g) {
     const pace = goalPaceModel(g);
     if (pace) {
         const sign = pace.gained >= 0 ? '+' : '−';
-        let since = `- Since set${pace.since ? ' on ' + pace.since : ''}: ${sign}${money(Math.abs(pace.gained))}`;
+        let since = `- Since set${pace.since ? ' on ' + Fmt.date(pace.since) : ''}: ${sign}${money(Math.abs(pace.gained))}`;
         if (!pace.tooEarly) since += ` (${money(pace.actualMonthly)}/month actual)`;
         lines.push(since);
     }
@@ -245,7 +267,14 @@ async function loadGoals() {
                 ? window.apiClient.getRetirementReadiness().catch(() => null)
                 : Promise.resolve(null),
         ]);
-        if (summaryEl) summaryEl.innerHTML = _goalsSummaryHtml(data.summary, cf ? cf.net_monthly_eur : null);
+        // The header counts the verdict each card shows (readiness on a
+        // retirement goal), from the same source as the cards.
+        // A retirement card without a verdict yet (plan not set up) shows no
+        // status either, so it is not counted ('none').
+        const verdictOf = g => (/retire/i.test(g.name || '') && readiness !== null && window.retirementGoalVerdict
+            ? (window.retirementGoalVerdict(readiness) || 'none') : null);
+        const shownSummary = goalsVerdictSummary(data.summary, goals, verdictOf);
+        if (summaryEl) summaryEl.innerHTML = _goalsSummaryHtml(shownSummary, cf ? cf.net_monthly_eur : null);
         list.innerHTML = goals.map(g => {
             // A failed readiness fetch keeps the ordinary progress bar.
             const isRetire = /retire/i.test(g.name || '') && readiness !== null;
@@ -263,8 +292,8 @@ async function loadGoals() {
             if (!isRetire && st.key === 'off_track') {
                 statusNote = `<div class="alert alert-warning py-2 small mb-0 mt-2">
                        <i class="bi bi-exclamation-triangle me-1"></i>
-                       Need <strong>${anFmtEur2(reqMonthly || 0)}/month</strong> to reach this goal
-                       ${shortfall > 0 ? `(projected shortfall ${anFmtEur2(shortfall)})` : ''}.
+                       Need <strong>${anFmtEur(reqMonthly || 0)}/month</strong> to reach this goal
+                       ${shortfall > 0 ? `(projected shortfall ${anFmtEur(shortfall)})` : ''}.
                    </div>`;
             } else if (!isRetire && st.key === 'overdue') {
                 statusNote = `<div class="alert alert-danger py-2 small mb-0 mt-2">
@@ -474,7 +503,7 @@ function decisionPriceMoveHtml(d) {
     if (d.price_change_pct != null && !isNaN(parseFloat(d.price_change_pct))) {
         const v = parseFloat(d.price_change_pct);
         const cls = v > 0 ? 'text-success' : (v < 0 ? 'text-danger' : 'text-muted');
-        pct = ` <span class="${cls}">(${v > 0 ? '+' : ''}${v.toFixed(1)}%)</span>`;
+        pct = ` <span class="${cls}">(${Fmt.pct(v, 1, { plus: true })})</span>`;
     }
     return `${esc(then)} → ${esc(now)}${pct}`;
 }
@@ -1855,7 +1884,8 @@ function chatSessionToMarkdown(name, messages) {
         const who = m.role === 'user' ? 'You' : 'Assistant';
         const when = m.ts ? ` — ${Fmt.date(m.ts)}` : '';
         const model = m.role !== 'user' && m.model ? ` (${m.model})` : '';
-        lines.push(`## ${who}${model}${when}`, '', String(m.content || '').trim(), '');
+        const content = m.role === 'user' ? chatDisplayText(m.content) : String(m.content || '');
+        lines.push(`## ${who}${model}${when}`, '', content.trim(), '');
         const sources = chatSourcesMarkdown(m.sources);
         if (sources) lines.push(sources);
         const tools = Array.isArray(m.tools_used) ? m.tools_used : [];
@@ -1917,7 +1947,7 @@ ${bodyHtml}
 function chatSessionToHtml(name, messages, chartImages) {
     const counter = { i: 0 };
     const render = (m) => {
-        if (m.role === 'user') return `<p style="white-space:pre-wrap;margin:0">${esc(m.content || '')}</p>`;
+        if (m.role === 'user') return `<p style="white-space:pre-wrap;margin:0">${esc(chatDisplayText(m.content))}</p>`;
         return chatMarkdownToExportHtml(String(m.content || ''), chartImages, counter) + chatSourcesHtml(m.sources);
     };
     const turns = (messages || []).map(m => {
@@ -2562,7 +2592,7 @@ function setupChatPage() {
         const isUser = role === 'user';
         const isError = !!meta.error;
         const bubbleClass = isUser ? 'chat-bubble-user' : (isError ? 'chat-bubble-error' : 'chat-bubble-assistant');
-        const body = isUser || isError ? escapeHtml(text) : renderMarkdown(text);
+        const body = isUser ? escapeHtml(chatDisplayText(text)) : (isError ? escapeHtml(text) : renderMarkdown(text));
         const metaBits = [];
         if (ts) metaBits.push(`<span>${esc(Fmt.date(ts))}</span>`);
         if (!isUser && meta.model) {
@@ -3520,7 +3550,7 @@ window.clearPortfolioTransactions = async function(id, name) {
                 (includeBookings ? '?include_bookings=true' : '');
             const resp = await fetch(url, { method: 'DELETE', headers: { 'X-API-Key': window.apiClient.apiKey } });
             const data = await resp.json();
-            if (!resp.ok) throw new Error(data.detail || resp.statusText);
+            if (!resp.ok) throw pfmHttpError(resp, data.detail || resp.statusText);
             bsModal.hide();
             checkbox.checked = false;
             const bkMsg = data.deleted_bookings ? ` + ${data.deleted_bookings} ${pluralWord(data.deleted_bookings, 'booking')}` : '';
@@ -3963,7 +3993,7 @@ function setupImportExportPage() {
                     { method: 'POST', headers: { 'X-API-Key': window.apiClient.apiKey }, body: formData }
                 );
                 const data = await resp.json();
-                if (!resp.ok) throw new Error(data.detail || resp.statusText);
+                if (!resp.ok) throw pfmHttpError(resp, data.detail || resp.statusText);
                 bsRestoreModal.hide();
                 const backupNote = data.pre_restore_backup
                     ? ` Pre-restore snapshot saved to ${data.pre_restore_backup}.`
@@ -4016,7 +4046,7 @@ function setupImportExportPage() {
 
             try {
                 const resp = await fetch(url, { headers: { 'X-API-Key': window.apiClient.apiKey } });
-                if (!resp.ok) throw new Error('Export failed: ' + resp.status);
+                if (!resp.ok) throw pfmHttpError(resp, 'Export failed: ' + resp.status);
                 const skippedCount = parseInt(resp.headers.get('X-Skipped-Count') || '0');
                 const skippedSymbols = resp.headers.get('X-Skipped-Symbols') || '';
                 const blob = await resp.blob();
@@ -4747,7 +4777,7 @@ function scenarioChatMessage(view) {
     ];
     const tr = view.tracking;
     if (tr && tr.status && tr.status !== 'no_baseline') {
-        lines.push(`Tracking: ${(WEALTH_TRACKING_STATUS[tr.status] || {}).label || tr.status} — net worth ${signedEurWhole(tr.actual_change_eur)} since ${tr.baseline_date} vs ${signedEurWhole(tr.expected_change_eur)} expected.`);
+        lines.push(`Tracking: ${(WEALTH_TRACKING_STATUS[tr.status] || {}).label || tr.status} — net worth ${signedEurWhole(tr.actual_change_eur)} since ${Fmt.date(tr.baseline_date)} vs ${signedEurWhole(tr.expected_change_eur)} expected.`);
     }
     lines.push('Are the return and volatility assumptions reasonable for my actual portfolio and history? Am I on track, and what single change would improve the outcome most?');
     return lines.join('\n');
@@ -6168,7 +6198,7 @@ function renderDeployableSummary(dep) {
     const reserve = d.tax_reserve ? d.tax_reserve.reserve_eur : null;
     const bufTarget = d.buffer ? d.buffer.target_eur : null;
     const coming = (d.coming_in || []).length
-        ? `<div class="small text-muted mt-1">Coming in: ${(d.coming_in || []).map(c => `${esc(c.label)} ${_neMoney(c.amount_eur)}${c.date ? ' (' + esc(c.date) + ')' : ''}`).join(' · ')}</div>` : '';
+        ? `<div class="small text-muted mt-1">Coming in: ${(d.coming_in || []).map(c => `${esc(c.label)} ${_neMoney(c.amount_eur)}${c.date ? ' (' + esc(Fmt.date(c.date)) + ')' : ''}`).join(' · ')}</div>` : '';
     const warns = (d.warnings || []).length
         ? `<ul class="small text-warning mb-0 mt-1">${d.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
     return `
@@ -6585,7 +6615,7 @@ window.capStatusBadge = capStatusBadge;
 function _capPp(v) {
     const n = parseFloat(v);
     if (v == null || isNaN(n)) return '—';
-    return (n > 0 ? '+' : n < 0 ? '−' : '') + Fmt.num(Math.abs(n), 1, 1) + ' pp';
+    return Fmt.pct(n, 1, { plus: true, suffix: ' pp' });
 }
 
 // One table row of the Caps card. Implicit rows (the allocator's default
@@ -6800,7 +6830,7 @@ async function loadRebalanceAnalysis() {
                     <td><span class="pfm-swatch" style="background:${vizTypeColor(a.asset_type)}" aria-hidden="true"></span> ${esc(rebalanceTypeLabel(a.asset_type))}</td>
                     <td class="text-end">${(a.current_pct || 0).toFixed(1)}%</td>
                     <td class="text-end">${(a.target_pct || 0).toFixed(1)}%</td>
-                    <td class="text-end ${driftClass}">${drift >= 0 ? '+' : ''}${drift.toFixed(1)}%</td>
+                    <td class="text-end ${driftClass}">${Fmt.pct(drift, 1, { plus: true })}</td>
                     <td class="text-end">${action}</td>
                 </tr>`;
             }).join('');
@@ -6974,7 +7004,7 @@ function rebalanceSummaryChipsHtml(summary) {
     const taxHelp = (window.METRIC_HELP && window.METRIC_HELP.rebalanceTaxDelta) || '';
     const chip = (label, valueHtml, extraAttrs) => `<span class="${pfmTagClass('')} me-1 mb-1"${extraAttrs || ''}>${label}: ${valueHtml}</span>`;
     return '<div class="d-flex flex-wrap mb-2">'
-        + chip('Drift after', `<strong class="${driftClass}">${Fmt.num(driftPct, 1, 1)}%</strong>`)
+        + chip('Drift after', `<strong class="${driftClass}">${Fmt.pct(driftPct, 1)}</strong>`)
         + chip('Trades', `<strong>${tradeCount}</strong>`)
         + chip('Est. gain', `<strong>${rebalanceFmtEur(summary.estimated_realized_gain_eur)}</strong>`)
         + chip('Est. tax', `<strong>${rebalanceFmtEur(summary.estimated_tax_delta_eur)}</strong>`,
@@ -7852,7 +7882,7 @@ function setupResearchPage() {
     function fmtFundVal(k, v) {
         if (k === 'recommendationKey') return REC_LABELS[v] || String(v).replace(/_/g, ' ');
         if (typeof v !== 'number') return v;
-        if (FUND_PCT.has(k)) return (v * 100).toFixed(2) + '%';
+        if (FUND_PCT.has(k)) return Fmt.pct(v * 100, 2);
         if (FUND_BIG.has(k)) return compactNum(v);
         return Fmt.num(v, 0, 2);
     }
@@ -7957,7 +7987,7 @@ function setupResearchPage() {
         if (xTicks[xTicks.length - 1] !== n - 1) xTicks.push(n - 1);
         const xLabels = xTicks.map(i => {
             const d = new Date(pts[i].date);
-            const lbl = isNaN(d) ? pts[i].date : d.toLocaleDateString(Fmt.loc(), { month: 'short', year: '2-digit' });
+            const lbl = isNaN(d) ? pts[i].date : Fmt.month(d, { short: true });
             return `<text x="${x(i).toFixed(1)}" y="${(PAD.t + iH + 14).toFixed(1)}" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.65">${esc(lbl)}</text>`;
         }).join('');
         svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -8110,7 +8140,7 @@ function setupResearchPage() {
                 chatBtn.onclick = () => {
                     const f = R.fundamentals || {};
                     const upside = (R.price && R.llm && R.llm.fair_value)
-                        ? ((R.llm.fair_value - R.price) / R.price * 100).toFixed(1) + '%'
+                        ? Fmt.pct((R.llm.fair_value - R.price) / R.price * 100, 1, { plus: true })
                         : null;
                     let msg = `I'm researching ${R.symbol}${d.name ? ' (' + d.name + ')' : ''}.\n`;
                     msg += `Current price: ${money(R.price, R.currency)}.\n`;
@@ -9413,7 +9443,27 @@ async function loadSpendingPage() {
 }
 window.loadSpendingPage = loadSpendingPage;
 
+// Pure: the Income tile's tone, from the amount: money in is green only when
+// there is some; a missing figure has no tone (DESIGN.md, "Missing figure").
+function spIncomeTone(v) {
+    const n = parseFloat(v);
+    return Number.isFinite(n) && n > 0 ? 'pos' : '';
+}
+window.spIncomeTone = spIncomeTone;
+
+// Without rows there is nothing to page through or select.
+function _spDisableTableActions() {
+    ['spTxPrevPage', 'spTxNextPage', 'spSelectAllUncategorized'].forEach(id => {
+        const b = document.getElementById(id);
+        if (b) b.disabled = true;
+    });
+    const info = document.getElementById('spTxPageInfo');
+    if (info) info.textContent = '';
+}
+
 async function _refreshSpendingData() {
+    const selAll = document.getElementById('spSelectAllUncategorized');
+    if (selAll) selAll.disabled = false;
     try {
         const [summary, portfolios, categories, categoryTree, rules] = await Promise.all([
             window.apiClient.getSpendingSummary(getSpendingPeriodDays()),
@@ -9424,8 +9474,14 @@ async function _refreshSpendingData() {
         ]);
         const eur = v => Fmt.amt(Fmt.money(v, 'EUR', 0));
         const el = id => document.getElementById(id);
+        // A previous failure put its reason in the sub line: back to the period.
+        _updateSpSummaryLabels(getSpendingPeriodDays());
         if (el('spSpent')) el('spSpent').innerHTML = eur(summary.spent_eur);
-        if (el('spIncome')) el('spIncome').innerHTML = eur(summary.income_eur);
+        if (el('spIncome')) {
+            el('spIncome').innerHTML = eur(summary.income_eur);
+            const card = el('spIncome').closest('.kpi-card');
+            if (card) card.dataset.tone = spIncomeTone(summary.income_eur);
+        }
         if (el('spTransferred')) el('spTransferred').innerHTML = eur(summary.transferred_eur);
         // Wide screens only (CSS); the same donut as the Dashboard's.
         renderDashboardTopCategories(summary.by_category_eur || {}, 'spWhereArea');
@@ -9451,8 +9507,26 @@ async function _refreshSpendingData() {
         // own error handling: a failing queue must not blank the table
         loadSpUncategorized();
     } catch (err) {
+        const retry = () => _refreshSpendingData();
         const body = document.getElementById('spTxBody');
-        if (body) body.innerHTML = cardErrorRowHtml('spending', err, () => _refreshSpendingData(), 6);
+        if (body) body.innerHTML = cardErrorRowHtml('spending', err, retry, 7);
+        window._spendingAllRows = [];
+        _spDisableTableActions();
+        // The summary tiles: a dash, no tone, and why (never a stale figure).
+        const el = id => document.getElementById(id);
+        ['spSpent', 'spIncome', 'spTransferred'].forEach(id => {
+            const v = el(id);
+            if (!v) return;
+            v.textContent = '—';
+            const card = v.closest('.kpi-card');
+            if (card) card.dataset.tone = '';
+        });
+        const sub = el('spSpentSub');
+        if (sub) sub.innerHTML = cardErrorHtml('the spending summary', err, retry, { tag: 'span' });
+        const where = el('spWhereArea');
+        if (where) where.innerHTML = cardErrorHtml('categories', err, retry);
+        // The queue has its own call and its own error: never a spinner left.
+        loadSpUncategorized();
     }
 }
 
@@ -9960,6 +10034,8 @@ async function _fetchAndRenderSpendingTable() {
         result = await window.apiClient.getSpendingTransactions(params);
     } catch (err) {
         if (tbody) tbody.innerHTML = cardErrorRowHtml('bank transactions', err, () => _fetchAndRenderSpendingTable(), 7);
+        window._spendingAllRows = [];
+        _spDisableTableActions();
         return;
     }
     const rows = result.items || [];
@@ -11386,7 +11462,7 @@ function _renderSpImportPreview(result, ids) {
                 <tbody>
                     ${result.rows.map(r => `
                         <tr class="${r.is_duplicate ? 'table-warning' : ''}">
-                            <td>${esc(r.date)}</td>
+                            <td class="pfm-date">${esc(Fmt.date(r.date))}</td>
                             <td>${esc(r.description)}</td>
                             <td class="text-end">${Fmt.money(r.amount, r.currency, 2)}</td>
                             <td>${esc(spCategoryLabel(r.category))}${r.is_duplicate ? ' <span class="badge pfm-chip pfm-tag pfm-chip-warn">Duplicate</span>' : ''}</td>
@@ -11708,6 +11784,9 @@ async function loadBudgetPage() {
         window._bgBudgets = await window.apiClient.getBudgets();
     } catch (err) {
         _bgStatusError('your budgets', err, () => loadBudgetPage());
+        // Nothing loaded: no budget to pick or make active.
+        window._bgBudgets = [];
+        _bgBudgetControlsOff();
         return;
     }
     const empty = document.getElementById('bgEmptyState');
@@ -11719,6 +11798,7 @@ async function loadBudgetPage() {
     if (main) main.style.display = '';
     if (!hasBudget) {
         if (empty) empty.style.display = '';
+        _renderBgBudgetSelect();
         _renderBgScenarios();
         return;
     }
@@ -11758,9 +11838,24 @@ function _bgShowBudgetTabs(hasBudget) {
     }
 }
 
+// The budget picker and "Make active" when the budgets did not load: the
+// select says so and is off, the action and the Active chip are hidden.
+function _bgBudgetControlsOff() {
+    const select = document.getElementById('bgBudgetSelect');
+    if (select) {
+        select.innerHTML = '<option value="">Not loaded</option>';
+        select.disabled = true;
+    }
+    const btn = document.getElementById('bgActivateBtn');
+    if (btn) { btn.classList.add('d-none'); btn.disabled = true; }
+    const chip = document.getElementById('bgActiveChip');
+    if (chip) chip.classList.add('d-none');
+}
+
 function _renderBgBudgetSelect() {
     const select = document.getElementById('bgBudgetSelect');
     if (select) {
+        select.disabled = !window._bgBudgets.length;
         select.innerHTML = window._bgBudgets.map(b =>
             `<option value="${b.id}" ${b.id === window._bgSelectedId ? 'selected' : ''}>${esc(b.name)}${b.is_active ? ' (active)' : ''}</option>`
         ).join('');
@@ -11781,6 +11876,10 @@ function _renderBgBudgetSelect() {
         activateBtn.classList.toggle('d-none', on);
         activateBtn.disabled = false;
         if (activeChip) activeChip.classList.toggle('d-none', !on);
+    } else {
+        // No budget selected (none exist yet): nothing to make active.
+        if (activateBtn) { activateBtn.classList.add('d-none'); activateBtn.disabled = true; }
+        if (activeChip) activeChip.classList.add('d-none');
     }
 }
 
@@ -11832,7 +11931,11 @@ async function _refreshBudgetData() {
             // No figures: the tiles say so instead of keeping their skeletons.
             ['bgKpiPlanned', 'bgKpiActual', 'bgKpiVariance', 'bgKpiNet'].forEach(id => {
                 const el = document.getElementById(id);
-                if (el) el.textContent = '—';
+                if (!el) return;
+                el.textContent = '—';
+                // A missing figure has no tone (DESIGN.md, "Missing figure").
+                const card = el.closest('.kpi-card');
+                if (card) card.dataset.tone = '';
             });
             const area = document.getElementById('bgVarianceArea');
             if (area) area.innerHTML = cardErrorHtml('the budget figures', err, () => _refreshBudgetData());
@@ -11843,7 +11946,16 @@ async function _refreshBudgetData() {
         _renderBgKpis();
         _renderBgVariance();
         _renderBgTrendChart();
-        const [lines, tree, portfolios, networth, loans] = await restP;
+        let rest;
+        try {
+            rest = await restP;
+        } catch (err) {
+            // The Overview already shows the figures; only the Edit lists failed.
+            const body = document.getElementById('bgLinesBody');
+            if (body) body.innerHTML = cardErrorRowHtml('the budget lines', err, () => _refreshBudgetData(), 5);
+            return;
+        }
+        const [lines, tree, portfolios, networth, loans] = rest;
         window._bgLines = lines;
         window._bgCategoryTree = tree;
         window._bgPortfolios = portfolios;
@@ -12414,7 +12526,7 @@ function _renderBgTrendChart() {
         const split = budgetTrendSplit(plannedByMonth, actualByMonth);
         _bgTrendChartInstance = new Chart(canvas, {
             data: {
-                labels: months.map(monthKeyLabel),
+                labels: months.map(m => monthKeyLabel(m)),
                 datasets: [
                     { type: 'bar', label: 'Spent within plan', data: split.within, backgroundColor: cssVar('--viz-neutral'), stack: 'spend', order: 2 },
                     { type: 'bar', label: 'Over plan', data: split.over, backgroundColor: cssVar('--viz-bad'), stack: 'spend', order: 2 },
@@ -12560,7 +12672,7 @@ function openBudgetOverrides(lineId) {
     const effective = expandBudgetLineMonths(line, months);
     const cells = months.map(month => `
         <div class="col-6 col-md-2">
-            <label class="form-label small mb-1">${esc(month)}</label>
+            <label class="form-label small mb-1">${esc(Fmt.month(month))}</label>
             <input type="number" step="0.01" min="0" class="form-control form-control-sm bg-override-input"
                    data-month="${escapeForAttr(month)}" value="${escapeForAttr(String(effective[month]))}">
         </div>`).join('');
@@ -13084,14 +13196,17 @@ function tierMeta(tier) {
 }
 
 /**
- * Small coloured pill for a category/line tier. Empty for none and for
- * 'unclassified': most categories start unmarked, and a pill on every row is
- * noise (the totals strip still counts them under Unclassified).
+ * A neutral text tag for a category/line tier in a table row. Empty for none
+ * and for 'unclassified': most categories start unmarked, and a tag on every
+ * row is noise (the totals strip still counts them under Unclassified). No
+ * colour: on Budget rows green, amber and red mean under, at risk and over
+ * plan, so the tier's chart colours (viz green / amber) stay in the tier
+ * legend and the tiers chart.
  */
 function tierBadgeHtml(tier) {
     if (!tier || tier === 'unclassified') return '';
     const meta = tierMeta(tier);
-    return `<span class="badge pfm-chip pfm-tag pfm-tier-tag" title="Essentiality: ${esc(meta.label)}"><span class="pfm-swatch" style="background:var(${meta.cssVar});" aria-hidden="true"></span>${esc(meta.label)}</span>`;
+    return `<span class="badge pfm-chip pfm-tag pfm-tier-tag" title="Essentiality: ${esc(meta.label)}">${esc(meta.label)}</span>`;
 }
 
 /**
@@ -13228,7 +13343,7 @@ function budgetVariancePctText(pct, plan) {
     if (Math.abs(Number(plan) || 0) < BUDGET_PCT_MIN_PLAN_EUR) return '';
     if (v > BUDGET_PCT_CAP) return `>\u00a0${BUDGET_PCT_CAP}%`;
     if (v < -BUDGET_PCT_CAP) return `<\u00a0−${BUDGET_PCT_CAP}%`;
-    return pfmTrueMinus(Fmt.num(v, 1, 1)) + '%';
+    return Fmt.pct(v, 1);
 }
 window.budgetVariancePctText = budgetVariancePctText;
 
@@ -14893,7 +15008,7 @@ function _renderNwHistChart() {
 function _nwChangeTileHtml(win, change, error) {
     const head = `<div class="fw-semibold small">${esc(win.label)}</div>`;
     if (error) {
-        return `<div class="col-12 col-md-4"><div class="card h-100"><div class="card-body py-2">${head}<div class="small text-muted">What changed is ${CC_NA}: ${esc(error)}</div></div></div></div>`;
+        return `<div class="col-12 col-md-4"><div class="card h-100"><div class="card-body py-2">${head}<div class="small">${cardErrorHtml(`what changed (${String(win.label).toLowerCase()})`, error, () => loadNetworthHistory())}</div></div></div></div>`;
     }
     const m = nwChangeModel(change);
     return `<div class="col-12 col-md-4"><div class="card h-100"><div class="card-body py-2">
@@ -14945,7 +15060,8 @@ async function loadNetworthHistory() {
         _nwHist.history = null;
         _renderNwHistChart();
         note.innerHTML = cardErrorHtml('net worth history', err, () => loadNetworthHistory());
-        row.innerHTML = '';
+        // "What changed" comes from the same snapshots: never a bare heading.
+        row.innerHTML = `<div class="col-12"><div class="small">${cardErrorHtml('what changed', err, () => loadNetworthHistory())}</div></div>`;
         return;
     }
     _nwHist.history = history;
@@ -14964,7 +15080,7 @@ async function loadNetworthHistory() {
     // one line instead of empty panels.
     const shown = windows.filter(w => w.available);
     const results = await Promise.all(shown.map(w =>
-        window.apiClient.getNetworthSnapshotChange(w.start, w.end).then(c => ({ c }), e => ({ e: e.message }))));
+        window.apiClient.getNetworthSnapshotChange(w.start, w.end).then(c => ({ c }), e => ({ e }))));
     const later = nwChangeLaterNote(windows);
     row.innerHTML = shown.map((w, i) => _nwChangeTileHtml(w, results[i].c, results[i].e)).join('')
         + (later ? `<div class="col-12"><div class="small text-muted">${esc(later)}</div></div>` : '');
@@ -15096,7 +15212,7 @@ function monthCloseFiguresModel(figures) {
             { label: 'Spending', text: ccMoney(f.spending_eur) },
             { label: 'Saved or invested', text: ccMoney(f.savings_eur) },
             { label: 'Net (income - spending)', text: ccSignedMoney(f.net_eur), cls: nwDeltaClass(f.net_eur) },
-            { label: 'Savings rate', text: (rate === null || rate === undefined) ? CC_NA : `${Number(rate).toFixed(1)}%` },
+            { label: 'Savings rate', text: (rate === null || rate === undefined) ? CC_NA : Fmt.pct(rate, 1) },
         ],
         versus: vs && vs.delta_eur !== null && vs.delta_eur !== undefined
             ? `${ccSignedMoney(vs.delta_eur)} against a normal month of ${ccMoney(vs.baseline_eur)}`
@@ -15205,7 +15321,7 @@ async function loadMonthClose() {
     if (!select) return;
     ccApplyHelpTitle('bgMcHelp', 'monthClose');
     if (!select.options.length) {
-        select.innerHTML = monthCloseChoices(localIsoDay()).map(mo => `<option value="${mo}">${mo}</option>`).join('');
+        select.innerHTML = monthCloseChoices(localIsoDay()).map(mo => `<option value="${mo}">${esc(Fmt.month(mo))}</option>`).join('');
     }
     if (status) { status.className = 'small text-muted mb-2'; status.textContent = 'Loading…'; }
     try {
@@ -15213,7 +15329,7 @@ async function loadMonthClose() {
         const state = await window.apiClient.getMonthClose(_mc.month || undefined);
         _mc.month = state.month;
         if (![...select.options].some(o => o.value === state.month)) {
-            select.insertAdjacentHTML('afterbegin', `<option value="${esc(state.month)}">${esc(state.month)}</option>`);
+            select.insertAdjacentHTML('afterbegin', `<option value="${esc(state.month)}">${esc(Fmt.month(state.month))}</option>`);
         }
         select.value = state.month;
         _renderMonthClose(state);
@@ -15231,7 +15347,7 @@ async function _mcClose(force) {
     if (force) {
         const ok = await confirmDialog({
             title: 'Close anyway?',
-            message: `${_mc.month} is not fully imported. Closing now saves a report from the data that is there, and the figures may change when the rest is imported. You can close again later.`,
+            message: `${Fmt.month(_mc.month, { long: true })} is not fully imported. Closing now saves a report from the data that is there, and the figures may change when the rest is imported. You can close again later.`,
             confirmLabel: 'Close anyway',
             danger: true,
         });
@@ -15240,10 +15356,10 @@ async function _mcClose(force) {
     const notes = (document.getElementById('bgMcNotes')?.value || '').trim();
     try {
         const state = await window.apiClient.closeMonth({ month: _mc.month, notes, force });
-        notify(`${_mc.month} closed`, 'success');
+        notify(`${Fmt.month(_mc.month, { long: true })} closed`, 'success');
         _renderMonthClose(state);
     } catch (err) {
-        if (err.status === 409) notify(`${_mc.month} is not ready to close: ${err.message}. Use "Close anyway" to close it regardless.`, 'warning');
+        if (err.status === 409) notify(`${Fmt.month(_mc.month, { long: true })} is not ready to close: ${err.message}. Use "Close anyway" to close it regardless.`, 'warning');
         else notify('Could not close the month: ' + err.message, 'danger');
     }
 }
@@ -15262,13 +15378,13 @@ function _wireBgMonthClose() {
         if (!_mc.month) return;
         const ok = await confirmDialog({
             title: 'Reopen this month?',
-            message: `${_mc.month} loses its closed mark. The saved report stays in Reports.`,
+            message: `${Fmt.month(_mc.month, { long: true })} loses its closed mark. The saved report stays in Reports.`,
             confirmLabel: 'Reopen',
         });
         if (!ok) return;
         try {
             await window.apiClient.reopenMonth(_mc.month);
-            notify(`${_mc.month} reopened`, 'success');
+            notify(`${Fmt.month(_mc.month, { long: true })} reopened`, 'success');
             await loadMonthClose();
         } catch (err) {
             notify('Could not reopen: ' + err.message, 'danger');

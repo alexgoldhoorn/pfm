@@ -368,8 +368,24 @@ use `--viz-1` for a control, a focus ring or a selection state.
 in front of the currency, everywhere: "−€1,234", "−€35k", "−€1.0M" on an
 axis, never "-€", "€-1.0M" or "€ −5". `Fmt.money` applies it (through
 `pfmTrueMinus`), the compact figures use `fmtEurShortSigned`, and a sign
-written by hand is `'−'` or `'+'`, never a hyphen. A negative percentage in
-a figure takes the same minus.
+written by hand is `'−'` or `'+'`, never a hyphen. Percentages, points and
+ratios take the same minus: `Fmt.pct(v, digits, {plus, suffix})` ("−4.5%",
+"+1.2%", "−7.79 pts") and `Fmt.signed(v, digits)` ("−0.76" for a Sharpe
+ratio); never `toFixed()` plus a hand-built sign.
+
+**The One Date Rule.** A day is `Fmt.date()` (it follows the date-format
+setting) in prose, tiles, tables and chart labels alike; never
+`toLocaleDateString` ("Nov 29, 2026") next to an ISO date. A month is
+`Fmt.month()`: "Oct 2026" in prose, selects and table cells, "Oct ’26"
+(`{short: true}`) on a tight axis, "October 2026" (`{long: true}`) in a
+sentence such as a toast. Never "Oct 26", which reads as a day.
+
+**The Cents Rule.** Whole euros for KPI tiles, card headers and summaries
+(a gain per position, a dividend total, fees, what a goal needs a month).
+Cents only in rows of money that moved or is taxed: transaction and booking
+rows, Spending rows, the Tax tab, and a contract figure such as a loan's
+monthly payment. A header figure and the rows under it use the same
+precision ("What drove the return": whole euros in both).
 
 **One sign for what is owed.** Liabilities are shown negative wherever they
 appear as amounts: the Net Worth KPI tile, the Liabilities group of the
@@ -380,7 +396,11 @@ The API keeps sending them as positive amounts owed.
 **The Red Is For Problems Rule.** On Budget and Spending, red means past plan
 or a real problem, amber means a pace heading past its limit, and green is used
 only where it adds information (income, money in). An ordinary expense keeps
-the body colour.
+the body colour. An over-plan or at-risk signal keeps its red or amber: the
+colour left on a row means "watch this". A spending tier (Fixed, Flexible,
+Optional) is therefore a neutral text tag in tables (`tierBadgeHtml`); its
+chart colours stay in the tier legend and the tiers chart. The Income tile
+takes the gain tone only once a positive amount arrived (`spIncomeTone`).
 
 ### Known inconsistencies
 
@@ -905,14 +925,21 @@ edge, avatars are hidden and the composer is one row. The chat has its own
   (`cardErrorHtml`): an exclamation-circle icon in `--pfm-neg`, then body
   text "Couldn't load <thing>: <plain reason>." and a "Try again" link button.
   The reason is a sentence ("no connection to the server", "the server hit an
-  internal error"), never JSON or a status code alone. A card never hides
+  internal error"), never JSON or a status code alone, and the same status
+  always reads the same (`pfmStatusReason`; the API client's errors keep their
+  status through `pfmHttpError`). After Try again, focus goes back into the
+  card: its new Try again when it failed again, else its heading. A card never hides
   itself or shows its empty state because a call failed. Messages to the user
   are toasts; persistent conditions are Bootstrap alerts (warning is the most
   used).
 - **Incomplete figure:** a figure added up from several sources with one of
   them missing shows a dash in the muted colour and an amber "incomplete"
-  chip whose tooltip names what did not load; never the smaller sum, never a
-  good or bad tone. A group in the attention strip whose data failed stays,
+  chip whose tooltip names what did not load and points to the page's
+  Refresh; never the smaller sum, never a good or bad tone. A block built
+  from data that failed beside it (the retirement verdict from a balance
+  sheet that did not load) shows the card error, not its own verdict.
+  Actions that need the data (Next page, Make active, the budget picker)
+  are disabled or hidden while it is missing. A group in the attention strip whose data failed stays,
   with a "didn't load" chip.
 - **Server unreachable:** the one full-page error. The shell stays (dimmed,
   not clickable), and the content area centres a muted cloud-slash icon, the

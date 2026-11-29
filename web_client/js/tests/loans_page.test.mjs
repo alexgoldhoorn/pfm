@@ -257,7 +257,8 @@ test("before-anchor comparison table lists the compared months", () => {
     ] });
     assert.match(html, /Before the recorded balance/);
     assert.match(html, /1 differ/);
-    assert.match(html, /Before the schedule's start: 2019-12/);
+    // A month reads "Dec 2019", never the ISO "2019-12".
+    assert.match(html, /Before the schedule's start: Dec 2019/);
 });
 
 test("detect query and fill", () => {

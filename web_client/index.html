@@ -3578,8 +3578,9 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     </div>
                     <div id="spRescanStatus" class="small text-muted mb-2"></div>
 
-<!-- Summary tiles (kpi-card). Income is money in, so it keeps the gain
-                         tone (The Red Is For Problems Rule); the rest stay neutral. -->
+<!-- Summary tiles (kpi-card). Income is money in, so it takes the gain
+                         tone once a figure arrived (spIncomeTone; The Red Is For
+                         Problems Rule); the rest stay neutral. -->
                     <div class="row g-3 mb-3 pfm-kpi-row">
                         <div class="col-6 col-md-3">
                             <div class="card kpi-card h-100">
@@ -3591,7 +3592,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             </div>
                         </div>
                         <div class="col-6 col-md-3">
-                            <div class="card kpi-card h-100" data-tone="pos">
+                            <div class="card kpi-card h-100">
                                 <div class="card-body py-3">
                                     <div class="kpi-label mb-1" id="spIncomeLabel">Income</div>
                                     <div class="kpi-value" id="spIncome">—</div>
@@ -3749,7 +3750,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             <th class="text-end" data-key="amount">Amount</th>
                                             <th class="pe-3"></th>
                                         </tr></thead>
-                                        <tbody id="spTxBody"><tr><td colspan="7" class="text-center text-muted py-3">No transactions yet. Import a bank statement to get started.</td></tr></tbody>
+                                        <tbody id="spTxBody"><tr><td colspan="7" class="text-center text-muted py-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading transactions…</td></tr></tbody>
                                     </table>
                                 </div>
                                 <div id="spTxPagination" class="card-body py-2 border-top d-flex align-items-center gap-2">
@@ -5396,7 +5397,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <div class="mb-3">
                             <label for="fileImportBroker" class="form-label">Broker / Format</label>
                             <select class="form-select" id="fileImportBroker">
-                                <option value="">Select broker...</option>
+                                <option value="">Select broker…</option>
                                 <option value="indexacapital">IndexaCapital (CSV)</option>
                                 <option value="myinvestor">MyInvestor (CSV)</option>
                                 <option value="mintos">Mintos P2P (CSV)</option>
@@ -5453,7 +5454,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         </div>
                         <div class="mb-3">
                             <label for="llmImportText" class="form-label">Broker statement text</label>
-                            <textarea class="form-control font-monospace" id="llmImportText" rows="9" placeholder="Paste your broker statement here..."></textarea>
+                            <textarea class="form-control font-monospace" id="llmImportText" rows="9" placeholder="Paste your broker statement here…"></textarea>
                         </div>
                     </div>
                     <!-- Step 2: results -->

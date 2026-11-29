@@ -22,7 +22,11 @@ test("attributionRowsHtml: sign classes, share and escaping", () => {
     assert.match(up, /Example Up Corp/);
     const down = win.attributionRowsHtml([row({ gain_eur: -50, contribution_pct: -2.5 })], "symbol");
     assert.match(down, /text-danger/);
-    assert.match(down, /-2\.50% of start/);
+    // The true minus, never a hyphen (The One Minus Rule).
+    assert.match(down, /−2\.50% of start/);
+    // Whole euros in the rows, like the header figure.
+    assert.match(down, /−€50</);
+    assert.doesNotMatch(down, /€50\.00/);
     const evil = win.attributionRowsHtml([row({ symbol: "<b>x</b>" })], "symbol");
     assert.ok(!evil.includes("<b>x</b>"));
 });

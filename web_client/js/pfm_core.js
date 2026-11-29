@@ -109,6 +109,49 @@ const Fmt = {
         else out = `${y}-${mo}-${d}`;
         return time ? `${out} ${time}` : out;
     },
+    // A signed number with the true minus "−" (U+2212), never a hyphen
+    // (The One Minus Rule, DESIGN.md): "−3.40", "+1.2" with opts.plus.
+    // digits: decimals (default 2; opts.min for fewer when they are zeros);
+    // opts.suffix is appended ("%", " pts"); null / '' / NaN → "—". A value
+    // that rounds to zero has no sign.
+    signed(v, digits, opts) {
+        const o = opts || {};
+        const suffix = o.suffix || '';
+        if (v === null || v === undefined || v === '' || isNaN(parseFloat(v))) return '—';
+        const d = digits != null ? digits : 2;
+        const n = parseFloat(v);
+        const shown = Fmt.num(Math.abs(n), o.min != null ? o.min : d, d);
+        const zero = Math.abs(n) < 0.5 * Math.pow(10, -d);
+        const sign = zero ? '' : (n < 0 ? '−' : (o.plus ? '+' : ''));
+        return `${sign}${shown}${suffix}`;
+    },
+    // A percentage: "12.3%", "−4.5%" ("+4.5%" with opts.plus). digits
+    // default 1. opts.suffix replaces "%" (" pts", " pp" for points).
+    pct(v, digits, opts) {
+        const o = Object.assign({ suffix: '%' }, opts || {});
+        return Fmt.signed(v, digits != null ? digits : 1, o);
+    },
+    // A month: "2026-10" / "2026-10-28" / a Date → "Oct 2026"; opts.short
+    // → "Oct ’26" (axes, tight spots); opts.long → "October 2026". Never
+    // "Oct 26", which reads as a day. Anything else comes back as given.
+    month(v, opts) {
+        const o = opts || {};
+        let y;
+        let mo;
+        if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v)) { y = v.getFullYear(); mo = v.getMonth() + 1; } else {
+            const m = /^(\d{4})-(\d{2})/.exec(String(v == null ? '' : v));
+            if (!m) return v == null ? '' : String(v);
+            y = +m[1];
+            mo = +m[2];
+        }
+        if (mo < 1 || mo > 12) return String(v);
+        const dt = new Date(y, mo - 1, 1);
+        let name;
+        try { name = dt.toLocaleDateString(this.loc(), { month: o.long ? 'long' : 'short' }); } catch (e) { name = String(mo); }
+        name = String(name).replace(/\.$/, '');
+        if (o.short) return `${name} ’${String(y).slice(2)}`;
+        return `${name} ${y}`;
+    },
     // Native <input type="date"> ignores PREFS.dateFormat — it renders using
     // the browser/OS locale. Chrome and Firefox both honor a per-element
     // `lang` attribute for the field/picker's day/month/year order, so we pick
@@ -195,8 +238,7 @@ function serverTextHtml(text) {
     }).replace(SERVER_DATE_RE, (m, y, mo, d) => {
         if (+mo < 1 || +mo > 12) return m;
         if (d) return esc(Fmt.date(m));
-        const dt = new Date(+y, +mo - 1, 1);
-        return esc(dt.toLocaleDateString(Fmt.loc(), { month: 'long', year: 'numeric' }));
+        return esc(Fmt.month(m, { long: true }));
     });
 }
 window.serverTextHtml = serverTextHtml;
@@ -935,12 +977,10 @@ const chartEurTooltip = {
 };
 window.chartEurTooltip = chartEurTooltip;
 
-// "2026-05" → "May 26" for monthly chart axes.
-function monthKeyLabel(key) {
-    const m = /^(\d{4})-(\d{2})/.exec(String(key || ''));
-    if (!m) return String(key || '');
-    const dt = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, 1);
-    return dt.toLocaleDateString(Fmt.loc(), { month: 'short', year: '2-digit' });
+// "2026-05" → "May 2026" (prose, selects, chart labels); short → "May ’26"
+// for tight axes. Never "May 26", which reads as a day.
+function monthKeyLabel(key, short) {
+    return Fmt.month(String(key || ''), { short: !!short });
 }
 window.monthKeyLabel = monthKeyLabel;
 
@@ -1429,6 +1469,28 @@ window.errorDetailFromBody = errorDetailFromBody;
 // (also when the API client put the raw body in err.message), a network
 // failure, a timeout, an HTML error page, or a bare "Failed to load …"
 // fallback. Never JSON, never a stack. No final full stop. Pure.
+// Pure: one plain reason per HTTP status, the same in every card and on the
+// startup screen. '' for a status that has no wording of its own.
+function pfmStatusReason(status) {
+    const n = Number(status) || 0;
+    if (n === 500) return 'the server hit an internal error';
+    if (n === 502 || n === 503 || n === 504) return 'the server is not answering right now';
+    if (n === 404) return 'the server does not know this request (not found)';
+    if (n === 408) return 'the server took too long to answer';
+    if (n >= 500) return `the server hit an error (${n})`;
+    return '';
+}
+window.pfmStatusReason = pfmStatusReason;
+
+// An Error for a failed response that keeps its HTTP status, so errText can
+// word a 500 the same whether or not the API method read the body.
+function pfmHttpError(response, message) {
+    const e = new Error(message == null ? '' : String(message));
+    if (response && response.status) e.status = response.status;
+    return e;
+}
+window.pfmHttpError = pfmHttpError;
+
 function errText(err) {
     if (err == null) return 'unknown error';
     const status = (err && typeof err === 'object' && Number(err.status)) || 0;
@@ -1450,12 +1512,14 @@ function errText(err) {
     }
     // An HTML error page from the proxy (nginx 502/504)
     if (/^<(!doctype|html)/i.test(msg)) return 'the server is not answering right now';
-    if (/^Internal Server Error$/i.test(msg) || (!msg && status >= 500)) return 'the server hit an internal error';
-    if (/^(Bad Gateway|Service Unavailable|Gateway Time-?out)$/i.test(msg)) return 'the server is not answering right now';
-    if (/^Not Found$/i.test(msg) || (!msg && status === 404)) return 'the server does not know this request (not found)';
+    if (/^Internal Server Error$/i.test(msg)) return pfmStatusReason(500);
+    if (/^(Bad Gateway|Service Unavailable|Gateway Time-?out)$/i.test(msg)) return pfmStatusReason(503);
+    if (/^Not Found$/i.test(msg)) return pfmStatusReason(404);
     // The API client's own fallback ("Failed to load net worth") repeats the
-    // card's heading and says nothing about why.
+    // card's heading and says nothing about why: the status words it, the
+    // same as a card that read the body.
     if (!msg || /^(Failed|Could not|Couldn't) (to )?(load|fetch)\b/i.test(msg)) {
+        if (pfmStatusReason(status)) return pfmStatusReason(status);
         return status ? `the server answered with error ${status}` : 'the server returned an error';
     }
     msg = msg.replace(/[.\s]+$/, '');
@@ -1518,8 +1582,61 @@ if (typeof document !== 'undefined' && document && typeof document.addEventListe
         _pfmRetryState.until = Date.now() + 15000;
         btn.disabled = true;
         btn.textContent = 'Trying again…';
+        const scope = pfmRetryScope(btn);
         try { Promise.resolve(fn()).catch(() => {}); } catch (err) { /* the card shows it */ }
+        pfmRefocusAfterRetry(btn, scope);
     });
+}
+
+// The card (or block) a Try again button belongs to: where focus goes back
+// after the card re-renders.
+function pfmRetryScope(btn) {
+    if (!btn || !btn.closest) return null;
+    return btn.closest('.card, .pfm-kpi-row, .dash-block, .modal-content, [data-pfm-retry-scope]')
+        || btn.closest('section, main');
+}
+window.pfmRetryScope = pfmRetryScope;
+
+// Pure on a DOM subtree: where focus goes in a card that re-rendered after
+// Try again: its new Try again button when it failed again, else its heading
+// (made focusable with tabindex -1), else its first control.
+function pfmRetryFocusTarget(scope) {
+    if (!scope || !scope.querySelector) return null;
+    const again = scope.querySelector('[data-pfm-retry]:not([disabled])');
+    if (again) return again;
+    const head = scope.querySelector('.card-header, h1, h2, h3, h4, .dash-section-label');
+    if (head) {
+        if (!head.hasAttribute('tabindex')) head.setAttribute('tabindex', '-1');
+        return head;
+    }
+    const control = scope.querySelector('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex="0"]');
+    if (control) return control;
+    if (!scope.hasAttribute('tabindex')) scope.setAttribute('tabindex', '-1');
+    return scope;
+}
+window.pfmRetryFocusTarget = pfmRetryFocusTarget;
+
+// The retried card replaces its markup, the focused button with it, and the
+// browser drops focus to <body>. Watch for that (the loaders do not all
+// return their render promise) and put focus back in the card, unless the
+// user has moved on. Gives up after 15 s.
+function pfmRefocusAfterRetry(btn, scope) {
+    if (!scope || typeof setInterval !== 'function') return;
+    const started = Date.now();
+    const lost = () => {
+        const a = document.activeElement;
+        return !a || a === document.body || a === btn || !a.isConnected;
+    };
+    const timer = setInterval(() => {
+        const gone = !btn.isConnected || btn.dataset.pfmRetry == null;
+        if (!gone && Date.now() - started < 15000) return;
+        clearInterval(timer);
+        if (!gone || !lost() || !scope.isConnected) return;
+        const target = pfmRetryFocusTarget(scope);
+        if (target && target.focus) {
+            try { target.focus({ preventScroll: true }); } catch (e) { target.focus(); }
+        }
+    }, 100);
 }
 
 // A figure built from several sources: parts = [{name, value, ok}]. The sum
@@ -1548,9 +1665,12 @@ window.pfmJoinAnd = pfmJoinAnd;
 
 // The amber "incomplete" marker for a figure with missing parts: a chip with
 // the missing sources in its tooltip (and in its accessible name). Pure.
-function incompleteChipHtml(missing, what) {
+// The tile has no retry of its own: the tooltip points to the page's Refresh
+// button (opts.hint replaces it where a card has its own Try again).
+function incompleteChipHtml(missing, what, opts) {
     const names = pfmJoinAnd(missing || []);
-    const tip = `${what ? what + ' is incomplete: ' : 'Incomplete: '}${names || 'part of the data'} did not load. Refresh to try again.`;
+    const hint = (opts && opts.hint) || 'Use Refresh at the top of the page to load it again.';
+    const tip = `${what ? what + ' is incomplete: ' : 'Incomplete: '}${names || 'part of the data'} did not load. ${hint}`;
     return `<span class="badge pfm-chip pfm-chip-warn pfm-incomplete" tabindex="0" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="${esc(tip)}" aria-label="${esc(tip)}">incomplete</span>`;
 }
 window.incompleteChipHtml = incompleteChipHtml;
@@ -1619,7 +1739,7 @@ async function loadLogsTab() {
     }
     body.innerHTML = items.map(entry => {
         const s = logEntrySummary(entry);
-        const when = entry.created_at ? new Date(entry.created_at).toLocaleString() : '';
+        const when = entry.created_at ? Fmt.date(String(entry.created_at).replace(' ', 'T').slice(0, 16)) : '';
         const source = String(entry.source || '').replace(/^portf_(manager|server)\./, '');
         const extra = s.extra.length
             ? `<details class="small text-muted mt-1"><summary>${s.extra.length} error${s.extra.length === 1 ? '' : 's'}</summary>`
@@ -1786,7 +1906,7 @@ window.actionItemsChatPrompt = actionItemsChatPrompt;
 
 // kind: 'dup' | 'susp' | 'stale'
 function dqFindingChatPrompt(kind, f) {
-    const tx = t => `#${t.id} ${t.date} ${t.type} ${Fmt.num(t.quantity, 0, 4)} @ ${Fmt.num(t.price, 0, 4)}`;
+    const tx = t => `#${t.id} ${Fmt.date(t.date)} ${t.type} ${Fmt.num(t.quantity, 0, 4)} @ ${Fmt.num(t.price, 0, 4)}`;
     if (kind === 'dup') {
         return [
             `Possible duplicate transactions (${String(f.label || '').toUpperCase()}) in ${f.tx_a.portfolio} for ${f.tx_a.asset}${f.tx_a.asset_name ? ' (' + f.tx_a.asset_name + ')' : ''}:`,
@@ -2789,11 +2909,13 @@ function startupRetryDelay(attempt) {
 window.startupRetryDelay = startupRetryDelay;
 
 // One sentence for the "Can't reach the server" page, from the same result.
+// Plain words only: never the browser's own "(Failed to fetch)".
 function startupErrorText(result) {
     const r = result || {};
+    const cap = t => t.charAt(0).toUpperCase() + t.slice(1) + '.';
     if (r.error === 'timeout') return `${r.message || 'No answer in time'}.`;
-    if (r.error === 'network') return `No connection to the server (${r.message || 'network error'}).`;
-    if (r.status) return `The server answered ${r.status}${r.statusText ? ' ' + r.statusText : ''}.`;
+    if (r.error === 'network') return 'No connection to the server.';
+    if (r.status) return cap(pfmStatusReason(r.status) || `the server answered with error ${r.status}`);
     return 'No answer from the server.';
 }
 window.startupErrorText = startupErrorText;
@@ -2943,7 +3065,7 @@ function createAPIClient() {
             }
             if (!resp.ok) {
                 const err = await resp.json().catch(() => ({}));
-                throw new Error(err.detail || 'Login failed');
+                throw pfmHttpError(resp, err.detail || 'Login failed');
             }
             // Remember username so the Settings → Change password form can prefill it
             try { localStorage.setItem('pfm_username', username); } catch (e) { /* ignore */ }
@@ -2959,7 +3081,7 @@ function createAPIClient() {
             });
             if (!resp.ok) {
                 const err = await resp.json().catch(() => ({}));
-                throw new Error(err.detail || 'Password change failed');
+                throw pfmHttpError(resp, err.detail || 'Password change failed');
             }
             return resp.json();
         },
@@ -2976,7 +3098,7 @@ function createAPIClient() {
                 const detail = Array.isArray(err.detail)
                     ? err.detail.map(d => d.msg).join(', ')
                     : (err.detail || 'Registration failed');
-                throw new Error(detail);
+                throw pfmHttpError(resp, detail);
             }
             return resp.json();
         },
@@ -3013,7 +3135,7 @@ function createAPIClient() {
             const response = await fetch(this.baseURL + '/api/v1/portfolios/values', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error(await response.text());
+            if (!response.ok) throw pfmHttpError(response, await response.text());
             return response.json();
         },
 
@@ -3036,7 +3158,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(data)
             });
-            if (!response.ok) throw new Error(await response.text());
+            if (!response.ok) throw pfmHttpError(response, await response.text());
             return response.json();
         },
 
@@ -3046,7 +3168,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(data)
             });
-            if (!response.ok) throw new Error(await response.text());
+            if (!response.ok) throw pfmHttpError(response, await response.text());
             return response.json();
         },
 
@@ -3055,14 +3177,14 @@ function createAPIClient() {
                 method: 'DELETE',
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error(await response.text());
+            if (!response.ok) throw pfmHttpError(response, await response.text());
         },
 
         async getTransaction(id) {
             const response = await fetch(this.baseURL + `/api/v1/transactions/${id}`, {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error(await response.text());
+            if (!response.ok) throw pfmHttpError(response, await response.text());
             return response.json();
         },
 
@@ -3072,7 +3194,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(data)
             });
-            if (!response.ok) throw new Error(await response.text());
+            if (!response.ok) throw pfmHttpError(response, await response.text());
             return response.json();
         },
 
@@ -3081,7 +3203,7 @@ function createAPIClient() {
                 method: 'DELETE',
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error(await response.text());
+            if (!response.ok) throw pfmHttpError(response, await response.text());
         },
 
         async getHoldings(portfolioId = null) {
@@ -3106,7 +3228,7 @@ function createAPIClient() {
                 body: JSON.stringify({ text })
             });
             if (!response.ok) {
-                throw new Error(errorDetailFromBody(await response.text(), 'Extraction failed'));
+                throw pfmHttpError(response, errorDetailFromBody(await response.text(), 'Extraction failed'));
             }
             return response.json();
         },
@@ -3122,7 +3244,7 @@ function createAPIClient() {
             });
             if (!response.ok) {
                 const err = await response.text();
-                throw new Error(`Parse failed: ${err}`);
+                throw pfmHttpError(response, `Parse failed: ${err}`);
             }
             return response.json();
         },
@@ -3135,7 +3257,7 @@ function createAPIClient() {
             });
             if (!response.ok) {
                 const err = await response.text();
-                throw new Error(`Save failed: ${err}`);
+                throw pfmHttpError(response, `Save failed: ${err}`);
             }
             return response.json();
         },
@@ -3156,7 +3278,7 @@ function createAPIClient() {
                     const body = await response.json();
                     detail = body.detail || detail;
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3175,7 +3297,7 @@ function createAPIClient() {
                 body: form
             });
             if (!response.ok) {
-                throw new Error(errorDetailFromBody(await response.text(), 'Import failed'));
+                throw pfmHttpError(response, errorDetailFromBody(await response.text(), 'Import failed'));
             }
             return response.json();
         },
@@ -3191,7 +3313,7 @@ function createAPIClient() {
                     const body = await response.json();
                     detail = body.detail || detail;
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3207,7 +3329,7 @@ function createAPIClient() {
                     const body = await response.json();
                     detail = body.detail || detail;
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3226,7 +3348,7 @@ function createAPIClient() {
             const response = await fetch(this.baseURL + '/api/v1/spending/' + (qs ? '?' + qs : ''), {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error('Failed to load spending transactions');
+            if (!response.ok) throw pfmHttpError(response, 'Failed to load spending transactions');
             return response.json();
         },
         // The transfer matcher can only pair a counterpart that was actually
@@ -3242,7 +3364,7 @@ function createAPIClient() {
                 let detail = 'Failed to update transfer flag';
                 try { const body = await response.json(); detail = body.detail || detail; }
                 catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3258,7 +3380,7 @@ function createAPIClient() {
                     const body = await response.json();
                     detail = body.detail || detail;
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3273,7 +3395,7 @@ function createAPIClient() {
                     const body = await response.json();
                     detail = body.detail || detail;
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3302,7 +3424,7 @@ function createAPIClient() {
                     const err = await response.json();
                     detail = err.detail || detail;
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3318,7 +3440,7 @@ function createAPIClient() {
                     const body = await response.json();
                     detail = body.detail || detail;
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3332,7 +3454,7 @@ function createAPIClient() {
                     const body = await response.json();
                     detail = body.detail || detail;
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3345,7 +3467,7 @@ function createAPIClient() {
             const response = await fetch(this.baseURL + '/api/v1/spending/recurring' + qs, {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error('Failed to load recurring charges');
+            if (!response.ok) throw pfmHttpError(response, 'Failed to load recurring charges');
             return response.json();
         },
         // status: 'cancelled' | 'paid_elsewhere'
@@ -3355,7 +3477,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify({ portfolio_id, merchant, status, note: note || null })
             });
-            if (!response.ok) throw new Error(errorDetailFromBody(await response.text(), 'Failed to save'));
+            if (!response.ok) throw pfmHttpError(response, errorDetailFromBody(await response.text(), 'Failed to save'));
             return response.json();
         },
         async clearRecurringResolution(portfolioId, merchant) {
@@ -3364,7 +3486,7 @@ function createAPIClient() {
                 method: 'DELETE',
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error(errorDetailFromBody(await response.text(), 'Failed to clear'));
+            if (!response.ok) throw pfmHttpError(response, errorDetailFromBody(await response.text(), 'Failed to clear'));
             return response.json();
         },
         // month: 'YYYY-MM' (default: the last complete month)
@@ -3373,7 +3495,7 @@ function createAPIClient() {
             const response = await fetch(this.baseURL + '/api/v1/spending/month-close' + qs, {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error(errorDetailFromBody(await response.text(), 'Failed to load the month close'));
+            if (!response.ok) throw pfmHttpError(response, errorDetailFromBody(await response.text(), 'Failed to load the month close'));
             return response.json();
         },
         async closeMonth({ month, notes, force }) {
@@ -3394,14 +3516,14 @@ function createAPIClient() {
                 method: 'DELETE',
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error(errorDetailFromBody(await response.text(), 'Failed to reopen the month'));
+            if (!response.ok) throw pfmHttpError(response, errorDetailFromBody(await response.text(), 'Failed to reopen the month'));
             return response.json();
         },
         async getSpendingCategories() {
             const response = await fetch(this.baseURL + '/api/v1/spending/categories', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error('Failed to load categories');
+            if (!response.ok) throw pfmHttpError(response, 'Failed to load categories');
             return response.json();
         },
         async createSpendingCategory(name, parentName) {
@@ -3416,7 +3538,7 @@ function createAPIClient() {
                     const body = await response.json();
                     detail = body.detail || detail;
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3424,14 +3546,14 @@ function createAPIClient() {
             const response = await fetch(this.baseURL + '/api/v1/spending/categories/tree', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error('Failed to load category tree');
+            if (!response.ok) throw pfmHttpError(response, 'Failed to load category tree');
             return response.json();
         },
         async getSpendingTrend(months = 12) {
             const response = await fetch(this.baseURL + `/api/v1/spending/trend?months=${months}`, {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error('Failed to load spending trend');
+            if (!response.ok) throw pfmHttpError(response, 'Failed to load spending trend');
             return response.json();
         },
         // Cost control: JSON GETs under /spending/ (compare, anomalies, tiers,
@@ -3445,7 +3567,7 @@ function createAPIClient() {
             const response = await fetch(this.baseURL + '/api/v1/spending/' + path + (query ? '?' + query : ''), {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error(errorDetailFromBody(await response.text(), failMessage));
+            if (!response.ok) throw pfmHttpError(response, errorDetailFromBody(await response.text(), failMessage));
             return response.json();
         },
         async getSpendingCompare(params) {
@@ -3475,7 +3597,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: body === undefined ? undefined : JSON.stringify(body)
             });
-            if (!response.ok) throw new Error(errorDetailFromBody(await response.text(), failMessage));
+            if (!response.ok) throw pfmHttpError(response, errorDetailFromBody(await response.text(), failMessage));
             return response.json();
         },
         async getPlannedItems(includeDone = true) {
@@ -3506,7 +3628,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify({ one_off: !!oneOff })
             });
-            if (!response.ok) throw new Error(errorDetailFromBody(await response.text(), 'Failed to update the one-off flag'));
+            if (!response.ok) throw pfmHttpError(response, errorDetailFromBody(await response.text(), 'Failed to update the one-off flag'));
             return response.json();
         },
         async getSpendingCategoryBreakdown(parent, days) {
@@ -3541,7 +3663,7 @@ function createAPIClient() {
                     const body = await response.json();
                     detail = body.detail || detail;
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3560,7 +3682,7 @@ function createAPIClient() {
                     const body = await response.json();
                     detail = body.detail || detail;
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3575,7 +3697,7 @@ function createAPIClient() {
                 try {
                     detail = apiErrorDetail(await response.json(), detail);
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3590,7 +3712,7 @@ function createAPIClient() {
                 let detail = 'Failed to preview rule';
                 try { detail = apiErrorDetail(await response.json(), detail); }
                 catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3605,7 +3727,7 @@ function createAPIClient() {
                     const body = await response.json();
                     detail = body.detail || detail;
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3620,7 +3742,7 @@ function createAPIClient() {
                 try {
                     detail = apiErrorDetail(await response.json(), detail);
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3634,7 +3756,7 @@ function createAPIClient() {
                     const body = await response.json();
                     detail = body.detail || detail;
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3649,7 +3771,7 @@ function createAPIClient() {
                     const body = await response.json();
                     detail = body.detail || detail;
                 } catch (e) { /* response wasn't JSON, use the generic message */ }
-                throw new Error(detail);
+                throw pfmHttpError(response, detail);
             }
             return response.json();
         },
@@ -3731,7 +3853,7 @@ function createAPIClient() {
                 body: JSON.stringify(body)
             });
             if (!response.ok) {
-                throw new Error(errorDetailFromBody(await response.text(), 'Chat failed'));
+                throw pfmHttpError(response, errorDetailFromBody(await response.text(), 'Chat failed'));
             }
             return response.json();
         },
@@ -3741,7 +3863,7 @@ function createAPIClient() {
                 headers: { 'X-API-Key': this.apiKey }
             });
             if (!response.ok) {
-                throw new Error(errorDetailFromBody(await response.text(), 'Failed to load models'));
+                throw pfmHttpError(response, errorDetailFromBody(await response.text(), 'Failed to load models'));
             }
             return response.json();
         },
@@ -3752,7 +3874,7 @@ function createAPIClient() {
                 headers: { 'X-API-Key': this.apiKey }
             });
             if (!response.ok) {
-                throw new Error(errorDetailFromBody(await response.text(), 'Failed to load logs'));
+                throw pfmHttpError(response, errorDetailFromBody(await response.text(), 'Failed to load logs'));
             }
             return response.json();
         },
@@ -3761,7 +3883,7 @@ function createAPIClient() {
             const response = await fetch(this.baseURL + '/api/v1/llm/chat/sessions', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error('Failed to load sessions');
+            if (!response.ok) throw pfmHttpError(response, 'Failed to load sessions');
             return response.json();
         },
 
@@ -3771,7 +3893,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify({ name })
             });
-            if (!response.ok) throw new Error('Failed to create session');
+            if (!response.ok) throw pfmHttpError(response, 'Failed to create session');
             return response.json();
         },
 
@@ -3780,7 +3902,7 @@ function createAPIClient() {
                 method: 'DELETE',
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok && response.status !== 404) throw new Error('Failed to delete session');
+            if (!response.ok && response.status !== 404) throw pfmHttpError(response, 'Failed to delete session');
         },
 
         async renameChatSession(id, name) {
@@ -3789,7 +3911,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify({ name })
             });
-            if (!response.ok) throw new Error('Failed to rename session');
+            if (!response.ok) throw pfmHttpError(response, 'Failed to rename session');
             return response.json();
         },
 
@@ -3797,7 +3919,7 @@ function createAPIClient() {
             const response = await fetch(this.baseURL + '/api/v1/llm/chat/sessions/' + id + '/messages', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error('Failed to load messages');
+            if (!response.ok) throw pfmHttpError(response, 'Failed to load messages');
             return response.json();
         },
 
@@ -3881,7 +4003,7 @@ function createAPIClient() {
                 method: 'POST',
                 headers: { 'X-API-Key': this.apiKey },
             });
-            if (!r.ok) throw new Error(await r.text());
+            if (!r.ok) throw pfmHttpError(r, await r.text());
             return r.json();
         },
 
@@ -3889,13 +4011,13 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/bookings/', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error('Failed to load bookings');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to load bookings');
             return resp.json();
         },
 
         async getNetworth() {
             const resp = await fetch(this.baseURL + '/api/v1/networth/', { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error('Failed to load net worth');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to load net worth');
             return resp.json();
         },
         async createManualAsset(payload) {
@@ -3903,7 +4025,7 @@ function createAPIClient() {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(payload)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to add');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to add');
             return resp.json();
         },
         async updateManualAsset(id, payload) {
@@ -3911,19 +4033,19 @@ function createAPIClient() {
                 method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(payload)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to update');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to update');
             return resp.json();
         },
         async deleteManualAsset(id) {
             const resp = await fetch(this.baseURL + '/api/v1/networth/' + id, { method: 'DELETE', headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error('Failed to delete');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to delete');
             return resp.json().catch(() => ({}));
         },
         async getDeployable() {
             const resp = await fetch(this.baseURL + '/api/v1/allocate/deployable', {
                 method: 'GET', headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to load deployable cash');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to load deployable cash');
             return resp.json().catch(() => ({}));
         },
         async getNextEuro(amount) {
@@ -3931,14 +4053,14 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/allocate/next-euro' + q, {
                 method: 'GET', headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to load next-euro proposal');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to load next-euro proposal');
             return resp.json().catch(() => ({}));
         },
         async getAllocatorSettings() {
             const resp = await fetch(this.baseURL + '/api/v1/allocate/settings', {
                 method: 'GET', headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to load allocator settings');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to load allocator settings');
             return resp.json().catch(() => ({}));
         },
         async updateAllocatorSettings(body) {
@@ -3948,7 +4070,7 @@ function createAPIClient() {
             });
             if (!resp.ok) {
                 const d = (await resp.json().catch(() => ({}))).detail;
-                throw new Error(typeof d === 'string' ? d : (Array.isArray(d) ? d.map(x => (x && x.msg) || JSON.stringify(x)).join('; ') : (d && d.msg) || 'Failed to save allocator settings'));
+                throw pfmHttpError(resp, typeof d === 'string' ? d : (Array.isArray(d) ? d.map(x => (x && x.msg) || JSON.stringify(x)).join('; ') : (d && d.msg) || 'Failed to save allocator settings'));
             }
             return resp.json().catch(() => ({}));
         },
@@ -3956,14 +4078,14 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/retirement/readiness', {
                 method: 'GET', headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to load retirement readiness');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to load retirement readiness');
             return resp.json().catch(() => ({}));
         },
         async getRetirementPlan() {
             const resp = await fetch(this.baseURL + '/api/v1/retirement/plan', {
                 method: 'GET', headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to load retirement plan');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to load retirement plan');
             return resp.json().catch(() => ({}));
         },
         async updateRetirementPlan(body) {
@@ -3971,14 +4093,14 @@ function createAPIClient() {
                 method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(body)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to save retirement plan');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to save retirement plan');
             return resp.json().catch(() => ({}));
         },
         async getRetirementIncomes() {
             const resp = await fetch(this.baseURL + '/api/v1/retirement/incomes', {
                 method: 'GET', headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to load retirement incomes');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to load retirement incomes');
             return resp.json().catch(() => ({}));
         },
         async createRetirementIncome(body) {
@@ -3986,7 +4108,7 @@ function createAPIClient() {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(body)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to add income');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to add income');
             return resp.json().catch(() => ({}));
         },
         async updateRetirementIncome(id, body) {
@@ -3994,35 +4116,35 @@ function createAPIClient() {
                 method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(body)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to update income');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to update income');
             return resp.json().catch(() => ({}));
         },
         async deleteRetirementIncome(id) {
             const resp = await fetch(this.baseURL + '/api/v1/retirement/incomes/' + id, {
                 method: 'DELETE', headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to delete income');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to delete income');
             return resp.json().catch(() => ({}));
         },
         async getBalanceSheet() {
             const resp = await fetch(this.baseURL + '/api/v1/networth/balance-sheet', { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to load balance sheet');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to load balance sheet');
             return resp.json().catch(() => ({}));
         },
         // Saved Wealth Simulator scenarios (projection + tracking server-side).
         async getWealthScenarios() {
             const resp = await fetch(this.baseURL + '/api/v1/wealth-scenarios/', { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to load scenarios');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to load scenarios');
             return resp.json();
         },
         async getWealthPrefill() {
             const resp = await fetch(this.baseURL + '/api/v1/wealth-scenarios/prefill', { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to read your data');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to read your data');
             return resp.json();
         },
         async getWealthScenario(id) {
             const resp = await fetch(this.baseURL + '/api/v1/wealth-scenarios/' + id, { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to load scenario');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to load scenario');
             return resp.json();
         },
         async createWealthScenario(body) {
@@ -4030,7 +4152,7 @@ function createAPIClient() {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(body)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to save scenario');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to save scenario');
             return resp.json();
         },
         async updateWealthScenario(id, body) {
@@ -4038,26 +4160,26 @@ function createAPIClient() {
                 method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(body)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to update scenario');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to update scenario');
             return resp.json();
         },
         async rebaselineWealthScenario(id) {
             const resp = await fetch(this.baseURL + '/api/v1/wealth-scenarios/' + id + '/rebaseline', {
                 method: 'POST', headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to re-baseline scenario');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to re-baseline scenario');
             return resp.json();
         },
         async deleteWealthScenario(id) {
             const resp = await fetch(this.baseURL + '/api/v1/wealth-scenarios/' + id, {
                 method: 'DELETE', headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to delete scenario');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to delete scenario');
             return resp.json();
         },
         async getLoans() {
             const resp = await fetch(this.baseURL + '/api/v1/networth/loans', { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to load loans');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to load loans');
             return resp.json().catch(() => ({}));
         },
         async createLoan(body) {
@@ -4065,7 +4187,7 @@ function createAPIClient() {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(body)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to add loan');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to add loan');
             return resp.json().catch(() => ({}));
         },
         async updateLoan(id, body) {
@@ -4073,51 +4195,51 @@ function createAPIClient() {
                 method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(body)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to update loan');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to update loan');
             return resp.json().catch(() => ({}));
         },
         async deleteLoan(id) {
             const resp = await fetch(this.baseURL + '/api/v1/networth/loans/' + id, { method: 'DELETE', headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to delete loan');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to delete loan');
             return resp.json().catch(() => ({}));
         },
         async getLoanOverview(id, category) {
             const q = category ? '?category=' + encodeURIComponent(category) : '';
             const resp = await fetch(this.baseURL + '/api/v1/networth/loans/' + id + '/overview' + q, { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to load loan overview');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to load loan overview');
             return resp.json().catch(() => ({}));
         },
         async detectLoan(query) {
             const resp = await fetch(this.baseURL + '/api/v1/networth/loans/detect' + (query ? '?' + query : ''), { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to look at the bank rows');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to look at the bank rows');
             return resp.json().catch(() => ({}));
         },
         async createLoanRatePeriod(loanId, body) {
             const resp = await fetch(this.baseURL + '/api/v1/networth/loans/' + loanId + '/rate-periods', {
                 method: 'POST', headers: { 'X-API-Key': this.apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to add the period');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to add the period');
             return resp.json().catch(() => ({}));
         },
         async updateLoanRatePeriod(loanId, periodId, body) {
             const resp = await fetch(this.baseURL + '/api/v1/networth/loans/' + loanId + '/rate-periods/' + periodId, {
                 method: 'PUT', headers: { 'X-API-Key': this.apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to update the period');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to update the period');
             return resp.json().catch(() => ({}));
         },
         async deleteLoanRatePeriod(loanId, periodId) {
             const resp = await fetch(this.baseURL + '/api/v1/networth/loans/' + loanId + '/rate-periods/' + periodId, {
                 method: 'DELETE', headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to delete the period');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to delete the period');
             return resp.json().catch(() => ({}));
         },
         async getLoanWhatIf(id, query) {
             const resp = await fetch(this.baseURL + '/api/v1/networth/loans/' + id + '/what-if' + (query ? '?' + query : ''), { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to calculate');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to calculate');
             return resp.json().catch(() => ({}));
         },
         async getValuations() {
             const resp = await fetch(this.baseURL + '/api/v1/networth/valuations', { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to load valuations');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to load valuations');
             return resp.json().catch(() => ({}));
         },
         async createValuation(body) {
@@ -4125,23 +4247,23 @@ function createAPIClient() {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(body)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to add valuation');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to add valuation');
             return resp.json().catch(() => ({}));
         },
         async deleteValuation(pid) {
             const resp = await fetch(this.baseURL + '/api/v1/networth/valuations/' + pid, { method: 'DELETE', headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to delete valuation');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to delete valuation');
             return resp.json().catch(() => ({}));
         },
         async refreshValuations() {
             const resp = await fetch(this.baseURL + '/api/v1/networth/valuations/refresh', { method: 'POST', headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to refresh valuations');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to refresh valuations');
             return resp.json().catch(() => ({}));
         },
 
         async getDeposits() {
             const resp = await fetch(this.baseURL + '/api/v1/deposits/', { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error('Failed to load deposits');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to load deposits');
             return resp.json();
         },
         async createDeposit(payload) {
@@ -4149,17 +4271,17 @@ function createAPIClient() {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(payload)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to create deposit');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to create deposit');
             return resp.json();
         },
         async deleteDeposit(id) {
             const resp = await fetch(this.baseURL + '/api/v1/deposits/' + id, { method: 'DELETE', headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error('Failed to delete deposit');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to delete deposit');
             return resp.json().catch(() => ({}));
         },
         async getCashflow() {
             const resp = await fetch(this.baseURL + '/api/v1/networth/cashflow', { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error('Failed to load cash flow');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to load cash flow');
             return resp.json();
         },
         async createCashflowEntry(payload) {
@@ -4167,12 +4289,12 @@ function createAPIClient() {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(payload)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to add entry');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to add entry');
             return resp.json();
         },
         async deleteCashflowEntry(id) {
             const resp = await fetch(this.baseURL + '/api/v1/networth/cashflow/' + id, { method: 'DELETE', headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error('Failed to delete entry');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to delete entry');
             return resp.json().catch(() => ({}));
         },
         async matureDeposit(id, payload) {
@@ -4180,7 +4302,7 @@ function createAPIClient() {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(payload)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to mature deposit');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to mature deposit');
             return resp.json();
         },
         async extractDepositsLLM(text) {
@@ -4188,7 +4310,7 @@ function createAPIClient() {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify({ text })
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'LLM extraction failed');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'LLM extraction failed');
             return resp.json();
         },
 
@@ -4196,7 +4318,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/tax-report' + (year ? `?year=${year}` : ''), {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error('Failed to load tax report');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to load tax report');
             return resp.json();
         },
 
@@ -4204,7 +4326,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/tax-optimizer' + (year ? `?year=${year}` : ''), {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error('Failed to load tax optimizer');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to load tax optimizer');
             return resp.json();
         },
 
@@ -4212,7 +4334,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/research/alerts/check', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error('Failed to check alerts');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to check alerts');
             return resp.json();
         },
 
@@ -4220,7 +4342,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/watchlist/alerts/check', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error('Failed to check watchlist alerts');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to check watchlist alerts');
             return resp.json();
         },
 
@@ -4228,7 +4350,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/data-freshness', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error('Failed to check data freshness');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to check data freshness');
             return resp.json();
         },
 
@@ -4236,7 +4358,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/update-runs?limit=' + limit, {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error('Failed to load update runs');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to load update runs');
             return resp.json();
         },
 
@@ -4244,7 +4366,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/dq/reconciliation', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error('Failed to load reconciliation data');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to load reconciliation data');
             return resp.json();
         },
 
@@ -4252,7 +4374,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/dq/duplicates', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error('Failed to load duplicates');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to load duplicates');
             return resp.json();
         },
 
@@ -4260,7 +4382,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/dq/suspicious', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error('Failed to load suspicious patterns');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to load suspicious patterns');
             return resp.json();
         },
 
@@ -4273,7 +4395,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/action-items/' + qs, {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error('Failed to load action items');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to load action items');
             return resp.json();
         },
 
@@ -4281,7 +4403,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/networth/history?months=' + encodeURIComponent(months), {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(errorDetailFromBody(await resp.text(), 'Failed to load net-worth history'));
+            if (!resp.ok) throw pfmHttpError(resp, errorDetailFromBody(await resp.text(), 'Failed to load net-worth history'));
             return resp.json();
         },
 
@@ -4293,7 +4415,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/networth/history/change' + (params.length ? '?' + params.join('&') : ''), {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(errorDetailFromBody(await resp.text(), 'Failed to load what changed'));
+            if (!resp.ok) throw pfmHttpError(resp, errorDetailFromBody(await resp.text(), 'Failed to load what changed'));
             return resp.json();
         },
 
@@ -4302,7 +4424,7 @@ function createAPIClient() {
                 method: 'POST',
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(errorDetailFromBody(await resp.text(), 'Snapshot failed'));
+            if (!resp.ok) throw pfmHttpError(resp, errorDetailFromBody(await resp.text(), 'Snapshot failed'));
             return resp.json();
         },
 
@@ -4311,7 +4433,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/portfolios/movers?limit=' + encodeURIComponent(limit), {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(errorDetailFromBody(await resp.text(), 'Failed to load the movers'));
+            if (!resp.ok) throw pfmHttpError(resp, errorDetailFromBody(await resp.text(), 'Failed to load the movers'));
             return resp.json();
         },
 
@@ -4320,7 +4442,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/system/dashboard-layout', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(errorDetailFromBody(await resp.text(), 'Failed to load the dashboard layout'));
+            if (!resp.ok) throw pfmHttpError(resp, errorDetailFromBody(await resp.text(), 'Failed to load the dashboard layout'));
             return resp.json();
         },
 
@@ -4330,7 +4452,7 @@ function createAPIClient() {
                 headers: { 'X-API-Key': this.apiKey, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order: layout.order || [], hidden: layout.hidden || [] })
             });
-            if (!resp.ok) throw new Error(errorDetailFromBody(await resp.text(), 'Failed to save the dashboard layout'));
+            if (!resp.ok) throw pfmHttpError(resp, errorDetailFromBody(await resp.text(), 'Failed to save the dashboard layout'));
             return resp.json();
         },
 
@@ -4338,7 +4460,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/action-items/acks', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(errorDetailFromBody(await resp.text(), 'Failed to load follow-up state'));
+            if (!resp.ok) throw pfmHttpError(resp, errorDetailFromBody(await resp.text(), 'Failed to load follow-up state'));
             return (await resp.json()).acks || {};
         },
 
@@ -4349,7 +4471,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(body)
             });
-            if (!resp.ok) throw new Error(errorDetailFromBody(await resp.text(), 'Failed to save follow-up state'));
+            if (!resp.ok) throw pfmHttpError(resp, errorDetailFromBody(await resp.text(), 'Failed to save follow-up state'));
             return resp.json();
         },
 
@@ -4358,7 +4480,7 @@ function createAPIClient() {
                 method: 'DELETE',
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error('Failed to delete booking');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to delete booking');
             return resp.json().catch(() => ({}));
         },
 
@@ -4370,7 +4492,7 @@ function createAPIClient() {
             });
             if (!resp.ok) {
                 const e = await resp.json().catch(() => ({}));
-                throw new Error(e.detail || 'Failed to create transaction');
+                throw pfmHttpError(resp, e.detail || 'Failed to create transaction');
             }
             return resp.json();
         },
@@ -4384,7 +4506,7 @@ function createAPIClient() {
             });
             if (!resp.ok) {
                 const e = await resp.json().catch(() => ({}));
-                throw new Error(e.detail || 'Failed to set price');
+                throw pfmHttpError(resp, e.detail || 'Failed to set price');
             }
             return resp.json();
         },
@@ -4397,7 +4519,7 @@ function createAPIClient() {
             });
             if (!resp.ok) {
                 const e = await resp.json().catch(() => ({}));
-                throw new Error(e.detail || 'Failed to create booking');
+                throw pfmHttpError(resp, e.detail || 'Failed to create booking');
             }
             return resp.json();
         },
@@ -4408,7 +4530,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify({ text })
             });
-            if (!response.ok) throw new Error('Could not start extraction');
+            if (!response.ok) throw pfmHttpError(response, 'Could not start extraction');
             return response.json();
         },
 
@@ -4416,7 +4538,7 @@ function createAPIClient() {
             const response = await fetch(this.baseURL + '/api/v1/llm/extract-status/' + encodeURIComponent(jobId), {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!response.ok) throw new Error('Lost track of the extraction job');
+            if (!response.ok) throw pfmHttpError(response, 'Lost track of the extraction job');
             return response.json();
         },
 
@@ -4439,14 +4561,14 @@ function createAPIClient() {
             const r = await fetch(this.baseURL + '/api/v1/analytics/backfill-snapshots' + (force ? '?force=true' : ''), {
                 method: 'POST', headers: { 'X-API-Key': this.apiKey }
             });
-            if (!r.ok) throw new Error('Could not start backfill');
+            if (!r.ok) throw pfmHttpError(r, 'Could not start backfill');
             return r.json();
         },
         async getBackfillStatus() {
             const r = await fetch(this.baseURL + '/api/v1/analytics/backfill-status', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!r.ok) throw new Error('status failed');
+            if (!r.ok) throw pfmHttpError(r, 'status failed');
             return r.json();
         },
 
@@ -4456,7 +4578,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify({ transactions, bookings, portfolio_id: portfolioId })
             });
-            if (!response.ok) throw new Error('Duplicate check failed');
+            if (!response.ok) throw pfmHttpError(response, 'Duplicate check failed');
             return response.json();
         },
 
@@ -4468,7 +4590,7 @@ function createAPIClient() {
             });
             if (!resp.ok) {
                 const e = await resp.json().catch(() => ({}));
-                throw new Error(e.detail || 'Failed to extract bookings');
+                throw pfmHttpError(resp, e.detail || 'Failed to extract bookings');
             }
             return resp.json();
         },
@@ -4477,7 +4599,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/sync/pdt-config', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error('Config fetch failed');
+            if (!resp.ok) throw pfmHttpError(resp, 'Config fetch failed');
             return resp.json();
         },
 
@@ -4487,7 +4609,7 @@ function createAPIClient() {
                 headers: { 'X-API-Key': this.apiKey, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ spreadsheet_id: sheetId }),
             });
-            if (!resp.ok) { const t = await resp.text(); throw new Error(t); }
+            if (!resp.ok) { const t = await resp.text(); throw pfmHttpError(resp, t); }
             return resp.json();
         },
 
@@ -4496,7 +4618,7 @@ function createAPIClient() {
             if (sheetId) params.set('spreadsheet_id', sheetId);
             const url = this.baseURL + '/api/v1/sync/pdt-backup?' + params.toString();
             const resp = await fetch(url, { method: 'POST', headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) { const t = await resp.text(); throw new Error(t); }
+            if (!resp.ok) { const t = await resp.text(); throw pfmHttpError(resp, t); }
             return resp.json();
         },
 
@@ -4505,7 +4627,7 @@ function createAPIClient() {
             if (sheetId) params.set('spreadsheet_id', sheetId);
             const url = this.baseURL + '/api/v1/sync/pdt-download?' + params.toString();
             const resp = await fetch(url, { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) { const t = await resp.text(); throw new Error(t); }
+            if (!resp.ok) { const t = await resp.text(); throw pfmHttpError(resp, t); }
             const blob = await resp.blob();
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
@@ -4528,14 +4650,14 @@ function createAPIClient() {
             const url = this.baseURL + '/api/v1/sync/pdt-push'
                 + (sheetId ? `?spreadsheet_id=${encodeURIComponent(sheetId)}` : '');
             const resp = await fetch(url, { method: 'POST', headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) { const t = await resp.text(); throw new Error(t); }
+            if (!resp.ok) { const t = await resp.text(); throw pfmHttpError(resp, t); }
             return resp.json();
         },
 
         // Fetch a URL and trigger a file download in the browser
         async downloadBlob(url, filename) {
             const r = await fetch(url, { headers: { 'X-API-Key': this.apiKey } });
-            if (!r.ok) throw new Error('Export failed: ' + r.status);
+            if (!r.ok) throw pfmHttpError(r, 'Export failed: ' + r.status);
             const blob = await r.blob();
             const objectUrl = URL.createObjectURL(blob);
             const link = document.createElement('a');
@@ -4549,7 +4671,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/rebalance/targets', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4559,7 +4681,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(targets)
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4567,7 +4689,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/rebalance/analysis', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4577,7 +4699,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(requestBody)
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4586,7 +4708,7 @@ function createAPIClient() {
                 headers: { 'X-API-Key': this.apiKey }
             });
             if (resp.status === 404) return null;
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4595,30 +4717,30 @@ function createAPIClient() {
                 method: 'POST',
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(errorDetailFromBody(await resp.text(), 'Analysis failed'));
+            if (!resp.ok) throw pfmHttpError(resp, errorDetailFromBody(await resp.text(), 'Analysis failed'));
             return resp.json();
         },
 
         async researchLookup(symbol) {
             const r = await fetch(this.baseURL + `/api/v1/research/${encodeURIComponent(symbol)}/lookup`, { headers: { 'X-API-Key': this.apiKey } });
-            if (!r.ok) throw new Error(await r.text());
+            if (!r.ok) throw pfmHttpError(r, await r.text());
             return r.json();
         },
         async researchSave(symbol, body) {
             const r = await fetch(this.baseURL + `/api/v1/research/${encodeURIComponent(symbol)}/save`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey }, body: JSON.stringify(body)
             });
-            if (!r.ok) throw new Error(await r.text());
+            if (!r.ok) throw pfmHttpError(r, await r.text());
             return r.json();
         },
         async researchHistory(symbol) {
             const r = await fetch(this.baseURL + `/api/v1/research/${encodeURIComponent(symbol)}/history`, { headers: { 'X-API-Key': this.apiKey } });
-            if (!r.ok) throw new Error(await r.text());
+            if (!r.ok) throw pfmHttpError(r, await r.text());
             return r.json();
         },
         async researchCompare() {
             const r = await fetch(this.baseURL + '/api/v1/research/compare', { headers: { 'X-API-Key': this.apiKey } });
-            if (!r.ok) throw new Error(await r.text());
+            if (!r.ok) throw pfmHttpError(r, await r.text());
             return r.json();
         },
 
@@ -4628,19 +4750,19 @@ function createAPIClient() {
             if (refresh) params.set('refresh', 'true');
             const qs = params.toString() ? '?' + params.toString() : '';
             const r = await fetch(this.baseURL + '/api/v1/research/portfolio-analysis' + qs, { headers: { 'X-API-Key': this.apiKey } });
-            if (!r.ok) throw new Error(await r.text());
+            if (!r.ok) throw pfmHttpError(r, await r.text());
             return r.json();
         },
 
         async getAdvisorSettings() {
             const r = await fetch(this.baseURL + '/api/v1/research/portfolio-analysis/settings', { headers: { 'X-API-Key': this.apiKey } });
-            if (!r.ok) throw new Error(await r.text());
+            if (!r.ok) throw pfmHttpError(r, await r.text());
             return r.json();
         },
 
         async getVapidKey() {
             const r = await fetch(this.baseURL + '/api/v1/notifications/vapid-key');
-            if (!r.ok) throw new Error(await r.text());
+            if (!r.ok) throw pfmHttpError(r, await r.text());
             return r.json();
         },
 
@@ -4650,7 +4772,7 @@ function createAPIClient() {
                 headers: { 'X-API-Key': this.apiKey, 'Content-Type': 'application/json' },
                 body: JSON.stringify(sub),
             });
-            if (!r.ok) throw new Error(await r.text());
+            if (!r.ok) throw pfmHttpError(r, await r.text());
             return r.json();
         },
 
@@ -4660,7 +4782,7 @@ function createAPIClient() {
                 headers: { 'X-API-Key': this.apiKey, 'Content-Type': 'application/json' },
                 body: JSON.stringify(sub),
             });
-            if (!r.ok) throw new Error(await r.text());
+            if (!r.ok) throw pfmHttpError(r, await r.text());
             return r.json();
         },
 
@@ -4670,7 +4792,7 @@ function createAPIClient() {
                 headers: { 'X-API-Key': this.apiKey, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ cache_ttl_hours: cacheTtlHours }),
             });
-            if (!r.ok) throw new Error(await r.text());
+            if (!r.ok) throw pfmHttpError(r, await r.text());
             return r.json();
         },
 
@@ -4678,7 +4800,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + `/api/v1/research/${encodeURIComponent(symbol)}/targets`, {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4688,7 +4810,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(body)
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4696,7 +4818,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/dividends', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4708,7 +4830,7 @@ function createAPIClient() {
             const resp = await fetch(url, {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4716,7 +4838,7 @@ function createAPIClient() {
         async getAttribution(period = 'ytd') {
             const url = this.baseURL + '/api/v1/analytics/attribution?period=' + encodeURIComponent(period || 'ytd');
             const resp = await fetch(url, { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4725,54 +4847,54 @@ function createAPIClient() {
             const url = this.baseURL + '/api/v1/analytics/attribution?start=' + encodeURIComponent(start)
                 + '&end=' + encodeURIComponent(end);
             const resp = await fetch(url, { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
         // Position / sector / asset-type caps.
         async getCaps() {
             const resp = await fetch(this.baseURL + '/api/v1/caps/', { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
         async getCapStatus() {
             const resp = await fetch(this.baseURL + '/api/v1/caps/status', { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
         async createCap(body) {
             const resp = await fetch(this.baseURL + '/api/v1/caps/', {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey }, body: JSON.stringify(body)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Could not create cap');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Could not create cap');
             return resp.json();
         },
         async updateCap(id, body) {
             const resp = await fetch(this.baseURL + `/api/v1/caps/${encodeURIComponent(id)}`, {
                 method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey }, body: JSON.stringify(body)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Could not update cap');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Could not update cap');
             return resp.json();
         },
         async deleteCap(id) {
             const resp = await fetch(this.baseURL + `/api/v1/caps/${encodeURIComponent(id)}`, {
                 method: 'DELETE', headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Could not delete cap');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Could not delete cap');
             return true;
         },
 
         // Shock stress test: presets and one run.
         async getStressScenarios() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/stress/scenarios', { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
         async getStressShock(scenario) {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/stress?scenario=' + encodeURIComponent(scenario || 'equity_bear'), {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Stress test failed');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Stress test failed');
             return resp.json();
         },
 
@@ -4782,7 +4904,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/research/scorecard' + q, {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4791,7 +4913,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/research/history/' + encodeURIComponent(symbol), {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4799,7 +4921,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/networth-history', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4809,7 +4931,7 @@ function createAPIClient() {
             const resp = await fetch(url, {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4817,7 +4939,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/diversification', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4825,7 +4947,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/fund-overlap', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4833,7 +4955,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/fund-profiles/', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error('Failed to load fund profiles');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to load fund profiles');
             return resp.json();
         },
 
@@ -4841,7 +4963,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/fund-profiles/benchmarks', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error('Failed to load benchmarks');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to load benchmarks');
             return resp.json();
         },
 
@@ -4850,7 +4972,7 @@ function createAPIClient() {
                 headers: { 'X-API-Key': this.apiKey }
             });
             if (resp.status === 404) return null;
-            if (!resp.ok) throw new Error('Failed to load fund profile');
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to load fund profile');
             return resp.json();
         },
 
@@ -4860,7 +4982,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(payload)
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Failed to save profile');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to save profile');
             return resp.json();
         },
 
@@ -4885,7 +5007,7 @@ function createAPIClient() {
                 method: 'POST',
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || 'Suggestion failed');
+            if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Suggestion failed');
             return resp.json();
         },
 
@@ -4895,7 +5017,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/progress?' + qs, {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4905,7 +5027,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/risk?' + qs, {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4913,7 +5035,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/fees', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4925,7 +5047,7 @@ function createAPIClient() {
                 url += '?from=' + encodeURIComponent(fromDate) + '&to=' + encodeURIComponent(toDate);
             }
             const resp = await fetch(url, { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4933,7 +5055,7 @@ function createAPIClient() {
             let url = this.baseURL + '/api/v1/analytics/correlation?days=' + days;
             if (portfolioId != null) url += '&portfolio_id=' + portfolioId;
             const resp = await fetch(url, { headers: { 'X-API-Key': this.apiKey } });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4941,7 +5063,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/portfolio-comparison', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4949,7 +5071,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/watchlist/', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4959,7 +5081,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(body)
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4968,14 +5090,14 @@ function createAPIClient() {
                 method: 'DELETE',
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
         },
 
         async getGoals() {
             const resp = await fetch(this.baseURL + '/api/v1/goals/', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4985,7 +5107,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/goals/summary', {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -4995,7 +5117,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(body)
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -5005,7 +5127,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(body)
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -5014,7 +5136,7 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/decisions/?status=' + encodeURIComponent(status || 'open'), {
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -5024,7 +5146,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(data)
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -5034,7 +5156,7 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(data)
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
             return resp.json();
         },
 
@@ -5043,7 +5165,7 @@ function createAPIClient() {
                 method: 'DELETE',
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
         },
 
         async deleteGoal(id) {
@@ -5051,7 +5173,7 @@ function createAPIClient() {
                 method: 'DELETE',
                 headers: { 'X-API-Key': this.apiKey }
             });
-            if (!resp.ok) throw new Error(await resp.text());
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
         }
     };
 }
@@ -5408,7 +5530,7 @@ function setupFileImportModal() {
         if (!file) { notify('Please select a file.'); return; }
 
         parseBtn.disabled = true;
-        parseBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Parsing...';
+        parseBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Parsing…';
         try {
             const data = await window.apiClient.uploadBrokerFile(broker, file);
             parsedTransactions = data.transactions || [];
@@ -5437,7 +5559,7 @@ function setupFileImportModal() {
         if (selected.length === 0 && selectedBookings.length === 0 && selectedDeps.length === 0) { notify('No data selected.'); return; }
 
         saveBtn.disabled = true;
-        saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving...';
+        saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving…';
         try {
             const result = await window.apiClient.saveImportedTransactions(selected, selectedBookings, null, _dupAction(), selectedDeps);
             saveBtn.disabled = false;
@@ -5544,7 +5666,7 @@ function setupLlmImportModal() {
         if (!text) { notify('Please paste some broker statement text first.'); return; }
 
         extractBtn.disabled = true;
-        extractBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Extracting...';
+        extractBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Extracting…';
 
         try {
             const data = await window.apiClient.extractTransactions(text);
@@ -5579,7 +5701,7 @@ function setupLlmImportModal() {
         }));
 
         saveBtn.disabled = true;
-        saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving...';
+        saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving…';
 
         try {
             const portfolioId = portfolioSelect && portfolioSelect.value ? parseInt(portfolioSelect.value) : null;

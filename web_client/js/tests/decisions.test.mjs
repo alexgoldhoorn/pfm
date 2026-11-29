@@ -31,7 +31,8 @@ test("decisionPriceMoveHtml: empty without price, signed with one", () => {
     assert.match(up, /→/);
     const down = win.decisionPriceMoveHtml({ price_at_decision: 10, price_now: 9, price_change_pct: -10, currency: "EUR" });
     assert.match(down, /text-danger/);
-    assert.match(down, /-10\.0%/);
+    // The true minus, never a hyphen.
+    assert.match(down, /−10\.0%/);
     const nopct = win.decisionPriceMoveHtml({ price_at_decision: 10, price_now: 9, price_change_pct: null });
     assert.ok(!nopct.includes("%"));
 });

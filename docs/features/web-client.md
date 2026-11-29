@@ -1347,6 +1347,75 @@ moved/collapsed forms listed here.
   after each recompute (`forecastAnnounceText`; not on the automatic first
   draw) or why nothing was recomputed.
 
+## Polish: signs, dates, errors and failure states (UX round 8, 2026-11-29)
+
+- **Signed numbers** (pfm_core.js, on `Fmt`): `Fmt.signed(v, digits, {plus,
+  suffix, min})` and `Fmt.pct(v, digits = 1, opts)` write the true minus
+  "−", "+" only with `plus`, no sign on a value that rounds to zero, "—" for
+  null. `fmtSignedPct`, `anFmtPct`, `_perfPct`, the benchmark "pts" lines,
+  the Risk tiles (drawdowns, Sharpe/Sortino/Calmar/beta, alpha), attribution
+  shares, stress test drop and loss %, decision price moves, rebalance drift,
+  calibration "pp", fundamentals ratios, portfolio comparison and the budget
+  variance % all go through it. Left for the Dashboard round:
+  `loadDashboardReturn` (pfm_analytics.js), the local `fmtPct` in the
+  Dashboard KPI loader (pfm_pages.js), `loadDashboardAlerts`' P&L % and
+  `loadDashboardMovers` (pfm_core.js / pfm_features.js).
+- **Months and dates**: `Fmt.month(v, {short, long})` → "Oct 2026", "Oct ’26",
+  "October 2026"; `monthKeyLabel(key, short)` wraps it (prose, selects, chart
+  labels; it used to give "Oct 26"). `serverTextHtml` months, Month close
+  options and toasts, budget override labels, loan payment months and the
+  SVG chart axes use it; the charts' long tooltip dates are `Fmt.date`, the
+  log timestamps too. No `toLocaleDateString` is left outside `Fmt.month`.
+- **Cents**: whole euros for tiles and summaries ("What drove the return"
+  header and rows, dividend and fee tiles, a goal's monthly need); cents in
+  transaction, Spending and Tax rows (DESIGN.md, The Cents Rule).
+- **Errors**: `pfmHttpError(response, message)` keeps the HTTP status on the
+  API client's errors (every `if (!response.ok) throw …`), and
+  `pfmStatusReason(status)` words it once: 500 "the server hit an internal
+  error", 502/503/504 "the server is not answering right now", 404 "… (not
+  found)". `errText` and `startupErrorText` use it, so the bank-accounts card
+  and the others say the same thing, and the startup screen says "No
+  connection to the server." without "(Failed to fetch)".
+- **Focus after Try again**: the delegated click handler remembers the card
+  (`pfmRetryScope`: `.card`, `.pfm-kpi-row`, `.dash-block`, a modal, or
+  `[data-pfm-retry-scope]`) and, once the button is gone and focus fell to
+  `<body>`, focuses `pfmRetryFocusTarget(scope)`: the card's new Try again,
+  else its heading (`tabindex="-1"`), else its first control
+  (`pfmRefocusAfterRetry`, polls for 15 s because not every loader returns
+  its render promise).
+- **Net Worth**: a failed balance sheet keeps the four KPI tiles with dashes
+  plus one card error (`nwKpiErrorHtml`), clears the footer, as-of and stale
+  note; `_loadBalanceSheet` returns true/false and records `_nwSheet`.
+  `loadRetirementCard({sheet})` waits for that load and shows the card error
+  ("It starts from the balance sheet, which did not load.") instead of a
+  verdict; a failed readiness call is a card error too. A failed history
+  puts a card error under "What changed"; a failed change window is a card
+  error in its tile.
+- **Spending**: a failed summary load puts dashes in the three tiles (no
+  tone; the Income tile has no static `data-tone` any more, `spIncomeTone`
+  sets it), the reason under Spent, a card error in "Where it went", still
+  loads To classify (its own call and error), and disables Previous / Next /
+  Select all uncategorized (`_spDisableTableActions`); a failed table load
+  does the same. The table starts with "Loading transactions…", not the
+  empty state.
+- **Budget**: see budgeting.md, "Failure states and tags (UX round 8)".
+- **Goals**: the header chips count the verdict each card shows
+  (`goalsVerdictSummary(summary, goals, verdictOf)`; a retirement goal counts
+  its readiness verdict from `retirementGoalVerdict`, "short" amber, "at
+  risk" red, and a retirement card with no verdict yet is not counted).
+- **Loans**: deleting a loan asks first (`confirmDeleteLoan`,
+  `loanDeleteMessage(loan, periods)` names the rate periods, schedule and
+  bank comparison; the count comes from the loan overview, best effort). Its
+  rate periods and other single rows keep the 8 s Undo.
+- **Chat**: `chatDisplayText` strips the Help page note from the user's
+  bubble and the exports (see llm.md).
+- **Correlation heatmap** names keep their stored case (`corrShortName` no
+  longer title-cases "ASML" into "Asml").
+- **Incomplete chip** tooltip: "… Use Refresh at the top of the page to load
+  it again." (`incompleteChipHtml(missing, what, {hint})`).
+- Busy buttons and placeholders use "…" ("Saving…", "Select broker…").
+- Tests: `web_client/js/tests/ux8_polish.test.mjs`.
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this
@@ -1437,7 +1506,10 @@ Full reference (dashboard layout, chart helpers, page-by-page wiring):
   stretches. A row of KPI tiles carries `.pfm-kpi-row`.
 - Money signs: a negative amount is "−€…" (true minus, before the
   currency) — `Fmt.money` does it; compact figures use `fmtEurShortSigned`.
-  Never write a hyphen as a sign.
+  Never write a hyphen as a sign. Percentages, points and ratios:
+  `Fmt.pct()` / `Fmt.signed()`. Months: `Fmt.month()` ("Oct 2026", "Oct ’26"
+  on an axis), never "Oct 26". Whole euros in tiles and summaries, cents
+  only in transaction, Spending and Tax rows.
 - A table cell holding only a date gets `class="pfm-date"` (no wrap).
 - Every page has an address (`?page=<name>[&tab=<pane id>]`): navigate with
   `navigationManager.showPage(name)` so history and Back work; never strip

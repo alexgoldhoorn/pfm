@@ -349,8 +349,10 @@ critique that found the page "a wall of red".
   only the month in progress, so a line can be over for six months yet on track
   this month. The column is headed **This month** (not "Pace"), the phone row
   says "This month:", and both headers carry a title naming the period.
-- **Tags:** essentiality (`tierBadgeHtml`) is a neutral chip with a round
-  `.pfm-swatch` dot, not a coloured left border; "yearly", "carry over" and
+- **Tags:** essentiality (`tierBadgeHtml`) is a neutral text chip, no dot
+  and no border (UX round 8: its viz green / amber dot read as a verdict next
+  to the green/red variance and amber/red pace chips; the coloured swatches
+  stay in the tier legend under the Spending section and the tiers chart); "yearly", "carry over" and
   "not budgeted" are neutral `.pfm-chip pfm-tag` (no more white on cyan).
 - CSS for all of this sits in one block at the end of `styles.css`
   ("Budget & Spending colour meaning").
@@ -384,6 +386,19 @@ is unchanged. Budget type tags, "Active" and the seed "Suggested: yearly" /
   outline button reading "Active").
 - The capped variance reads "> 999%" / "< −999%" with a no-break space, so
   "<−" is never read as an arrow; other negative % use the true minus.
+
+## Failure states and tags (UX round 8, 2026-11-29)
+
+- When the budgets list fails, the picker reads "Not loaded" and is disabled,
+  and "Make active" and the Active chip are hidden (`_bgBudgetControlsOff`);
+  with no budget at all the button is hidden too. A failed variance leaves
+  the four tiles at a dash with no tone; a failed Edit-tab list (lines,
+  categories, brokers) shows its card error in the lines table and keeps the
+  Overview figures that did load.
+- Over plan stays red and at risk amber on every row: only the tier tag went
+  neutral (owner decision: overspend is an alarm).
+- The trend chart's months read "Jun 2026" (`monthKeyLabel`; `.map(monthKeyLabel)`
+  passed the index as the short flag).
 
 ## Must-know gotchas before editing
 

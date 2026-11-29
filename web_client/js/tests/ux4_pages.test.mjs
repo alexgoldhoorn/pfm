@@ -17,8 +17,9 @@ const corr = {
     ],
 };
 
-test("corrShortName: drops fund noise, title-cases all caps, falls back to the symbol", () => {
-    assert.equal(win.corrShortName("EXAMPLE WORLD EQUITY INDEX FUND EUR ACC", "LU0000000001"), "Example World Equity");
+test("corrShortName: drops fund noise, keeps the stored case, falls back to the symbol", () => {
+    assert.equal(win.corrShortName("EXAMPLE WORLD EQUITY INDEX FUND EUR ACC", "LU0000000001"), "EXAMPLE WORLD EQUITY");
+    assert.equal(win.corrShortName("EXMPL Holding", "X"), "EXMPL Holding");
     assert.equal(win.corrShortName("Example Global Bond UCITS ETF (Dist)", "X"), "Example Global Bond");
     assert.equal(win.corrShortName("", "ES0000000001"), "ES0000000001");
     const long = win.corrShortName("Example Very Long Developed Markets Name", "X", 18);
@@ -68,9 +69,9 @@ test("corrHeatmapHtml: a table with names (not ISINs) as headers, values in cell
     assert.match(html, /<table class="pfm-corr">/);
     assert.match(html, /<caption class="visually-hidden">/);
     assert.match(html, /<th scope="col"[^>]*title="Example World Equity Index Fund EUR Acc · LU0000000001|<th scope="col"[^>]*title="EXAMPLE WORLD EQUITY INDEX FUND EUR ACC · LU0000000001"/);
-    assert.match(html, /<span class="pfm-corr-lbl">Example World Equity<\/span>/);
+    assert.match(html, /<span class="pfm-corr-lbl">EXAMPLE WORLD EQUITY<\/span>/);
     assert.ok(!/pfm-corr-lbl">LU0000000001/.test(html));
-    assert.match(html, /data-s="4"[^>]*aria-label="Example World Equity and ES0000000001: 0\.90, very strong positive"/);
+    assert.match(html, /data-s="4"[^>]*aria-label="EXAMPLE WORLD EQUITY and ES0000000001: 0\.90, very strong positive"/);
     assert.match(html, />−0\.30</);
     // One roving tab stop.
     assert.equal((html.match(/tabindex="0"/g) || []).length, 1);

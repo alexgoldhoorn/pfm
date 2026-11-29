@@ -32,7 +32,15 @@ test("errText: network, timeout and proxy pages read as sentences", () => {
 test("errText: the client's own 'Failed to load X' says the server failed (with status when known)", () => {
     assert.equal(win.errText(new Error("Failed to load net worth")), "the server returned an error");
     const e = new Error("Failed to load budgets"); e.status = 503;
-    assert.equal(win.errText(e), "the server answered with error 503");
+    assert.equal(win.errText(e), "the server is not answering right now");
+    // One wording per status: a 500 reads the same whether or not the API
+    // method read the body (pfmHttpError keeps the status).
+    const bare = win.pfmHttpError({ status: 500 }, "Failed to load bank accounts");
+    assert.equal(bare.status, 500);
+    assert.equal(win.errText(bare), "the server hit an internal error");
+    assert.equal(win.errText(new Error("Internal Server Error")), "the server hit an internal error");
+    const odd = new Error("Failed to load x"); odd.status = 418;
+    assert.equal(win.errText(odd), "the server answered with error 418");
     assert.equal(win.errText(null), "unknown error");
     assert.equal(win.errText("plain words."), "plain words");
 });

@@ -185,8 +185,10 @@ test("tierTotalsModel drops empty tiers; tierBadgeHtml is empty without a tier",
     assert.equal(w.tierBadgeHtml(null), "");
     assert.equal(w.tierBadgeHtml("unclassified"), "");
     assert.match(w.tierBadgeHtml("fixed"), /Fixed/);
-    // A swatch dot marks the tier, never a coloured border.
-    assert.match(w.tierBadgeHtml("fixed"), /pfm-swatch/);
+    // A neutral text tag in tables: no swatch dot (its viz green / amber
+    // would read as a verdict next to variance and pace), never a border.
+    assert.doesNotMatch(w.tierBadgeHtml("flexible"), /pfm-swatch|--viz-/);
+    assert.match(w.tierBadgeHtml("optional"), /Optional/);
     assert.doesNotMatch(w.tierBadgeHtml("fixed"), /border-left/);
 });
 

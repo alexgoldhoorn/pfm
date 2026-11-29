@@ -84,7 +84,7 @@ test("performanceCardHtml: leads with since-funded, keeps all-time as a labelled
     assert.match(lead, /\+3\.20 pts/);
     assert.match(lead, /ahead of the benchmark/);
     // All-time stays visible, labelled, with its own benchmark and difference.
-    assert.match(html, /All-time \(incl\. the small early months\): you <span class="fw-semibold">-4\.50%<\/span> \(-1\.8% a year\), benchmark <span class="fw-semibold">\+30\.00%<\/span>, -34\.50 pts behind it\./);
+    assert.match(html, /All-time \(incl\. the small early months\): you <span class="fw-semibold">−4\.50%<\/span> \(−1\.8% a year\), benchmark <span class="fw-semibold">\+30\.00%<\/span>, −34\.50 pts behind it\./);
     // The plain funded line is not repeated under a funded lead.
     assert.ok(!/perfFundedLine/.test(html));
     assert.match(html, /The market comparison starts on/);

@@ -1167,10 +1167,22 @@ window.helpGlossaryHtml = helpGlossaryHtml;
 // The opening message of a help thread in the AI Chat. The chat answers app
 // and terminology questions with its get_app_help tool, and can also look at
 // the user's own data, which the old Help-page box could not.
+// The note travels with the question (the model needs it), but it is an
+// instruction, not what the user typed: chatDisplayText keeps it out of the
+// user's bubble and the exports.
+const HELP_CHAT_NOTE = '(Asked from the Help page: use get_app_help for how the app works and for terms; look at my data only if the question needs it.)';
 function helpChatMessage(question) {
-    return `${question}\n\n(Asked from the Help page: use get_app_help for how the app works and for terms; look at my data only if the question needs it.)`;
+    return `${question}\n\n${HELP_CHAT_NOTE}`;
 }
 window.helpChatMessage = helpChatMessage;
+
+// Pure: a user message as shown: without the Help page's instruction note
+// (also on threads stored before this, which hold the same text).
+function chatDisplayText(text) {
+    const s = String(text == null ? '' : text);
+    return s.replace(/\s*\(Asked from the Help page: use get_app_help[^)]*\)\s*$/, '');
+}
+window.chatDisplayText = chatDisplayText;
 
 // "Ask the AI Chat" box: opens a new thread in the main chat with the question.
 function setupHelpAi() {
