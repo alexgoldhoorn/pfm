@@ -865,11 +865,19 @@ def test_dashboard_blocks_can_be_moved_and_hidden(page, server_url):
         page.goto(f"{server_url}/index.html")
         page.wait_for_load_state("networkidle")
         default = page.evaluate(order_js)
-        assert default[0] == "attention" and default[-1] == "activity"
+        # The first screen answers five questions; the page ends on Month
+        # close, not on the transactions table (UX round 8).
+        assert default[:5] == [
+            "attention",
+            "thisweek",
+            "networth",
+            "cashflow",
+            "progress",
+        ]
+        assert default[-1] == "monthclose" and "upcoming" not in default
         cards = {
             "networth": "dashNwArea",
             "cashflow": "dashCfArea",
-            "upcoming": "dashUpcomingArea",
             "monthclose": "dashMcArea",
             "subscriptions": "dashSubsArea",
             "movers": "dashMoversArea",
@@ -883,7 +891,7 @@ def test_dashboard_blocks_can_be_moved_and_hidden(page, server_url):
         page.wait_for_function(
             "ids => ids.every(i => !document.getElementById(i)"
             ".textContent.includes('Loading'))",
-            arg=list(cards.values()),
+            arg=list(cards.values()) + ["dashUpcomingArea"],
         )
         overflow = page.evaluate(
             "document.documentElement.scrollWidth"
@@ -911,7 +919,7 @@ def test_dashboard_blocks_can_be_moved_and_hidden(page, server_url):
             page.click("[data-block='risk'] [data-dash-eye]")
         assert saved.value.status == 200
         moved = page.evaluate(order_js)
-        assert moved[-2:] == ["activity", default[-2]]
+        assert moved.index("activity") == default.index("activity") - 1
         page.click("#dashLayoutDone")
         assert not page.locator("#dashEditBar").is_visible()
         assert not page.locator("[data-block='risk']").is_visible()

@@ -1053,8 +1053,71 @@ Object.assign(window, {
 // alerts and action items as badges, instead of two full-width banners
 // above the KPIs. Clicking a group opens its detail list below the strip;
 // the × hides that group until its content changes (signature-keyed).
-// slotId: 'dashAlerts' | 'dashActionItems'. part = null hides the slot.
-const _dashAttn = { open: null, detail: {} };
+// slotId: 'dashAlerts' | 'dashActionItems' | 'dashNextEuro'. part = null
+// hides the slot (opts.dismissed: because the user dismissed it).
+// `settled` holds the slots whose loader has answered; until all three have,
+// the strip shows its one-line skeleton (#dashAttnState).
+const DASH_ATTN_SLOTS = ['dashAlerts', 'dashActionItems', 'dashNextEuro'];
+const _dashAttn = { open: null, detail: {}, settled: new Set(), dismissed: new Set() };
+
+// ── Dashboard: reserve the height a late element settled at last time ─────
+// The strip, This week and the bridge fill in after the first paint; their
+// final height depends on the data (one or two lines of groups, up to five
+// rows). The height each settled at is kept per viewer and width band
+// (localStorage, a convenience only) and reserved as min-height on the next
+// load, so a returning visit does not move; a first visit reserves one line.
+
+/** The storage key for an element's settled height at a viewport width (pure). */
+function dashReserveKey(id, width) {
+    return `pfmDashH:${id}:${Math.round((Number(width) || 0) / 160)}`;
+}
+window.dashReserveKey = dashReserveKey;
+
+// Reserve the stored height of #id (once per page load, before data).
+function dashReserveStart(id) {
+    const el = document.getElementById(id);
+    if (!el || el.dataset.reserved) return;
+    let h = 0;
+    try { h = Number(localStorage.getItem(dashReserveKey(id, window.innerWidth))) || 0; } catch (e) { h = 0; }
+    el.dataset.reserved = '1';
+    if (h > 0 && h < 1200) el.style.minHeight = h + 'px';
+}
+window.dashReserveStart = dashReserveStart;
+
+// The element has its data: drop the reservation and remember the height.
+function dashReserveEnd(id) {
+    const el = document.getElementById(id);
+    if (!el || el.dataset.reserved !== '1') return;
+    el.dataset.reserved = 'done';
+    el.style.minHeight = '';
+    const h = el.offsetHeight;
+    try {
+        if (h > 0) localStorage.setItem(dashReserveKey(id, window.innerWidth), String(h));
+        else localStorage.removeItem(dashReserveKey(id, window.innerWidth));
+    } catch (e) { /* private mode */ }
+}
+window.dashReserveEnd = dashReserveEnd;
+
+/**
+ * What the strip's state slot shows (pure): 'loading' (a skeleton) until
+ * every group has answered, then 'groups' when one is shown, else 'clear'
+ * ("Nothing needs your attention") or 'clear-dismissed' when the user
+ * dismissed a group that has not changed since.
+ * s: {settled: n answered, total: n groups, shown: n shown, dismissed: n}.
+ */
+function dashAttnState(s) {
+    const o = s || {};
+    if ((o.settled || 0) < (o.total || 0)) return 'loading';
+    if (o.shown) return 'groups';
+    return o.dismissed ? 'clear-dismissed' : 'clear';
+}
+window.dashAttnState = dashAttnState;
+
+// The words for the strip's all-clear states.
+const DASH_ATTN_CLEAR = {
+    clear: 'Nothing needs your attention.',
+    'clear-dismissed': 'Nothing new since you dismissed it.',
+};
 
 // What each strip group is called in its control names, so the three
 // toggle / dismiss pairs are told apart by a screen reader.
@@ -1075,12 +1138,18 @@ function dashAttnLabels(slotId, open) {
 }
 window.dashAttnLabels = dashAttnLabels;
 
-function dashAttentionSet(slotId, part) {
+function dashAttentionSet(slotId, part, opts) {
     const slot = document.getElementById(slotId);
     const wrap = document.getElementById('dashAttention');
     const detail = document.getElementById('dashAttentionDetail');
     if (!slot || !wrap || !detail) return;
+    _dashAttn.settled.add(slotId);
+    _dashAttn.dismissed.delete(slotId);
+    // A group whose data failed carries its retry for "Retry all".
+    if (part && part.failedRetry) slot.dataset.dashFailed = part.failedRetry;
+    else delete slot.dataset.dashFailed;
     if (!part) {
+        if (opts && opts.dismissed) _dashAttn.dismissed.add(slotId);
         slot.style.display = 'none';
         slot.innerHTML = '';
         delete _dashAttn.detail[slotId];
@@ -1095,7 +1164,7 @@ function dashAttentionSet(slotId, part) {
                     ${part.summaryHtml}
                     <i class="bi bi-chevron-${_dashAttn.open === slotId ? 'up' : 'down'} small" aria-hidden="true"></i>
                 </button>
-                <button type="button" class="btn-close" style="font-size:.65rem;padding:.5rem;" aria-label="${esc(names.dismiss)}" title="${esc(names.dismissTip)}"></button>
+                <button type="button" class="btn-close pfm-attn-dismiss" aria-label="${esc(names.dismiss)}" title="${esc(names.dismissTip)}"></button>
             </span>`;
         slot.querySelector('.pfm-attn-toggle').addEventListener('click', () => {
             _dashAttn.open = _dashAttn.open === slotId ? null : slotId;
@@ -1103,7 +1172,7 @@ function dashAttentionSet(slotId, part) {
         });
         slot.querySelector('.btn-close').addEventListener('click', () => {
             if (part.onDismiss) part.onDismiss();
-            dashAttentionSet(slotId, null);
+            dashAttentionSet(slotId, null, { dismissed: true });
         });
     }
     _dashAttentionRender();
@@ -1114,16 +1183,35 @@ function _dashAttentionRender() {
     const bar = document.getElementById('dashAttentionBar');
     const detail = document.getElementById('dashAttentionDetail');
     if (!wrap || !detail) return;
-    const anyVisible = ['dashAlerts', 'dashActionItems', 'dashNextEuro'].some(id => {
+    const shown = DASH_ATTN_SLOTS.filter(id => {
         const el = document.getElementById(id);
         return el && el.style.display !== 'none' && el.innerHTML.trim();
+    }).length;
+    // The strip always keeps its line: a skeleton while loading, the
+    // groups, or the all-clear sentence (a vanished strip moved the page).
+    const state = dashAttnState({
+        settled: DASH_ATTN_SLOTS.filter(id => _dashAttn.settled.has(id)).length,
+        total: DASH_ATTN_SLOTS.length, shown, dismissed: _dashAttn.dismissed.size,
     });
-    wrap.style.display = anyVisible ? '' : 'none';
+    const stateEl = document.getElementById('dashAttnState');
+    if (stateEl && stateEl.dataset.state !== state) {
+        stateEl.dataset.state = state;
+        if (state === 'loading') {
+            stateEl.innerHTML = '<span class="pfm-skel" aria-hidden="true"></span><span class="visually-hidden">Loading what needs attention…</span>';
+        } else if (state === 'groups') {
+            stateEl.innerHTML = '';
+        } else {
+            stateEl.innerHTML = `<span class="text-muted">${esc(DASH_ATTN_CLEAR[state])}</span>`;
+        }
+    }
+    if (bar) bar.setAttribute('aria-busy', String(state === 'loading'));
+    if (state !== 'loading') dashReserveEnd('dashAttention');
+    wrap.style.display = '';
     const open = _dashAttn.open && _dashAttn.detail[_dashAttn.open];
     detail.style.display = open ? '' : 'none';
     detail.innerHTML = open || '';
     if (bar) bar.classList.toggle('has-open', !!open);
-    ['dashAlerts', 'dashActionItems', 'dashNextEuro'].forEach(id => {
+    DASH_ATTN_SLOTS.forEach(id => {
         const t = document.querySelector(`#${id} .pfm-attn-toggle`);
         if (!t) return;
         const isOpen = _dashAttn.open === id;
@@ -1153,15 +1241,39 @@ function dashAttnFailedPart(label, thing, err, retry) {
         summaryHtml: `<span>${esc(label)}</span><span class="badge pfm-chip pfm-chip-warn">didn't load</span>`,
         detailHtml: cardErrorHtml(thing, err, retry),
         onDismiss: () => {},
+        failedRetry: typeof retry === 'string' ? retry : '',
     };
 }
 window.dashAttnFailedPart = dashAttnFailedPart;
+
+/**
+ * The data of one part of GET /dashboard/summary ({ok, error, data}), or a
+ * throw with the part's reason, so a loader handles a failed part exactly
+ * like a failed request of its own. Pure.
+ */
+function dashPartData(part) {
+    if (part && part.ok) return part.data;
+    const err = new Error((part && part.error) || 'missing from the dashboard summary');
+    throw err;
+}
+window.dashPartData = dashPartData;
+
+// A part as a promise (for loaders that await their sources).
+function dashPartPromise(part) {
+    return new Promise((resolve) => resolve(dashPartData(part)));
+}
+window.dashPartPromise = dashPartPromise;
 
 // Price alerts part of the strip: price targets crossed + watchlist buy
 // zones + stale price data. Loaded async so it never blocks the dashboard
 // (watchlist check hits live prices). BUY/SELL/WATCH stay grouped into
 // collapsible sections in the detail so ~45 targets don't make a wall.
-async function loadDashboardAlerts() {
+// pre (from the Dashboard summary): {price_targets} part; the watchlist
+// check is always its own call (it reads live quotes). Without pre (Try
+// again) every source is fetched. Stale prices are not a strip group (UX
+// round 8, "The attention rule"): the freshness chip in the page header
+// says how old the prices are.
+async function loadDashboardAlerts(pre) {
     const researchLink = (symbol, name) =>
         `<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" `
         + `data-research-symbol="${esc(symbol)}" data-research-name="${esc(name || '')}" `
@@ -1171,36 +1283,11 @@ async function loadDashboardAlerts() {
         // missing instead of looking like "no signals".
         const failed = [];
         const soft = (p, name, fallback) => p.catch(e => { failed.push({ name, e }); return fallback; });
-        const [targets, watch, fresh] = await Promise.all([
-            soft(window.apiClient.getResearchAlerts(), 'price targets', { alerts: [] }),
+        const p = pre && typeof pre === 'object' ? pre : null;
+        const [targets, watch] = await Promise.all([
+            soft(p ? dashPartPromise(p.price_targets) : window.apiClient.getResearchAlerts(), 'price targets', { alerts: [] }),
             soft(window.apiClient.getWatchlistAlerts(), 'watchlist alerts', { alerts: [] }),
-            soft(window.apiClient.getDataFreshness(), 'price freshness', null),
         ]);
-        let dataItem = '';
-        // Stale price-data warning: prices feed value & gain/loss, so flag when
-        // the last refresh is old or some holdings have gone stale/unpriced.
-        if (fresh) {
-            const ageH = fresh.refresh_age_hours;
-            const oldRefresh = (ageH == null) || (ageH > 30);
-            if (oldRefresh || fresh.stale_count > 0) {
-                const bits = [];
-                if (ageH == null) bits.push('prices never refreshed');
-                else if (oldRefresh) bits.push(`prices last refreshed ${relAge(ageH)}`);
-                if (fresh.stale_count > 0) {
-                    const names = (fresh.stale || []).slice(0, 6)
-                        .map(s => {
-                            // ISIN/P2P symbols are unreadable; prefer the asset name.
-                            const lbl = (s.name && s.name !== s.symbol) ? s.name : s.symbol;
-                            return s.age_days != null ? `${esc(lbl)} (${s.age_days}d)` : `${esc(lbl)} (no price)`;
-                        })
-                        .join(', ');
-                    const more = fresh.stale_count > 6 ? ` +${fresh.stale_count - 6} more` : '';
-                    bits.push(`${fresh.stale_count} holding${fresh.stale_count > 1 ? 's' : ''} with stale prices: ${names}${more}`);
-                }
-                dataItem = `<li class="mb-1">${pfmTag('Data', 'warn')} `
-                    + `<strong>Price data</strong> — ${bits.join('; ')}. Gain/loss may be out of date.</li>`;
-            }
-        }
         const buyItems = [], sellItems = [];
         (targets.alerts || []).forEach(a => {
             const cur = a.currency || 'EUR';
@@ -1212,7 +1299,7 @@ async function loadDashboardAlerts() {
                 const pnlSign = pnl >= 0 ? '+' : '';
                 const avgCostTxt = a.avg_price ? ` vs avg cost ${Fmt.money(a.avg_price, cur, 2)}` : '';
                 posInfo = ` <span class="text-muted">— ${Fmt.num(a.quantity, 0, 4)} sh · ${Fmt.money(a.value, cur, 2)} `
-                    + `(<span class="${pnlCls}">${pnlSign}${Fmt.money(pnl, cur, 2)}, ${pnlSign}${Fmt.num(a.unrealized_pnl_pct || 0, 2, 2)}%${avgCostTxt}</span>)</span>`;
+                    + `(<span class="${pnlCls}">${pnlSign}${Fmt.money(pnl, cur, 2)}, ${pfmTrueMinus(pnlSign + Fmt.num(a.unrealized_pnl_pct || 0, 2, 2))}%${avgCostTxt}</span>)</span>`;
             } else {
                 posInfo = ` <span class="text-muted">— not held</span>`;
             }
@@ -1228,7 +1315,7 @@ async function loadDashboardAlerts() {
             const fetchedTxt = a.price_fetched_at ? ` <small class="text-muted">[${fmtFetchedAt(a.price_fetched_at)}]</small>` : '';
             watchItems.push(`<li class="mb-1">${pfmTag('Watch')} ${assetIdentityHtml(a.name, a.symbol)} at ${Fmt.num(a.price, 2, 2)} entered buy zone (≤ ${Fmt.num(a.buy_below, 2, 2)})${fetchedTxt}${researchLink(a.symbol, a.name)}</li>`);
         });
-        const totalCount = (dataItem ? 1 : 0) + buyItems.length + sellItems.length + watchItems.length;
+        const totalCount = buyItems.length + sellItems.length + watchItems.length;
         if (!totalCount && failed.length) {
             dashAttentionSet('dashAlerts', dashAttnFailedPart('Price signals', 'price signals', failed[0].e, 'loadDashboardAlerts'));
             return;
@@ -1236,9 +1323,9 @@ async function loadDashboardAlerts() {
         if (!totalCount) { dashAttentionSet('dashAlerts', null); return; }
         // Dismissal is keyed by the alert content so a *new* alert reappears even
         // after the user closed the previous set; the same set stays hidden.
-        const sig = hashStr(dataItem + buyItems.join('') + sellItems.join('') + watchItems.join(''));
+        const sig = hashStr(buyItems.join('') + sellItems.join('') + watchItems.join(''));
         if (!failed.length && localStorage.getItem('pfmAlertsDismissed') === sig) {
-            dashAttentionSet('dashAlerts', null); return;
+            dashAttentionSet('dashAlerts', null, { dismissed: true }); return;
         }
         const section = (key, label, tone, list) => {
             if (!list.length) return '';
@@ -1256,24 +1343,23 @@ async function loadDashboardAlerts() {
         };
         // Buy and Sell chips are neutral (UX round 6, DESIGN.md "The chip
         // rule"): a price reaching a target is a fact, not good or bad news;
-        // the word and the count carry it. Only stale prices are a caution.
+        // the word and the count carry it.
         const chip = (n, label, cls) => n ? `<span class="badge ${cls}">${n} ${label}</span>` : '';
         dashAttentionSet('dashAlerts', {
             summaryHtml: `<span>Price signals</span>`
                 + chip(buyItems.length, 'buy', 'pfm-chip')
                 + chip(sellItems.length, 'sell', 'pfm-chip')
                 + chip(watchItems.length, 'watch', 'pfm-chip')
-                + (dataItem ? '<span class="badge pfm-chip pfm-chip-warn">stale prices</span>' : '')
                 + (failed.length ? '<span class="badge pfm-chip pfm-chip-warn">incomplete</span>' : ''),
             detailHtml: `
                 <div class="fw-semibold mb-1">Price signals</div>
                 ${failed.map(f => cardErrorHtml(f.name, f.e, 'loadDashboardAlerts')).join('')}
-                ${dataItem ? `<ul class="list-unstyled mb-1 small">${dataItem}</ul>` : ''}
                 ${section('Buy', 'Buy', '', buyItems)}
                 ${section('Sell', 'Sell', '', sellItems)}
                 ${section('Watch', 'Watch', '', watchItems)}
                 <div class="small text-muted mt-2">Targets come from your research notes — review them on the <a href="#" data-page="research">Research</a> page.</div>`,
             onDismiss: () => localStorage.setItem('pfmAlertsDismissed', sig),
+            failedRetry: failed.length ? 'loadDashboardAlerts' : '',
         });
     } catch (e) {
         dashAttentionSet('dashAlerts', dashAttnFailedPart('Price signals', 'price signals', e, 'loadDashboardAlerts'));
@@ -1312,12 +1398,13 @@ function relAge(hours) {
 // whether any held assets have gone stale. A quiet chip when fresh, amber
 // when aging or stale, red when very old or never refreshed; the label always
 // says how old.
-async function loadDataFreshness() {
+// pre: the freshness part of the Dashboard summary (else fetched).
+async function loadDataFreshness(pre) {
     const chip = document.getElementById('dataFreshness');
     if (!chip) return;
     let f;
     try {
-        f = await window.apiClient.getDataFreshness();
+        f = pre && typeof pre === 'object' ? dashPartData(pre) : await window.apiClient.getDataFreshness();
     } catch (e) {
         chip.style.display = 'none';
         return;
@@ -1537,6 +1624,15 @@ function pfmRegisterRetry(id, fn) {
     return id;
 }
 window.pfmRegisterRetry = pfmRegisterRetry;
+
+// Run a registered retry (or a window function by name); false when unknown.
+function pfmRunRetry(id) {
+    const fn = _pfmRetryFns[id] || (typeof window[id] === 'function' ? window[id] : null);
+    if (!fn) return false;
+    try { Promise.resolve(fn()).catch(() => {}); } catch (err) { /* the card shows it */ }
+    return true;
+}
+window.pfmRunRetry = pfmRunRetry;
 
 // "Couldn't load <thing>: <reason>." plus a Try again button, the one card
 // error format. retry: a window function name, a registered id, or a
@@ -3116,7 +3212,21 @@ function createAPIClient() {
             }
         },
 
-        async getTransactions(limit = 100, portfolioId = null) {
+        // strict: a failed call throws (the Dashboard shows the reason)
+        // instead of answering an empty list.
+        async getTransactions(limit = 100, portfolioId = null, { strict = false } = {}) {
+            if (strict) {
+                let url = this.baseURL + `/api/v1/transactions/?limit=${limit}`;
+                if (portfolioId) url += `&portfolio_id=${portfolioId}`;
+                const resp = await fetch(url, { headers: { 'X-API-Key': this.apiKey } });
+                if (!resp.ok) {
+                    const err = new Error(errorDetailFromBody(await resp.text(), 'Failed to load transactions'));
+                    err.status = resp.status;
+                    throw err;
+                }
+                const data = await resp.json();
+                return Array.isArray(data) ? data : [];
+            }
             try {
                 let url = this.baseURL + `/api/v1/transactions/?limit=${limit}`;
                 if (portfolioId) url += `&portfolio_id=${portfolioId}`;
@@ -3206,10 +3316,22 @@ function createAPIClient() {
             if (!response.ok) throw pfmHttpError(response, await response.text());
         },
 
-        async getHoldings(portfolioId = null) {
+        // strict: a failed call throws instead of answering no holdings.
+        async getHoldings(portfolioId = null, { strict = false } = {}) {
+            const q = (portfolioId != null && portfolioId !== 'all')
+                ? `?portfolio_id=${encodeURIComponent(portfolioId)}` : '';
+            if (strict) {
+                const resp = await fetch(this.baseURL + '/api/v1/portfolios/holdings' + q, {
+                    headers: { 'X-API-Key': this.apiKey }
+                });
+                if (!resp.ok) {
+                    const err = new Error(errorDetailFromBody(await resp.text(), 'Failed to load holdings'));
+                    err.status = resp.status;
+                    throw err;
+                }
+                return resp.json();
+            }
             try {
-                const q = (portfolioId != null && portfolioId !== 'all')
-                    ? `?portfolio_id=${encodeURIComponent(portfolioId)}` : '';
                 const response = await fetch(this.baseURL + '/api/v1/portfolios/holdings' + q, {
                     headers: { 'X-API-Key': this.apiKey }
                 });
@@ -4346,6 +4468,20 @@ function createAPIClient() {
             return resp.json();
         },
 
+        // The Dashboard's first screen in one call: KPI figures, bridge
+        // parts and the attention strip's groups, each part {ok, error, data}.
+        async getDashboardSummary() {
+            const resp = await fetch(this.baseURL + '/api/v1/dashboard/summary', {
+                headers: { 'X-API-Key': this.apiKey }
+            });
+            if (!resp.ok) {
+                const err = new Error(errorDetailFromBody(await resp.text(), 'Failed to load the dashboard'));
+                err.status = resp.status;
+                throw err;
+            }
+            return resp.json();
+        },
+
         async getDataFreshness() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/data-freshness', {
                 headers: { 'X-API-Key': this.apiKey }
@@ -4450,7 +4586,8 @@ function createAPIClient() {
             const resp = await fetch(this.baseURL + '/api/v1/system/dashboard-layout', {
                 method: 'PUT',
                 headers: { 'X-API-Key': this.apiKey, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ order: layout.order || [], hidden: layout.hidden || [] })
+                // lead: the lead tile's figure, left out when it is the default.
+                body: JSON.stringify(Object.assign({ order: layout.order || [], hidden: layout.hidden || [] }, layout.lead ? { lead: layout.lead } : {}))
             });
             if (!resp.ok) throw pfmHttpError(resp, errorDetailFromBody(await resp.text(), 'Failed to save the dashboard layout'));
             return resp.json();

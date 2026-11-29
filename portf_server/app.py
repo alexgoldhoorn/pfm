@@ -28,6 +28,7 @@ from .settings import get_settings
 from .routers import (
     action_items,
     assets,
+    dashboard,
     transactions,
     portfolios,
     entities,
@@ -501,6 +502,13 @@ app.include_router(
     action_items.router,
     prefix="/api/v1/action-items",
     tags=["Action Items"],
+    dependencies=_PROTECTED,
+)
+
+app.include_router(
+    dashboard.router,
+    prefix="/api/v1/dashboard",
+    tags=["Dashboard"],
     dependencies=_PROTECTED,
 )
 

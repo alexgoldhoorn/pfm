@@ -1416,6 +1416,86 @@ moved/collapsed forms listed here.
 - Busy buttons and placeholders use "…" ("Saving…", "Select broker…").
 - Tests: `web_client/js/tests/ux8_polish.test.mjs`.
 
+## Dashboard: five answers, one call, nothing jumps (UX round 8, 2026-11-29)
+
+- **Five answers.** The default first screen answers: how much do I have
+  (the KPI row and the bridge, above the blocks), what needs me (`attention`
+  strip, then `thisweek` directly under it), what changed (`networth`), what
+  is coming (`cashflow`, titled "Coming up") and how am I tracking
+  (`progress`). Default order: attention, thisweek, networth, cashflow,
+  progress, risk, goals, investments, movers, cash, budget, loans,
+  subscriptions, activity, monthclose: the page ends on Month close, not on
+  the transactions table. Fold (`dashFoldKeep`): 5 visible blocks on desktop,
+  4 on phones (`DASH_PHONE_QUERY`, max-width 575.98px), 8 on the wide grid;
+  a saved order and hidden list are kept as they are.
+- **Coming up** merges the Cash-flow outlook and Upcoming, which listed the
+  same bills: the outlook's three figures (`loadDashboardCashflow`, no bills
+  column any more), then "Dated, next 30 days" (`loadDashboardUpcoming`,
+  `#dashUpcomingArea`). One forecast call feeds both (`_dashForecast`; a
+  failed one is asked again, not reused). Its Try again is
+  `loadDashboardComingUp`. The block keeps the id `cashflow`; `upcoming` is
+  retired: `DASH_RETIRED_BLOCKS = {upcoming: 'cashflow'}` and
+  `dashLayoutResolve(defaults, saved, retired)` read a retired id as its
+  successor (the merged block takes the earlier of the two places and is
+  hidden only when every one of its ids the saved layout knows was hidden).
+  Never rename a block id; retire it this way.
+- **One call for the first screen** (`apiClient.getDashboardSummary()`,
+  `GET /api/v1/dashboard/summary`, see networth-portfolios.md "Dashboard
+  summary"): `renderDashKpis(s)` fills the tiles from `kpis` (figures as
+  `{value, complete, missing}`; an incomplete one shows the dash and the
+  "incomplete" chip), the bridge from `bridge`, and the strip loaders and the
+  freshness chip take their part (`loadDashboardAlerts({price_targets})`,
+  `loadDashboardActionItems({action_items, networth, cashflow})`,
+  `loadDashboardNextEuro(part)`, `loadDataFreshness(part)`;
+  `dashSummaryPart`, `dashPartData`, `dashPartPromise`: a failed part throws
+  its reason, so the loader shows its usual "didn't load"). Called without
+  an argument (Try again) each loader fetches its own endpoints. When the
+  whole call fails the first tile shows the card error (`pfmReloadDashboard`)
+  and every strip group "didn't load". The other blocks start **after** the
+  summary (`whenShown` calls follow `await summaryP`): run alongside it they
+  slowed it from about 1.2 s to 4 s. Investments (`loadDashboardInvestments`:
+  holdings for top positions, donut, wealth preview; cash from the summary)
+  and Recent activity (`loadDashboardRecentActivity`) are now block loaders
+  that load when shown; `getHoldings(id, {strict: true})` and
+  `getTransactions(n, id, {strict: true})` throw instead of answering an
+  empty list.
+- **Lead figure** (owner decision): Customize has "Lead figure" (`#dashLeadSelect`:
+  Total value, the default; Net worth; Positions value), saved with the
+  layout as `lead` (`dashLayoutPayload` leaves out the default; the server
+  validates it). `dashLeadResolve`, `dashLeadFigure(lead, summary)` (pure),
+  `DASH_LEADS` (label and definition). Another lead keeps "Total value €X"
+  as the tile's sub line.
+- **The attention rule** (owner decision): a group is in the strip only when
+  it needs an action soon, with money, a deadline or a risk. Price signals:
+  targets crossed and watchlist buy zones (stale prices left the strip: the
+  header chip says how old prices are). Action items: high entries listed,
+  medium as a count chip ("39 medium"), low not in the strip
+  (`dashAttnActionModel`); only low ones means no group. Next euro: only with
+  money to place, a buffer to rebuild or idle cash (`dashNextEuroNeedsAction`).
+  Routine housekeeping is on Action Items and This week.
+- **Nothing jumps.** The KPI sub lines reserve one line each (two on
+  phones); the bridge and the strip start as a one-line skeleton
+  (`#dashAttnState`, `dashAttnState`: loading, groups, "Nothing needs your
+  attention." or "Nothing new since you dismissed it."; the strip no longer
+  hides itself). The KPI row, bridge, strip and This week also reserve the
+  height they settled at last time, per viewer and width band
+  (`dashReserveStart` / `dashReserveEnd`, `dashReserveKey`, localStorage:
+  a convenience only). This week is shown while loading.
+- **Failures.** This week shows the card error instead of hiding. Every
+  block shows a card error. Two or more failed sections show
+  `#dashFailLine` above the blocks: "N sections didn't load · Retry all"
+  (`dashWatchFailures`, `dashFailurePlan`: one retry per failed section, the
+  KPI row's page reload alone; `pfmRunRetry(id)`). A strip group that did not
+  load carries `data-dash-failed` with its retry.
+- **Smaller.** Bank accounts: up to three are rows (`dashBankRowsHtml`), more
+  a donut. Recent transactions are `.pfm-cardtable` rows on a phone. Header
+  links, "details", "Open" and the strip's dismiss are at least 24px. The
+  command palette's asset prefetch waits for startup
+  (`cmdkPrefetchWhenReady`, `pfmWhenReady`) and then 5 s.
+- **Measured** (Playwright, cold, worktree backend on a DB copy): see the
+  commit message for before/after time to first figure, settled time and
+  layout shift.
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this
