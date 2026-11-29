@@ -34,7 +34,7 @@ test("taxCandidateRowHtml: harvestable shows tax saved and until date", () => {
     assert.match(html, /until/);
     assert.match(html, /text-success/);
     // Name first, the symbol muted under it.
-    assert.match(html, /<td>Alpha<div class="small text-muted">AAA<\/div><\/td>/);
+    assert.match(html, /<td class="pfm-m-c1">Alpha<div class="small text-muted">AAA<\/div><\/td>/);
     assert.ok(!html.includes("bg-success"));
 });
 

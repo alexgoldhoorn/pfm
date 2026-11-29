@@ -3140,11 +3140,11 @@ function taxCandidateRowHtml(c, blockedMap) {
         status = `<span class="badge pfm-chip pfm-tag pfm-chip-good">Harvestable</span>${c.can_harvest_until ? ` <span class="small text-muted">until ${esc(Fmt.date(c.can_harvest_until))}</span>` : ''}`;
     }
     return `<tr class="${blocked || c.wash_sale_risk ? 'text-muted' : ''}">
-        <td>${anHoldingHtml(c.name, c.symbol, true)}</td>
-        <td class="text-end text-danger">${anFmtEur2(c.unrealised_loss_eur)}</td>
-        <td class="text-end ${blocked || c.wash_sale_risk || !(parseFloat(c.tax_saved_eur) > 0) ? '' : 'text-success'}">${c.tax_saved_eur != null ? anFmtEur2(c.tax_saved_eur) : '—'}</td>
-        <td>${c.last_buy ? esc(Fmt.date(c.last_buy)) : '—'}</td>
-        <td>${status}</td></tr>`;
+        <td class="pfm-m-c1">${anHoldingHtml(c.name, c.symbol, true)}</td>
+        <td class="text-end text-danger pfm-m-c2">${anFmtEur2(c.unrealised_loss_eur)}</td>
+        <td class="text-end pfm-m-c2 ${blocked || c.wash_sale_risk || !(parseFloat(c.tax_saved_eur) > 0) ? '' : 'text-success'}"><span class="d-sm-none text-muted small">saves </span>${c.tax_saved_eur != null ? anFmtEur2(c.tax_saved_eur) : '—'}</td>
+        <td class="pfm-m-c1 pfm-m-meta"><span class="d-sm-none">Last buy </span>${c.last_buy ? esc(Fmt.date(c.last_buy)) : '—'}</td>
+        <td class="pfm-m-c1">${status}</td></tr>`;
 }
 window.taxCandidateRowHtml = taxCandidateRowHtml;
 
@@ -3174,7 +3174,7 @@ async function loadTaxOptimizer() {
             ${taxDeadlineHtml(d)}
             <p class="small mb-3">Estimated IRPF now: <strong>${anFmtEur2(d.estimated_tax_now_eur)}</strong> → after harvesting eligible losses: <strong>${anFmtEur2(d.estimated_tax_after_harvest_eur)}</strong>.</p>
             <div class="table-responsive">
-                <table class="table table-sm table-hover mb-2 pfm-tax-table">
+                <table class="table table-sm table-hover mb-2 pfm-tax-table pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto;">
                     <thead><tr><th>Position</th><th class="text-end">Unrealised loss</th><th class="text-end" data-bs-toggle="tooltip" title="Marginal IRPF saved by selling this position at a loss">Tax saved</th><th>Last buy</th><th>Status</th></tr></thead>
                     <tbody>${rows}</tbody>
                 </table>
@@ -4383,11 +4383,11 @@ function stressResultsHtml(d) {
     const rows = assets.map(a => {
         const pct = parseFloat(a.historical_return_pct) || 0;
         return `<tr>
-            <td><span class="pfm-trunc" title="${esc(a.name || a.symbol || '')}">${anHoldingHtml(a.name, a.symbol)}</span></td>
-            <td class="text-end">${anFmtEur(a.current_value_eur)}</td>
-            <td class="text-end ${toneCls(pct)}">${signStr(pct)}${esc(pct.toFixed(1))}%${a.data_source === 'fallback' ? '<sup>*</sup>' : ''}</td>
-            <td class="text-end">${anFmtEur(a.stressed_value_eur)}</td>
-            <td class="text-end fw-semibold ${toneCls(a.loss_eur)}">${signStr(a.loss_eur)}${anFmtEur(a.loss_eur)}</td>
+            <td class="pfm-m-c1"><span class="pfm-trunc" title="${esc(a.name || a.symbol || '')}">${anHoldingHtml(a.name, a.symbol)}</span></td>
+            <td class="text-end pfm-m-hide">${anFmtEur(a.current_value_eur)}</td>
+            <td class="text-end pfm-m-c1 pfm-m-meta ${toneCls(pct)}"><span class="d-sm-none">Scenario drop </span>${signStr(pct)}${esc(pct.toFixed(1))}%${a.data_source === 'fallback' ? '<sup>*</sup>' : ''}</td>
+            <td class="text-end pfm-m-hide">${anFmtEur(a.stressed_value_eur)}</td>
+            <td class="text-end fw-semibold pfm-m-c2 ${toneCls(a.loss_eur)}">${signStr(a.loss_eur)}${anFmtEur(a.loss_eur)}</td>
         </tr>`;
     }).join('');
     const lossPct = parseFloat(d.total_loss_pct) || 0;
@@ -4401,7 +4401,7 @@ function stressResultsHtml(d) {
         ${assets.length === 0
             ? '<p class="text-muted small">No priced positions found.</p>'
             : `<div class="table-responsive">
-                <table class="table table-sm table-hover mb-1 pfm-stress-table">
+                <table class="table table-sm table-hover mb-1 pfm-stress-table pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto;">
                     <thead>
                         <tr>
                             <th>Holding</th>
