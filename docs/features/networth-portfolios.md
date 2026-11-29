@@ -143,8 +143,20 @@ scrolling to the editor; do the same for any new Overview → Manage jump. The
 
 A read-only page per loan (overview, equity, payments vs bank, what-if) now sits on top of the loans described above, and `PUT /networth/loans/{id}` takes a partial body. Reference: `mortgage.md`.
 
+## Balance sheet on phones (2026-11-29)
+
+Below 576px the Overview's balance sheet (`#nwBalanceSheetTable`) is a
+`.pfm-cardtable`: each line is a card with its name, then "source · as of" in
+muted text, the EUR figure on the right and the edit button after it. Group
+headers and the totals footer are `pfm-m-sum` rows (name left, figure right,
+tinted edge to edge); a stale line keeps its amber tint across the whole card.
+The source column, shown from 768px, is a neutral tag. From 576px the table
+looks as before. The renderers stay pure (`renderBalanceSheetRows`,
+`renderBalanceSheetTotals`, tested in `balance_sheet.test.mjs` and
+`ux4_phone.test.mjs`); see `web-client.md`, UX round 4.
+
 ## Must-know gotchas before editing
 
 _Area: Net worth, balance sheet, loans, retirement, brokers/portfolios, goals, sync. Kept here from the CLAUDE.md feature table._
 
-Goal figures (status, projection, pace) come only from `services/goals.py` — the router, the `get_goals` chat tool and the Action Items check share it; `PUT /goals/{id}` treats a missing `start_networth_eur`/`notes` as "leave unchanged". `net_worth_eur(db)` is the one total (Goals uses it) and is `build_balance_sheet(db)["totals"]["net_worth_eur"]`. A fresh account valuation (≤ 7 days) replaces the portfolio's positions and cash lines. Ledger cash excludes buys/sells of `asset_type='cash'` assets (their interest/dividends count, net of `tax`); a negative ledger line is shown but not counted. Bank balances come from the latest `spending_transactions.balance`; an account with none is excluded, not zero. `account_type` is create-only. `cash_eur`/`cost_eur` use transaction-date FX from the row's own `t.currency` (not the asset's — EUR buys of USD-based ETFs), `value_eur` the live rate; a ~1–2% gap vs the broker's own EUR figure is expected FX noise. Net-worth history is not backfilled (it starts at the first snapshot); the five stored components must sum to the balance-sheet total to the cent, and the snapshot hook after a price run must never fail the run.
+Goal figures (status, projection, pace) come only from `services/goals.py` — the router, the `get_goals` chat tool and the Action Items check share it; `PUT /goals/{id}` treats a missing `start_networth_eur`/`notes` as "leave unchanged". `net_worth_eur(db)` is the one total (Goals uses it) and is `build_balance_sheet(db)["totals"]["net_worth_eur"]`. A fresh account valuation (≤ 7 days) replaces the portfolio's positions and cash lines. Ledger cash excludes buys/sells of `asset_type='cash'` assets (their interest/dividends count, net of `tax`); a negative ledger line is shown but not counted. Bank balances come from the latest `spending_transactions.balance`; an account with none is excluded, not zero. `account_type` is create-only. `cash_eur`/`cost_eur` use transaction-date FX from the row's own `t.currency` (not the asset's — EUR buys of USD-based ETFs), `value_eur` the live rate; a ~1–2% gap vs the broker's own EUR figure is expected FX noise. Net-worth history is not backfilled (it starts at the first snapshot); the five stored components must sum to the balance-sheet total to the cent, and the snapshot hook after a price run must never fail the run. Balance-sheet rows carry the `pfm-m-*` cell classes the phone card layout needs: a new column needs a `pfm-m-*` class (or `pfm-m-hide`), and a new header/total row the `pfm-m-sum` class, or the 390px card breaks.

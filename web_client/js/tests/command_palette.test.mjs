@@ -105,7 +105,8 @@ test("pfmPaletteItems: pages carry their group and g keys, assets need a symbol 
     assert.deepEqual(plain(ITEMS.find((i) => i.id === "action:privacy").keys), ["."]);
     const assets = plain(ITEMS.filter((i) => i.kind === "asset").map((i) => i.id));
     assert.deepEqual(assets, ["asset:EXA", "asset:SMPL"]);
-    assert.equal(ITEMS.find((i) => i.id === "asset:SMPL").sub, "SMPL · fund");
+    assert.equal(ITEMS.find((i) => i.id === "asset:SMPL").sub, "SMPL · Fund");
+    assert.equal(ITEMS.find((i) => i.id === "asset:EXA").sub, "EXA · Stock");
 });
 
 test("pfmPaletteRank: empty query lists recent first, then pages and actions, no assets", () => {

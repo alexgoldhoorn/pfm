@@ -21,15 +21,15 @@ test("scorecardPointText: pending for null, signed return with error", () => {
     );
 });
 
-test("scorecardHitBadge: empty for null, colours for hit/miss/target", () => {
+test("scorecardHitBadge: empty for null, tags for hit/miss/target", () => {
     assert.equal(win.scorecardHitBadge(null), "");
     assert.equal(win.scorecardHitBadge({ direction_hit: null, reached_target: null }), "");
     const hit = win.scorecardHitBadge({ direction_hit: true, reached_target: false });
-    assert.match(hit, /bg-success[^>]*>hit/);
-    assert.match(hit, /bg-secondary[^>]*>no target/);
+    assert.match(hit, /pfm-chip-good[^>]*>Hit/);
+    assert.match(hit, /pfm-tag"[^>]*>No target/);
     const miss = win.scorecardHitBadge({ direction_hit: false, reached_target: true });
-    assert.match(miss, /bg-danger[^>]*>miss/);
-    assert.match(miss, /bg-success[^>]*>target/);
+    assert.match(miss, /pfm-chip-bad[^>]*>Miss/);
+    assert.match(miss, /pfm-chip-good[^>]*>Target reached/);
 });
 
 test("scorecardRowHtml: one row, pending points, escapes strings", () => {
@@ -46,7 +46,8 @@ test("scorecardRowHtml: one row, pending points, escapes strings", () => {
     assert.match(row, /pending/);
     assert.match(row, /\+20\.0% implied/);
     assert.match(row, /\+5\.0% \(err −10\.0%\)/);
-    assert.match(row, /bg-success/);
+    assert.match(row, /pfm-chip-good/);
+    assert.doesNotMatch(row, /badge bg-/);
 });
 
 test("scorecardRowHtml tolerates a bare entry", () => {

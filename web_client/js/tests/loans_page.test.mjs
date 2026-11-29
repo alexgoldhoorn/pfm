@@ -200,9 +200,9 @@ test("yearly table rows mark history years and the anchor year's earlier payment
             history_payments_count: 1, history_principal_paid_eur: 400, history_interest_paid_eur: 200 },
     ]);
     assert.match(html, /table-secondary/);
-    assert.equal((html.match(/>history</g) || []).length, 1);
+    assert.equal((html.match(/>History</g) || []).length, 1);
     assert.match(html, /incl\. 1 before the recorded balance/);
-    assert.doesNotMatch(win.loanScheduleRowsHtml([{ year: 2025, payments_eur: 1, principal_paid_eur: 1, interest_paid_eur: 0, balance_end_eur: 0 }]), /history/);
+    assert.doesNotMatch(win.loanScheduleRowsHtml([{ year: 2025, payments_eur: 1, principal_paid_eur: 1, interest_paid_eur: 0, balance_end_eur: 0 }]), /history/i);
 });
 
 test("rate period rows escape the note and carry the ids", () => {
@@ -307,8 +307,8 @@ test("monthly payments are grouped by year with the next payment's year open", (
     assert.doesNotMatch(blocks[0], /^ class="mb-1" open/);
     assert.match(blocks[1], /^ class="mb-1" open/);
     assert.match(blocks[1], /3 payments/);
-    assert.equal((html.match(/>next</g) || []).length, 1);
-    assert.match(blocks[0], /history/);
+    assert.equal((html.match(/>Next</g) || []).length, 1);
+    assert.match(blocks[0], /History/);
 });
 
 test("monthly payments without rows say so", () => {

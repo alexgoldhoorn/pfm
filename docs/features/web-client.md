@@ -504,7 +504,8 @@ conventions it set:
 - **Phone tables** (`.pfm-cardtable` + `--pfm-m-cols` on the table): below 576px
   each row is a grid card. Cells place themselves with `pfm-m-c1/c2/c3` or
   `pfm-m-hide`; `grid-auto-flow: dense` packs each column top-down. Used by
-  Assets (2 columns) and Spending transactions (3).
+  Assets (2 columns), Spending transactions (3), the Net Worth balance sheet
+  (3) and the Budget line tables (2); see UX round 4 for `pfm-m-sum` rows.
 - **Tap targets** are at least 24px (WCAG 2.5.8); small buttons are 32px on
   `pointer: coarse`.
 - **Dashboard fold:** `_dashApplyFold()` hides visible blocks past the first
@@ -705,8 +706,8 @@ same apart from the fixes below.
   Rules summary): Action Items severity (`ACTIONITEMS_SEVERITY_BADGE`,
   `actionItemSeverityLabel`), research verdicts (`researchVerdictChip`,
   `researchVerdictLabel`), `GOAL_STATUS`, `WEALTH_TRACKING_STATUS`, the
-  watchlist type (swatch + `vizTypeLabel`) and "Buy zone". What is left is
-  listed in DESIGN.md, Chips and tags.
+  watchlist type (swatch + `vizTypeLabel`) and "Buy zone". The rest followed
+  in UX round 4 (below); what is left is listed in DESIGN.md, Chips and tags.
 - **Theme colour:** `meta theme-color` is the neutral top bar (`#ffffff` /
   `#16191d`, one tag per `prefers-color-scheme`), and `applyTheme()` rewrites
   both to the app's chosen theme; `manifest.json` `theme_color` is `#212529`.
@@ -767,6 +768,61 @@ same apart from the fixes below.
   tile gets `data-tone` only once its value exists (it was set from the
   unrealised P&L, so the loading "…" or a "—" showed green).
 
+## Phone tables, asset identity and chips (UX round 4, 2026-11-29)
+
+CSS is the "UX round 4" block at the end of `styles.css`.
+
+- **Card-table additions** (`.pfm-cardtable`, below 576px): rows paint their
+  own fill (`--bs-table-bg`, so `table-warning` / `table-light` tints cover the
+  whole card) and cells go transparent. New classes: `pfm-m-sum` on a group
+  header or total row (one full-width line, `pfm-m-c1` name left, `pfm-m-c2`
+  figure right, `pfm-m-full` spans both); `pfm-m-center` on the table centres
+  each row's cells vertically; `pfm-m-c2-end` right-aligns column 2;
+  `pfm-m-span3` lets a cell span three grid rows; `pfm-m-only` shows only in
+  a card row; `data-m-label="Plan"` prints a muted label before a cell's
+  figure. `tfoot` rows are cards too.
+- **Net Worth balance sheet** (`#nwBalanceSheetTable`, `renderBalanceSheetRows`
+  / `renderBalanceSheetTotals`): phone cards with the line name and "source ·
+  as of" left, EUR right, the edit button after it; group headers and totals
+  are `pfm-m-sum` rows. From 576px the table is unchanged.
+- **Budget overview line tables** (`.bg-line-table`, `_renderBgVariance`):
+  phone cards, the line cell left (spanning three rows), "Plan", "Actual" and
+  the variance stacked right; the % column folds into the variance cell
+  (`pfm-m-only`).
+- **Spending filters**: the eight controls sit in `#spFilters`, a Bootstrap
+  `collapse d-md-block`. Below 768px a `#spFiltersToggle` button reads
+  "Filters" or "Filters (n active)" (`spendingActiveFilterCount`,
+  `spendingFilterToggleLabel`, refreshed by `_updateSpFilterToggle()` at the
+  start of every `_fetchAndRenderSpendingTable()`); from 768px the filters are
+  always open. Every filter id and handler is unchanged.
+- **Name before identifier:** `assetIdentityHtml(name, symbol, {stack, trunc})`
+  (pfm_core.js) renders the name in weight 600 and the ticker or ISIN muted
+  after it (`stack`: on its own line; `trunc`: one line, the identifier gives
+  way before the name). Used by the Dashboard price signals, latest movers,
+  recent transactions and next-euro list, the Transactions page, Analytics
+  "What drove the return" (position rows), Research suggestions, compare table,
+  scorecard and workbench header. The command palette's asset rows keep the
+  name as the title and show the type through `vizTypeLabel` (unknown types
+  in sentence case).
+- **Tags:** `pfmTag(text, tone, extraAttrs, icon)` and `pfmTagClass(tone)`
+  (tone `good`/`bad`/`warn` or Bootstrap's `success`/`danger`/`warning`;
+  anything else is neutral), `sentenceCase()`, `txTypeLabel()` /
+  `txTypeTag()` (transaction types as neutral sentence-case tags). Converted:
+  Dashboard price signals and the "Prices …" freshness pill, import "Duplicate"
+  and booking-action tags, transaction types everywhere outside the Tax tab,
+  decision action/status/outcome, caps, scorecard hit/miss/target, Google
+  Sheets "Configured", month-close states, rebalance type codes (now swatch +
+  label), What's New categories, Research held/watch/currency/source, balance
+  sheet sources, cash-flow categories, loan "History"/"Next"/"OK",
+  "Overdue", retirement verdicts, next-euro buffer status, Diagnostics
+  statuses, budget types and suggestions, planned-item statuses.
+- **Loaders:** one style, a `spinner-border-sm` (`aria-hidden`) before
+  "Loading <thing>…" in muted text; plain lines use `.pfm-loading`. The
+  Dashboard Progress and Risk rows start as four skeleton metric tiles
+  (`.pfm-metric-skel`, `.pfm-skel`, `aria-busy` until the data arrives) so they
+  do not push the page down; they are still hidden when there is nothing to
+  show.
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this
@@ -822,9 +878,15 @@ Full reference (dashboard layout, chart helpers, page-by-page wiring):
 - Blues: the primary family (`--bs-primary`, link colour, `--pfm-focus`) for
   action, focus and selection; `--viz-1` for data. Not the other way round.
 - Chips vs badges: a status or meaning tag is `badge pfm-chip pfm-tag`
-  (+ `pfm-chip-good` / `-bad` / `-warn` when the word is one), sentence case; a
-  count may be `badge rounded-pill pfm-chip`. No saturated `bg-*` /
-  `text-bg-*` badge for a status.
+  (+ `pfm-chip-good` / `-bad` / `-warn` when the word is one), sentence case;
+  build it with `pfmTag()` / `pfmTagClass()`. A count may be
+  `badge rounded-pill pfm-chip`. No saturated `bg-*` / `text-bg-*` badge for
+  a status; transaction types are `txTypeTag()`.
+- An asset in a list or table shows its name first and the ticker or ISIN
+  muted: `assetIdentityHtml(name, symbol, opts)`.
+- Loading: a `spinner-border-sm` plus "Loading <thing>…" in muted text inside
+  the waiting card (`.pfm-loading` for a plain line); a row that arrives late
+  above other content reserves its height with skeleton tiles.
 - Focus: the shared `:focus-visible` ring (`--pfm-focus`, 2px, 2px offset);
   don't add a per-component ring colour or a glow.
 - Motion: anything that moves stops under `prefers-reduced-motion`; script
