@@ -115,7 +115,24 @@ GIPS 2020.
   inception). Why: a portfolio that started as one small position can show a
   negative since-inception TWR while every euro that mattered earned well,
   because TWR weights the tiny early months as fully as the rest. The GIPS
-  since-inception figure stays the headline; this is a second line.
+  since-inception figure stays the headline; this is an extra line in
+  "More ways to measure this", labelled "Extra view, not a standard window".
+- **Standard windows** (2026-11-29, UX round 9, `standard_windows()` in
+  `performance.py`, response field `standard_windows`, additive): the
+  time-weighted return against the same benchmark over the standard set,
+  whatever `period` is asked: since inception (GIPS, the headline), calendar
+  year to date, trailing 1 year and trailing 3 years. Each row is `{key,
+  start, twr_pct, twr_annualised_pct, benchmark_return_pct,
+  benchmark_annualised_pct, difference_pts, difference_basis, reason}`. Only
+  `inception` (with ≥ `MIN_ANNUALISE_DAYS` of history) and `3y` are
+  annualised (GIPS: never annualise under a year); `difference_pts` is per
+  year when both sides are annualised (`difference_basis: "annualised"`),
+  else cumulative. A window that starts before the first trade has
+  `reason: "younger"`; one the daily history does not reach within 10 days of
+  its start has `reason: "no_history"`; both leave every figure null, never a
+  shorter window's figure. The benchmark is sliced from the since-inception
+  EUR closes (one cached fetch, also used by the since-funded line), so
+  `period=ytd` now also fetches the since-inception series.
 - **Unpriced positions are valued at cost** everywhere (`portfolio_totals`
   with `price_of` → None): `compute_performance`, the live `POST /snapshot`
   and the backfill. Until 2026-11-29 the first two used 0, so a new position
@@ -483,8 +500,40 @@ Worth Over Time"): it plots invested positions' value and cost from
 are sentence case ("Dividend income", "Portfolio comparison", "Top payers",
 "Fees by broker", "Monthly income (last 12 months)").
 
+**Standard windows lead (2026-11-29, UX round 9; replaces the since-funded
+lead).** The owner prefers standards (PRODUCT.md: "Helper views ... are
+labelled as extras, never the headline"). The market section of
+`performanceCardHtml` is now "Your investments against the market, since
+<inception>, time-weighted" and always leads with the **since-inception**
+difference from the benchmark, per year when annualised ("−2.5 pts a year
+behind the benchmark"), then "You X (Y a year) · <benchmark> Z (W a year), in
+EUR". Under it one small table (`.pfm-perf-windows`, as wide as its figures)
+lists This year (YTD), 1 year and 3 years (per year): You, Benchmark,
+Difference; a window without a figure says why in its row ("Your portfolio
+is younger than this window" / "Daily history doesn't cover this window").
+The period buttons still drive the rest of the tab; on the card they mark
+their row (`table-active`, `aria-current`), and a period outside the set
+(1M, 5Y) is appended as a cumulative row (`performanceWindows(d, period)`).
+Without `standard_windows` (an older server) the All period's fields stand
+in for the since-inception row, so the card never goes blank. "Since most of
+the money arrived" (`performanceFundedLine`) appears only inside "More ways
+to measure this", worded "Extra view, not a standard window: since <date>
+(when most of the money arrived), you ...". `performanceNeedsExplaining`,
+`performanceLeadsWithFunded` and `performanceAllTimeLine` were removed. The
+Dashboard Return tile never showed a since-funded figure (checked; nothing
+changed there). The MCP `performance` tool lists the windows ("Standard
+windows (time-weighted, vs benchmark in EUR)"). Tests:
+`tests/unit/test_twr_history.py` (`TestStandardWindows`, the endpoint
+field), `js/tests/ux6_perf.test.mjs`, `mcp/tests/test_analytics.py`.
+
 ## Stress tests, risk tiles and tax labels (UX round 7, 2026-11-29)
 
+- **One place since UX round 9:** both cards are on Analytics › Risk ›
+  Stress tests (`#anPaneStress`), Instant shock first, then Historical
+  replay; each first line points to the other on the same tab (a link that
+  scrolls to `#anStressShockCard` / `#anStressReplayCard`). The Risk &
+  Diversification pane (`#anPaneRisk`) no longer loads `loadStressCard`; the
+  Stress tests tab loads both. See "Tabs in groups" below.
 - **Two stress tests, two questions.** The Risk tab card is "Instant shock"
   (`/analytics/stress`: a preset drop by asset type with funds looked
   through, and the retirement verdict after it). The Stress Test tab's card
@@ -498,6 +547,32 @@ are sentence case ("Dividend income", "Portfolio comparison", "Top payers",
 - **Tax KPI labels** carry no year or "(EUR)": the year is the sub-line
   ("in 2026"), so the label stays short.
 
+## Tabs in groups (UX round 9, 2026-11-29)
+
+Nine tabs wrapped to two rows at 1440, so the page has a group row
+(`#analyticsGroups`, plain buttons, `data-cmdk-skip`) and under it the
+original Bootstrap tabs as small pills (`#analyticsTabs.pfm-an-subtabs`):
+
+| Group | Views (pane id) |
+|---|---|
+| Performance | Performance (`anPanePerformance`) |
+| Income | Dividends (`anPaneDividends`), Gain / Loss (`anPaneGainLoss`) |
+| Risk | Risk & Diversification (`anPaneRisk`), Stress tests (`anPaneStress`: Instant shock + Historical replay) |
+| Costs | Fees & Costs (`anPaneFees`) |
+| Tax | Tax (`anPaneTax`) |
+| Progress | Progress (`anPaneProgress`) |
+| Comparison | Comparison (`anPanePortfolios`) |
+
+`AN_TAB_GROUPS` (pfm_analytics.js) is the one map. Every tab button, id and
+pane is unchanged, so `?page=analytics&tab=<pane id>`, `pfmShowTab`, the
+palette's "Analytics › <view>" items and Back / Forward work as before: any
+shown tab re-syncs the group row (`_syncAnalyticsGroups`), a group button
+shows its last-used view (`analyticsGroupTarget`). Tabs of other groups get
+`.pfm-tab-off` (display none, not `hidden`/`d-none`, which the palette
+skips); a one-view group hides the pill row (`data-an-single`). Arrow keys in
+the pill row move only between visible pills (`analyticsSubtabStep`, a
+capture listener in front of Bootstrap's). Tests: `js/tests/ux9_ui.test.mjs`.
+
 ## Must-know gotchas before editing
 
 - IRR: `money_weighted_irr` never raises; a flow it cannot solve (a date out of range, an overflow, no sign change) gives `money_weighted_irr_pct: null` plus `money_weighted_irr_reason`, and the card shows "Money-weighted (IRR): —. Not available: <reason>." in "More ways to measure this". Never turn a failed IRR into a 500 or a 0.
@@ -508,5 +583,7 @@ are sentence case ("Dividend income", "Portfolio comparison", "Top payers",
 _Area: Analytics, fund look-through, PDF reports. Kept here from the CLAUDE.md feature table._
 
 `/tax-report` converts at transaction-date FX (`_fx_on`); its FIFO lots are in the asset's currency (trades in another currency go through `positions.native_transactions` first), so `proceeds`/`cost_basis`/`gain_loss` match the response `currency` and the EUR legs equal what was paid and received; `/fees` at current FX. `TaxTransaction` internal field names differ from the response keys. Fund region weights come from hand-maintained `benchmarks.json`, never yfinance. `by_currency` ≠ `by_currency_exposure`. `compute_exposure()` backs both `/diversification` and Portfolio Health — don't fork it. The Portfolio Health PDF section reads the cache only, never runs the LLM. Risk metrics come only from `risk_metrics.compute_risk_metrics` (flow-adjusted returns) — never from raw snapshot value changes; snapshots are calendar-daily, so don't annualise with 252. Lifetime return/IRR come only from `performance.compute_performance`. Cost, realised gains and flows convert at **transaction-date** FX (`to_eur_transactions`), value at the valuation day's — a snapshot cost at today's FX turns currency moves into fake flows. Benchmarks are compared in EUR (`to_eur_closes`); beta uses weekly returns; Sharpe/Sortino/alpha subtract €STR (`risk_free.py`, stubbed autouse in tests). Real returns use HICP (`inflation.py`, also stubbed) with no fallback; savings rate/emergency fund count only complete months that have bank imports. Good/bad bands live only in `METRIC_RATINGS` (`pfm_core.js`). `/attribution` gain is `end − start − buys + sells + income` at transaction-date FX for flows and boundary-day FX for values; a boundary with no stored price is valued at cost and flagged `priced: false`, never zero. `GET /analytics/stress` (presets, look-through shocks; sector beats class beats type, currency compounds) is not the older `/stress-test` (historical crises). The Tax tab shows the year's realised gains, income, base and estimate once, in `#anTaxKpis`; do not add them back to the optimizer or report cards. The tax optimizer's maths lives in `services/year_end_tax.py`; carry-forward assumes prior-year losses were declared.
+- The Performance card's market headline is the GIPS since-inception comparison plus the standard windows table; a custom window (since funded, or anything new) goes inside "More ways to measure this", labelled as an extra. `standard_windows` is additive: never rename its keys (the web card and the MCP tool read them).
+- An Analytics tab is added to `#analyticsTabs` with a `data-an-group` on its `<li>` **and** to `AN_TAB_GROUPS`; a new group also needs a button in `#analyticsGroups`. Never rename a pane id (deep links and saved palette recents use it).
 - Keep the stress card titles "Instant shock" and "Historical replay" and their cross-links: two cards titled "Stress test" with different figures read as a contradiction. A KPI label never carries the year or a bracketed unit; put it in `sub`.
 - **Current value uses today's FX through `portfolios._get_fx_rate`, inside `@fx_scoped`.** A sudden IRR/total-return dip with no new prices is most likely FX: check the response's `fx_rates`/`fx_stale` first. The Performance card shows `fx_note` under "positions value now" (`fxStaleNoteHtml`, pfm_core.js). Until 2026-11-29 a hard-coded seed rate was served for 30 min after every worker reload.

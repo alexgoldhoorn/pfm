@@ -38,6 +38,7 @@ from portf_manager.services.performance import (
     lifetime_twr,
     portfolio_totals,
     snapshot_history_check,
+    standard_windows,
     to_eur_closes,
     to_eur_transactions,
     twr_from,
@@ -421,7 +422,9 @@ def get_performance(
     ``period_return_pct`` is the time-weighted return over the window, from
     daily snapshots — for ``all`` it runs from the first trade, and is null
     when the snapshot history doesn't reach back that far. The benchmark is
-    measured in EUR over the same days. See
+    measured in EUR over the same days. ``standard_windows`` holds the
+    standard set whatever ``period`` is: since inception (GIPS), YTD, trailing
+    1 and 3 years (annualised when longer than a year). See
     ``portf_manager/services/performance.py``.
     """
     fx_on = _fx_on_db(db)
@@ -460,17 +463,21 @@ def get_performance(
         if twr_total is not None
         else None
     )
+    # Benchmark closes from inception: the same cached series the "all" period
+    # uses. The since-funded line and the standard windows slice it.
+    inception_closes: list = closes if (period or "all").lower() == "all" else []
+    if inception is not None and not inception_closes:
+        try:
+            inception_closes, _ = _benchmark_closes_eur(db, benchmark, inception)
+        except Exception as e:
+            logger.warning(f"Benchmark fetch (since inception) failed: {e}")
+
     funded_twr = funded_annual = funded_bench = None
     if funded:
         funded_twr, funded_annual = twr_from(snapshots, realised_by_day, funded)
-        try:
-            # Benchmark closes from inception are the same cached series the
-            # "all" period uses; slice them from the funded day.
-            if (period or "all").lower() != "all" or not closes:
-                closes, _ = _benchmark_closes_eur(db, benchmark, inception)
-            funded_bench = benchmark_return_from(closes, funded)
-        except Exception as e:
-            logger.warning(f"Benchmark fetch (since funded) failed: {e}")
+        funded_bench = benchmark_return_from(inception_closes, funded)
+
+    windows = standard_windows(snapshots, realised_by_day, inception, inception_closes)
 
     return {
         **perf,
@@ -486,6 +493,7 @@ def get_performance(
         "funded_twr_pct": funded_twr,
         "funded_twr_annualised_pct": funded_annual,
         "funded_benchmark_return_pct": funded_bench,
+        "standard_windows": windows,
     }
 
 

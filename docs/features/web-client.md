@@ -1627,6 +1627,43 @@ moved/collapsed forms listed here.
   never an empty result. Chat send, text extraction and both "Suggest
   categories (AI)" buttons use it.
 
+## Type scale, dark surfaces, grouped tabs and wide pages (UX round 9, 2026-11-29)
+
+- **Type scale.** Seven roles as custom properties at the end of
+  `styles.css`: `--pfm-fs-display` (lead figure), `--pfm-fs-figure` (KPI
+  values, `.fs-3`/`.fs-4`), `--pfm-fs-title` (1.25rem: page titles `h1.h4`,
+  modal titles, metric and stat values), `--pfm-fs-body` (1rem),
+  `--pfm-fs-small` (0.875rem, `.small` made absolute: inside small text it
+  inherits instead of compounding), `--pfm-fs-caption` (0.75rem) and
+  `--pfm-fs-micro` (0.6875rem = 11px, axes and keys, the floor). Every font
+  size in `styles.css` and in the shell's inline styles uses one; Bootstrap's
+  `.display-6`, `.fs-3`, `.fs-4`, `.h4` are mapped onto them (`.h5`/`.fs-5`
+  and `.h6`/`.fs-6` already equal title and body and are not restated, so a
+  component class on the same element, such as `.dash-section-label`, still
+  wins). Classes `.pfm-fs-caption` / `.pfm-fs-small` / `.pfm-fs-micro` exist
+  for markup. Distinct computed sizes (live data, 1440 / 390): Dashboard 15 /
+  10 → 7 / 6, Analytics 11 / 8 → 7 / 7, Net Worth 12 / 9 → 7 / 7; nothing
+  under 11px. `ux9_ui.test.mjs` fails on a new literal size in `styles.css`.
+  Table in DESIGN.md, Typography.
+- **Dark page surface.** `--pfm-page-bg: #1a1d20` under `[data-bs-theme=dark]`
+  for `body` only; cards, tables, inputs and every `--bs-body-bg` surface keep
+  `#212529`, so card edges show against the page as in light mode. A
+  rendered-text contrast audit (every visible text node, effective
+  background with alpha blended) found no pair under 4.5:1 (3:1 for large)
+  on Dashboard, Net Worth, Goals, Action Items and Analytics › Risk in dark,
+  and Analytics / Action Items in light.
+- **Analytics tabs in groups.** Group row + pills; every pane id and
+  `&tab=` link unchanged. See analytics.md, "Tabs in groups". The two stress
+  tests share Analytics › Risk › Stress tests.
+- **Action Items bulk follow-up.** Selection, sticky toolbar, one bulk call
+  and one Undo. See action-items.md, "Bulk follow-up".
+- **Wide pages (≥1800px; 1440 and phones unchanged).** Net Worth › Manage
+  flows its cards into 40rem CSS columns (two at 1920, three at 2560, a card
+  never split; its tables' right-aligned figures do not wrap); Goals is a
+  grid of columns at least 28rem; Action Items a grid of columns at least
+  40rem. Measured at 2560: Goals cards ~1140px → ~560px wide, Action Items
+  ~1130px → ~750px, Net Worth › Manage one 640px stack → three columns.
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this

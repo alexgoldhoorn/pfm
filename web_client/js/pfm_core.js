@@ -4675,6 +4675,17 @@ function createAPIClient() {
             return resp.json();
         },
 
+        // {ids: [...], status, note?, days?, until?} → {status, ids written}
+        async setActionItemStatusBulk(body) {
+            const resp = await fetch(this.baseURL + '/api/v1/action-items/ack/bulk', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
+                body: JSON.stringify(body)
+            });
+            if (!resp.ok) throw pfmHttpError(resp, errorDetailFromBody(await resp.text(), 'Failed to save follow-up state'));
+            return resp.json();
+        },
+
         async deleteBooking(id) {
             const resp = await fetch(this.baseURL + '/api/v1/bookings/' + id, {
                 method: 'DELETE',

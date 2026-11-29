@@ -9,6 +9,7 @@ colors:
   shell: "#f8f9fa"
   surface: "#ffffff"
   surface-dark: "#212529"
+  page-dark: "#1a1d20"
   sidebar-dark: "#16191d"
   ink: "#212529"
   ink-dark: "#e9ecef"
@@ -60,7 +61,7 @@ typography:
     fontWeight: 700
     lineHeight: 1.15
     letterSpacing: "-0.01em"
-  headline:
+  figure:
     fontFamily: "Inter Variable, Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
     fontSize: "clamp(1.3rem, 1.05rem + 0.55vw, 2.1rem)"
     fontWeight: 700
@@ -68,28 +69,22 @@ typography:
     letterSpacing: "-0.01em"
   title:
     fontFamily: "Inter Variable, Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
-    fontSize: "1.3rem"
+    fontSize: "1.25rem"
     fontWeight: 700
     lineHeight: 1.2
   body:
     fontFamily: "Inter Variable, Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "1rem"
     fontFeature: '"cv11", "ss01"'
-  label:
+  small:
     fontFamily: "Inter Variable, Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
-    fontSize: "0.8rem"
-    letterSpacing: "0.04em"
-  label-section:
-    fontFamily: "Inter Variable, Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
-    fontSize: "0.72rem"
-    fontWeight: 600
-    letterSpacing: "0.08em"
+    fontSize: "0.875rem"
   caption:
     fontFamily: "Inter Variable, Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
     fontSize: "0.75rem"
-  chart-tip:
+  micro:
     fontFamily: "Inter Variable, Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
-    fontSize: "12px"
-    lineHeight: 1.35
+    fontSize: "0.6875rem"
 rounded:
   xs: "2px"
   sm: "0.25rem"
@@ -105,7 +100,7 @@ components:
   kpi-card:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
-    typography: "{typography.headline}"
+    typography: "{typography.figure}"
   kpi-card-lead:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
@@ -128,7 +123,7 @@ components:
   sidebar:
     width: "220px"
   chart-tooltip:
-    typography: "{typography.chart-tip}"
+    typography: "{typography.caption}"
     rounded: "6px"
     padding: "8px 10px"
   skip-link:
@@ -309,13 +304,18 @@ follow the theme.
 ### Neutral
 
 - **Shell** (`#f8f9fa`, `shell`): the page background in the light theme. In
-  the dark theme the page uses Bootstrap's body background (`#212529`,
-  `surface-dark`).
+  the dark theme the page is one step below the cards (`#1a1d20`,
+  `page-dark`, `--pfm-page-bg`, UX round 9), as the light shell sits under
+  white cards: card edges no longer rest on header tints alone. Every
+  surface that uses Bootstrap's body background (cards, tables, inputs,
+  tooltips) keeps `#212529`, so no text token changed on them; on the page
+  every token gains contrast (body 13.0:1, muted 6.9:1, links 7.0:1, pos
+  7.2:1, neg 6.7:1, warn 10.1:1; on cards 11.8 / 6.3 / 6.4 / 6.6 / 6.1 / 9.2).
 - **Surface** (`#ffffff` light, `#212529` dark): cards, KPI tiles, the sidebar
   in the light theme, the chart tooltip, the skip link. Always referenced as
   Bootstrap's body background, never as a literal.
 - **Dark Sidebar** (`#16191d`, `sidebar-dark`): the sidebar and the mobile top
-  bar in the dark theme, one step below the page.
+  bar in the dark theme, just below the page.
 - **Ink** (`#212529` light, `#e9ecef` dark): table headers and form labels
   (`--dark-color`); body text is Bootstrap's body colour.
 - **Muted text**: Bootstrap's secondary colour. The dark theme overrides it to
@@ -427,32 +427,37 @@ single-storey `a` and open digits switched on (`font-feature-settings: "cv11",
 
 ### Hierarchy
 
-- **Display** (700, `clamp(1.55rem, 1.3rem + 0.75vw, 2.6rem)`, line-height
-  1.15, letter-spacing -0.01em): the value in the lead KPI tile only: the one
-  number to read first.
-- **Headline** (700, `clamp(1.3rem, 1.05rem + 0.55vw, 2.1rem)`, line-height
-  1.15, letter-spacing -0.01em, no wrapping): every other KPI value.
-- **Title** (700, 1.3rem, line-height 1.2, no wrapping): the value in a rated
-  metric tile; result-dialog stats are 1.35rem at line-height 1.1. Page titles
-  are the page's one `h1`, styled `.h4`, with a leading icon and a muted
-  one-line description under it; card headers are Bootstrap card headers in
-  semibold and are not headings. Headings inside a page start at `h2` and take
-  their size from `.h5` / `.h6`, so no level is skipped.
-- **Body** (Bootstrap's default size and line height, not set by the project):
-  tables, forms, prose. Prose, muted notes and form help text inside a page
-  stop at `80ch`.
-- **Label** (0.8rem, uppercase, letter-spacing 0.04em, muted): KPI labels.
-  Metric-tile labels and the sidebar's group headings use the same treatment at
-  0.75rem (the sidebar's in weight 600).
-- **Section label** (600, 0.72rem, uppercase, letter-spacing 0.08em, muted):
-  the small headings between Dashboard sections.
-- **Caption** (0.75rem to 0.8rem, muted): KPI sublines (0.8rem, line-height
-  1.35), metric sublines and rating words (0.75rem), status tags (0.75rem,
-  weight 600), legend rows (0.85rem).
-- **Chart tooltip** (12px, line-height 1.35; title and values in 600).
+Seven roles, each one CSS custom property (`--pfm-fs-*`, defined once at the
+end of `styles.css`, UX round 9). Every font size in `styles.css` and the
+Bootstrap size utilities the app uses resolve to one of them; a new size is a
+new role here first, never a literal. Icon glyph sizes (empty-state icons,
+sort arrows in `em`) are not text and stay literal; so do the form error
+line (`.fc-input-error`, owned by the forms work) and the close icon of an
+attention group.
+
+| Role | Token | Size | Used for |
+|---|---|---|---|
+| Display | `--pfm-fs-display` | `clamp(1.55rem, 1.3rem + 0.75vw, 2.6rem)`, 700, lh 1.15, -0.01em | the one lead figure: the lead KPI tile, the Performance card's lead (`.display-6`) |
+| Figure | `--pfm-fs-figure` | `clamp(1.3rem, 1.05rem + 0.55vw, 2.1rem)`, 700, lh 1.15, no wrapping | every other KPI value; a comparison lead (`.fs-3`, `.fs-4`) |
+| Title | `--pfm-fs-title` | 1.25rem, 700 for values | page titles (`h1.h4`), modal titles (`h5`), metric-tile values, result-dialog stats, compact KPI values, `.fs-5`, a chat answer's `h1` |
+| Body | `--pfm-fs-body` | 1rem (Bootstrap's) | tables, forms, prose, card headers, `h6` / `.h6` headings, chat `h2`-`h6` |
+| Small | `--pfm-fs-small` | 0.875rem | `.small` / `<small>` (absolute: inside text that is already small it inherits instead of compounding to 11-12px), legends, the attention strip, sidebar links, sub-tabs |
+| Caption | `--pfm-fs-caption` | 0.75rem | KPI labels (uppercase, 0.04em) and sublines, metric labels and rating words, section labels (600, uppercase, 0.08em), tags and badges, chart tooltips, card-row labels |
+| Micro | `--pfm-fs-micro` | 0.6875rem (11px) | chart axes (Chart.js / SVG at 11px), keyboard keys, correlation-heatmap cells, chat meta. The floor: no text under 11px |
+
+Page titles are the page's one `h1`, styled `.h4`, with a leading icon and a
+muted one-line description under it; card headers are Bootstrap card headers
+in semibold and are not headings. Headings inside a page start at `h2` and
+take their size from `.h5` / `.h6`, so no level is skipped. Prose, muted
+notes and form help text inside a page stop at `80ch`.
+
+Measured with the live data (distinct computed sizes of visible text, before
+→ after UX round 9): Dashboard 15 → 7 at 1440 and 10 → 6 at 390; Analytics
+11 → 7 and 8 → 7; Net Worth 12 → 7 and 9 → 7; 7 to 8 on each at 2560. The
+smallest text on any of them is 11px (axes, keys).
 
 Inside a chat answer or a saved report, headings are capped close to body
-size: 1.3rem, 1.15rem, 1.05rem, then 1rem.
+size: title for `h1`, body (bold) below it.
 
 ### Named Rules
 
@@ -495,7 +500,7 @@ Blocks past the first 5 (4 on a phone, 8 on the wide grid) sit behind a
 | under 576px | Phone. Card-row tables, title on its own line, chat fills the screen, donut 150px, legend full width, result stats two per row |
 | under 768px | Tab bars scroll sideways on one line instead of wrapping; the chat thread list becomes a drawer |
 | under 992px | Sidebar becomes top bar plus offcanvas; content padding 1rem |
-| 1800px and up | Dashboard two-column grid (column gap 1.5rem, the halves of a row stretch to one height, a tall half can span two rows); every KPI row packs left (The KPI Row Rule); donut legends stop at 28rem; list-page tables size to content with a `64rem` floor, and a card around such a table is as wide as the table (`.pfm-fit-card`: Net Worth › Manage, Assets, Loans rate history and bank payments, Historical replay) so its header actions sit at the table's edge; inputs take widths by content; Action Items two per row; some Analytics, Loans and Net Worth panels sit side by side; Historical replay shows a "By asset type" panel beside its table; the Wealth Simulator's inputs run in two columns |
+| 1800px and up | Dashboard two-column grid (column gap 1.5rem, the halves of a row stretch to one height, a tall half can span two rows); every KPI row packs left (The KPI Row Rule); donut legends stop at 28rem; list-page tables size to content with a `64rem` floor, and a card around such a table is as wide as the table (`.pfm-fit-card`: Net Worth › Manage, Assets, Loans rate history and bank payments, Historical replay) so its header actions sit at the table's edge; inputs take widths by content; Action Items in columns of at least 40rem (two at 1920, three at 2560); Goals in columns of at least 28rem; Net Worth › Manage flows its cards into 40rem columns (two at 1920, three at 2560); some Analytics, Loans and Net Worth panels sit side by side; Historical replay shows a "By asset type" panel beside its table; the Wealth Simulator's inputs run in two columns |
 
 Between 992px and 1800px the layout is a single column of full-width cards.
 
@@ -519,12 +524,13 @@ side by side; it never just makes one thing wider. Prose stops at 80
 characters, tables size to their content, and a half-width Dashboard block left
 alone on its row is widened so the grid has no holes.
 
-**The Two Stress Tests.** "Instant shock" (Analytics › Risk) answers "what
-if a preset drop by asset type hit today, and what does it do to my
-retirement?" (funds looked through). "Historical replay" (the Stress Test
-tab) answers "what did a past crash do to each holding I have now?". Both
-stay because they answer different questions; each card's title names its
-method and its first line links to the other.
+**The Two Stress Tests.** Both live in one place, Analytics › Risk ›
+Stress tests (UX round 9): "Instant shock" first answers "what if a preset
+drop by asset type hit today, and what does it do to my retirement?" (funds
+looked through), then "Historical replay" answers "what did a past crash do
+to each holding I have now?". Both stay because they answer different
+questions; each card's title names its method and its first line points to
+the other on the same tab.
 
 **The Charts Keep Their Shape Rule.** A chart is never given a fixed pixel
 height. A Chart.js canvas sits in the chart wrapper (width divided by an aspect
@@ -645,7 +651,7 @@ border, no shadow.
 - **Lead:** the first tile on the Dashboard is the lead tile: larger value and
   a subtle primary-tinted border.
 - **Everywhere:** every page's summary row uses this tile: Dashboard, Assets,
-  Budget, Loans, Spending, and (as `.pfm-kpi-compact`, value 1.15rem) the
+  Budget, Loans, Spending, and (as `.pfm-kpi-compact`, value at title size) the
   tiles inside a card on Tax, Stress and the Wealth Simulator. Labels are
   always the uppercase `.kpi-label`, short; a period or qualifier goes in the
   subline ("last 30 days", "6 months", "in 2026", "mean at year 30"),
@@ -764,7 +770,7 @@ the Asset and Type cells.
   turns each row into a grid card (padding 0.6rem by 0.75rem, hairline below).
   The table sets its column template; each cell says which column it belongs
   to, or hides, and dense flow packs each column top-down. Secondary text in a
-  card is 0.8rem muted. Used by Assets (two columns), Spending transactions
+  card is caption size (0.75rem) muted. Used by Assets (two columns), Spending transactions
   (three), the Net Worth balance sheet (three) and the Budget line tables
   (two).
 - **Phone group and total rows:** a group header or total in a card table is
@@ -846,12 +852,19 @@ line above the blocks says "N sections didn't load · Retry all".
 
 ### Navigation
 
-- **Sidebar link:** body-colour text, 0.92rem, padding 0.5rem by 0.75rem,
+- **Sidebar link:** body-colour text, small (0.875rem), padding 0.5rem by 0.75rem,
   0.375rem radius. Hover is a neutral tint. The current page is a
   primary-tinted pill in semibold. Same rules in the desktop sidebar and the
   mobile drawer. Log out is not red.
 - **Tabs:** stock Bootstrap tabs inside a page (Analytics, Import / Export and
-  others). On a phone the bar scrolls on one line with the
+  others). A page with more tabs than fit one line at 1440 groups them
+  (Analytics, UX round 9): a tab row of groups, Performance · Income · Risk ·
+  Costs · Tax · Progress · Comparison, and under a group with two views
+  small pills for them (Income: Dividends, Gain / Loss; Risk: Risk &
+  Diversification, Stress tests). The pills are the original Bootstrap
+  tabs, ids and panes unchanged, so `&tab=<pane id>` links and the palette
+  still land on each view; a group with one view shows no pill row. Arrow
+  keys move between the visible pills only. On a phone the bar scrolls on one line with the
   scrollbar hidden; the active tab is scrolled into view when it is shown
   (click, deep link, Back / Forward, returning to the page) and the edge
   that hides more tabs fades out (`pfmSyncTabStrip`, `data-fade`). Every

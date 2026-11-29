@@ -104,8 +104,11 @@ test("the two stress tests say which question each answers and link to each othe
     assert.match(html, />Instant shock </);
     assert.match(html, />Historical replay</);
     assert.doesNotMatch(html, /Historical stress test</);
-    assert.match(html, /pfmShowTab\('analytics','anPaneStress'\)">Historical replay<\/a>/);
-    assert.match(read("js/pfm_analytics.js"), /pfmShowTab\('analytics','anPaneRisk'\)">Instant shock<\/a>/);
+    // UX round 9: both live in the Stress tests tab; each link scrolls to the other.
+    assert.match(html, /scrollIntoView\(\{block:'start'\}\)">Historical replay<\/a> below/);
+    assert.match(read("js/pfm_analytics.js"), /scrollIntoView\(\{block:'start'\}\)">Instant shock<\/a> above/);
+    const pane = html.slice(html.indexOf('id="anPaneStress"'), html.indexOf("<!-- /#anPaneStress -->"));
+    assert.ok(pane.indexOf('id="anStressShockCard"') > 0 && pane.indexOf('id="anStressShockCard"') < pane.indexOf('id="anStressReplayCard"'));
 });
 
 test("balance sheet: what is owed is negative in the group, its lines, the total and the tile", () => {

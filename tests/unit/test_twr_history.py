@@ -17,6 +17,7 @@ from portf_manager.services.performance import (
     compute_performance,
     funded_since,
     snapshot_history_check,
+    standard_windows,
     twr_from,
 )
 from portf_manager.services.price_updater import run_price_update, yahoo_priceable
@@ -368,6 +369,88 @@ class TestFundedTwr:
         assert d["funded_twr_annualised_pct"] is None
         assert d["funded_benchmark_return_pct"] == 5.0
         assert d["twr_since_inception_pct"] < d["funded_twr_pct"]
+        # The standard set is there whatever the period asked for.
+        keys = [w["key"] for w in d["standard_windows"]]
+        assert keys == ["inception", "ytd", "1y", "3y"]
+        incep = d["standard_windows"][0]
+        assert incep["twr_pct"] == d["twr_since_inception_pct"]
+        assert incep["benchmark_return_pct"] == 5.0
+        assert d["standard_windows"][3]["reason"] == "younger"
+
+
+class TestStandardWindows:
+    """Since inception, YTD, 1 year and 3 years against the same benchmark."""
+
+    TODAY = date(2026, 6, 30)
+
+    def _daily(self, start: date, growth_per_day: float) -> list[dict]:
+        days = (self.TODAY - start).days + 1
+        return _snaps(
+            [1000.0 * (1 + growth_per_day) ** i for i in range(days)],
+            [1000.0] * days,
+            start,
+        )
+
+    def _closes(self, start: date, growth_per_day: float) -> list[tuple]:
+        days = (self.TODAY - start).days + 1
+        return [
+            ((start + timedelta(days=i)).isoformat(), 100.0 * (1 + growth_per_day) ** i)
+            for i in range(days)
+        ]
+
+    def test_four_windows_with_annualised_long_ones(self):
+        start = date(2022, 1, 3)
+        snaps = self._daily(start, 0.0003)
+        closes = self._closes(start, 0.0002)
+        rows = standard_windows(snaps, {}, start, closes, today=self.TODAY)
+        by = {r["key"]: r for r in rows}
+        assert [r["key"] for r in rows] == ["inception", "ytd", "1y", "3y"]
+        assert by["ytd"]["start"] == "2026-01-01"
+        assert by["1y"]["start"] == "2025-06-28"
+        assert by["3y"]["start"] == "2023-06-28"
+        # YTD and 1 year are cumulative only; 3 years and inception annualised.
+        assert by["ytd"]["twr_annualised_pct"] is None
+        assert by["1y"]["twr_annualised_pct"] is None
+        assert by["3y"]["twr_annualised_pct"] == pytest.approx(11.6, abs=0.2)
+        assert by["3y"]["benchmark_annualised_pct"] == pytest.approx(7.6, abs=0.2)
+        assert by["3y"]["difference_basis"] == "annualised"
+        assert by["3y"]["difference_pts"] == pytest.approx(
+            by["3y"]["twr_annualised_pct"] - by["3y"]["benchmark_annualised_pct"],
+            abs=0.01,
+        )
+        assert by["ytd"]["difference_basis"] == "cumulative"
+        assert by["ytd"]["difference_pts"] == pytest.approx(
+            by["ytd"]["twr_pct"] - by["ytd"]["benchmark_return_pct"], abs=0.01
+        )
+        assert all(r["reason"] is None for r in rows)
+
+    def test_young_portfolio_has_no_long_windows(self):
+        start = date(2026, 3, 2)
+        rows = standard_windows(
+            self._daily(start, 0.001), {}, start, [], today=self.TODAY
+        )
+        by = {r["key"]: r for r in rows}
+        assert by["1y"]["reason"] == "younger" and by["1y"]["twr_pct"] is None
+        assert by["3y"]["reason"] == "younger"
+        # The portfolio started after 1 January: YTD is not a full window.
+        assert by["ytd"]["reason"] == "younger"
+        assert by["inception"]["twr_pct"] is not None
+        # No benchmark closes: no benchmark and no difference, never zero.
+        assert by["inception"]["benchmark_return_pct"] is None
+        assert by["inception"]["difference_pts"] is None
+
+    def test_window_without_history_is_not_a_shorter_figure(self):
+        inception = date(2022, 1, 3)
+        # Daily history only from March: YTD (from 1 January) is uncovered.
+        snaps = self._daily(date(2026, 3, 1), 0.001)
+        rows = standard_windows(snaps, {}, inception, [], today=self.TODAY)
+        by = {r["key"]: r for r in rows}
+        assert by["ytd"]["twr_pct"] is None and by["ytd"]["reason"] == "no_history"
+        assert by["inception"]["reason"] == "no_history"
+
+    def test_nothing_invested(self):
+        rows = standard_windows([], {}, None, [], today=self.TODAY)
+        assert all(r["reason"] == "no_history" for r in rows)
 
 
 def _client(tmp_path, monkeypatch) -> tuple[TestClient, Database]:

@@ -3,8 +3,8 @@
 GET /api/v1/action-items/ — aggregated stale-import, data-quality,
 price-update-failure, stale-research, off-track-goal, and price-alert
 checks, each carrying its follow-up ``status`` (open / checked / snoozed).
-GET /api/v1/action-items/acks and POST /api/v1/action-items/ack read and
-write that follow-up state (``services/action_item_acks.py``), shared by
+GET /api/v1/action-items/acks, POST /api/v1/action-items/ack and
+POST /api/v1/action-items/ack/bulk read and write that follow-up state (``services/action_item_acks.py``), shared by
 every browser, the AI chat and the MCP tools. See
 portf_manager/services/action_items.py for the checks themselves and
 docs/features/action-items.md for the design.
@@ -142,3 +142,85 @@ def ack_action_item(
     except NotImplementedError as e:
         raise HTTPException(status_code=501, detail=str(e))
     return {"id": body.id.strip(), "status": body.status, "ack": ack}
+
+
+class BulkAckIn(BaseModel):
+    """One follow-up state for several findings (Action Items selection)."""
+
+    ids: list[str] = Field(..., min_length=1, max_length=500)
+    status: Literal["open", "checked", "snoozed"]
+    note: Optional[str] = Field(None, max_length=2000)
+    until: Optional[str] = Field(
+        None, description="Snooze until this date (YYYY-MM-DD, inclusive)"
+    )
+    days: Optional[int] = Field(
+        None, ge=1, le=3650, description="Or snooze this many days from today"
+    )
+
+
+class _DryRunStore:
+    """Settings store that keeps nothing: validates an ack before any write."""
+
+    def set_setting(self, key: str, value: str) -> None:
+        """Accept and drop."""
+
+    def delete_setting(self, key: str) -> None:
+        """Accept and drop."""
+
+
+@router.post("/ack/bulk")
+def ack_action_items_bulk(
+    body: BulkAckIn,
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(_auth),
+) -> dict:
+    """Apply one status to several findings in one call.
+
+    The status, note and snooze date are checked once before anything is
+    written, so a bad snooze date changes nothing (422). Each id is handled
+    as ``POST /ack`` would: a ``group:<family>`` id acks that family's open
+    children. Returns ``{"status", "ids"}`` with every finding id written
+    (group children expanded, duplicates once), which is what an Undo
+    reopens.
+    """
+    try:
+        set_ack(
+            _DryRunStore(),
+            "dry-run",
+            body.status,
+            note=body.note,
+            until=body.until,
+            days=body.days,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    touched: list[str] = []
+    for raw in body.ids:
+        item_id = (raw or "").strip()
+        if not item_id:
+            continue
+        one = AckIn(
+            id=item_id,
+            status=body.status,
+            note=body.note,
+            until=body.until,
+            days=body.days,
+        )
+        if item_id.startswith("group:"):
+            touched.extend(_ack_group(one, db)["children"])
+            continue
+        try:
+            set_ack(
+                db,
+                item_id,
+                body.status,
+                note=body.note,
+                until=body.until,
+                days=body.days,
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        except NotImplementedError as e:
+            raise HTTPException(status_code=501, detail=str(e))
+        touched.append(item_id)
+    return {"status": body.status, "ids": list(dict.fromkeys(touched))}

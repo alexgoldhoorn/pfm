@@ -49,25 +49,29 @@ test("performanceCardHtml: a young history leads with total return, IRR in the d
     assert.match(more, /data-testid="perfIrrLine">Money-weighted \(IRR\): <strong>\+8\.1% a year<\/strong>/);
 });
 
-test("performanceCardHtml: the market block leads with the difference, then you and the benchmark", () => {
+test("performanceCardHtml: the market block leads with the since-inception difference, then you and the benchmark", () => {
     const html = w.performanceCardHtml(perf, "1y", "X", TODAY);
     const market = html.slice(html.indexOf('id="perfMarketHead"'), html.indexOf("<details"));
-    assert.match(market, /against the market, [^,]+, time-weighted/);
-    assert.match(market, /data-testid="perfDiff">\+5\.00 pts <span[^>]*>ahead of the benchmark/);
-    assert.match(market, /You<\/span> <span class="fw-semibold text-success">\+25\.00%<\/span>/);
-    assert.match(market, /Example World<\/span> <span class="fw-semibold">\+20\.00%<\/span>, in EUR/);
-    // Annualised TWR only for the All period.
-    assert.ok(!/a year\)/.test(market));
-    assert.match(w.performanceCardHtml(perf, "all", "X", TODAY), /\+25\.00%<\/span> \(\+7\.5% a year\)/);
+    assert.match(market, /against the market, since [^,]+, time-weighted/);
+    // Older server without standard_windows and a non-All period: no
+    // since-inception figure, so the lead says why, and the selected window
+    // still gets its own row.
+    assert.match(market, /Daily history doesn't reach your first trade yet/);
+    assert.match(market, /data-window="1y"/);
+    const all = w.performanceCardHtml(perf, "all", "X", TODAY);
+    const m2 = all.slice(all.indexOf('id="perfMarketHead"'), all.indexOf("<details"));
+    assert.match(m2, /data-testid="perfDiff">\+5\.00 pts <span[^>]*>ahead of the benchmark/);
+    assert.match(m2, /You<\/span> <span class="fw-semibold text-success">\+25\.00%<\/span> \(\+7\.5% a year\)/);
+    assert.match(m2, /Example World<\/span> <span class="fw-semibold">\+20\.00%<\/span>, in EUR/);
 });
 
-test("performanceCardHtml: no history for the window says why and drops the empty line", () => {
-    const html = w.performanceCardHtml({ ...perf, period_return_pct: null }, "1y", "X", TODAY);
-    assert.match(html, /Daily history doesn't cover this window yet/);
+test("performanceCardHtml: no history to inception says why and drops the empty line", () => {
+    const html = w.performanceCardHtml({ ...perf, period_return_pct: null }, "all", "X", TODAY);
+    assert.match(html, /Daily history doesn't reach your first trade yet/);
     assert.ok(!/perfVsLine/.test(html));
 });
 
-test("performanceCardHtml: since-funded lead keeps the all-time figures, behind one closed details", () => {
+test("performanceCardHtml: since-funded is only a labelled extra line, behind one closed details", () => {
     const d = {
         ...perf, inception_date: "2024-01-10", funded_since: "2024-09-01",
         period_return_pct: -4.5, annualised_twr_pct: -1.8, benchmark_return_pct: 30,
@@ -76,13 +80,68 @@ test("performanceCardHtml: since-funded lead keeps the all-time figures, behind 
     const html = w.performanceCardHtml(d, "all", "X", TODAY);
     const top = html.slice(0, html.indexOf("<details"));
     const more = html.slice(html.indexOf("<details"));
-    assert.match(top, /\+3\.20 pts/);
-    assert.ok(!/perfAllTimeLine/.test(top));
-    assert.match(more, /perfAllTimeLine/);
-    assert.match(more, /The market comparison starts on/);
+    // The headline stays since inception, even when it is negative.
+    assert.match(top, /−34\.50 pts/);
+    assert.ok(!/when most of the money arrived/.test(top));
+    assert.match(more, /data-testid="perfFundedLine">Extra view, not a standard window: since/);
     assert.match(more, /money-weighted/);
     assert.ok(!/<details[^>]* open/.test(html));
     assert.match(more, /<summary class="text-primary">More ways to measure this<\/summary>/);
+});
+
+// ── Standard windows ────────────────────────────────────────────────────────
+
+const windows = [
+    { key: "inception", start: "2022-01-03", twr_pct: 40, twr_annualised_pct: 7.9, benchmark_return_pct: 30,
+      benchmark_annualised_pct: 6.1, difference_pts: 1.8, difference_basis: "annualised", reason: null },
+    { key: "ytd", start: "2026-01-01", twr_pct: 4.2, twr_annualised_pct: null, benchmark_return_pct: 5,
+      benchmark_annualised_pct: null, difference_pts: -0.8, difference_basis: "cumulative", reason: null },
+    { key: "1y", start: "2025-11-28", twr_pct: 9, twr_annualised_pct: null, benchmark_return_pct: 8,
+      benchmark_annualised_pct: null, difference_pts: 1, difference_basis: "cumulative", reason: null },
+    { key: "3y", start: "2023-11-28", twr_pct: null, twr_annualised_pct: null, benchmark_return_pct: null,
+      benchmark_annualised_pct: null, difference_pts: null, difference_basis: null, reason: "younger" },
+];
+
+test("performanceWindows: the API's standard set, plus a selected non-standard period", () => {
+    const d = { ...perf, standard_windows: windows };
+    assert.deepEqual(w.performanceWindows(d, "all").map(r => r.key), ["inception", "ytd", "1y", "3y"]);
+    const five = w.performanceWindows({ ...d, period_return_pct: 12, benchmark_return_pct: 10 }, "5y");
+    assert.deepEqual(five.map(r => r.key), ["inception", "ytd", "1y", "3y", "5y"]);
+    assert.equal(five[4].difference_pts, 2);
+    assert.equal(five[4].difference_basis, "cumulative");
+    // Older server: the All fields stand in for since inception.
+    const old = w.performanceWindows(perf, "all");
+    assert.equal(old.length, 1);
+    assert.equal(old[0].key, "inception");
+    assert.equal(old[0].difference_pts, 5);
+    assert.equal(w.performanceWindows(null, "all").length, 0);
+});
+
+test("performanceCardHtml: since inception leads per year, the windows sit in one table", () => {
+    const d = { ...perf, standard_windows: windows };
+    const html = w.performanceCardHtml(d, "ytd", "X", TODAY);
+    const market = html.slice(html.indexOf('id="perfMarketHead"'), html.indexOf("<details"));
+    assert.match(market, /data-testid="perfDiff">\+1\.8 pts <span[^>]*>a year ahead of the benchmark/);
+    assert.match(market, /\+40\.00%<\/span> \(\+7\.9% a year\)/);
+    assert.match(market, /\+30\.00%<\/span> \(\+6\.1% a year\), in EUR/);
+    assert.match(market, /<table class="table table-sm pfm-perf-windows/);
+    // The selected period's row is marked; YTD is cumulative, not per year.
+    assert.match(market, /<tr class="table-active" aria-current="true" data-window="ytd"><th scope="row" class="fw-normal">This year \(YTD\)<\/th>/);
+    assert.match(market, /data-window="ytd">.*?−0\.80 pts<\/td>/);
+    assert.match(market, /data-window="3y">.*?younger than this window/);
+    // Only one lead in the market block, and still one display-size figure.
+    assert.equal((html.match(/data-testid="perfDiff"/g) || []).length, 1);
+    assert.equal((html.match(/display-6/g) || []).length, 1);
+});
+
+test("performanceWindowRowHtml: a 3-year window reads per year", () => {
+    const row = { key: "3y", twr_pct: 30, twr_annualised_pct: 9.1, benchmark_return_pct: 25,
+        benchmark_annualised_pct: 7.7, difference_pts: 1.4, difference_basis: "annualised" };
+    const html = w.performanceWindowRowHtml(row, "all");
+    assert.match(html, /3 years/);
+    assert.match(html, /\+9\.1%<span class="text-muted"> a year<\/span>/);
+    assert.match(html, /\+1\.4 pts<span class="text-muted"> a year<\/span>/);
+    assert.ok(!/aria-current/.test(html));
 });
 
 // ── Attribution: cost-valued markers ────────────────────────────────────────

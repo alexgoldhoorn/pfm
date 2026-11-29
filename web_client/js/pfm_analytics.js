@@ -2344,20 +2344,8 @@ function performanceTimingNote(d) {
 }
 window.performanceTimingNote = performanceTimingNote;
 
-// True when the money-weighted IRR and the annualised TWR disagree enough
-// that the since-inception comparison misleads: opposite signs, or more than
-// 5 points a year apart. performanceLeadsWithFunded then switches the market
-// block to the since-funded window (the card no longer opens a disclosure).
-function performanceNeedsExplaining(d) {
-    if (!d || d.money_weighted_irr_pct == null || d.annualised_twr_pct == null) return false;
-    const irr = parseFloat(d.money_weighted_irr_pct);
-    const twr = parseFloat(d.annualised_twr_pct);
-    if (isNaN(irr) || isNaN(twr)) return false;
-    return (irr >= 0) !== (twr >= 0) || Math.abs(irr - twr) > 5;
-}
-window.performanceNeedsExplaining = performanceNeedsExplaining;
-
-// "Since funded" line under the market row. The backend's funded_since is the
+// "Since funded" extra line inside "More ways to measure this" (never a
+// headline: PRODUCT.md, standards first). The backend's funded_since is the
 // first day the portfolio's value reached 10% of today's; the time-weighted
 // figures from there leave out a small early base. Shown only when that day is
 // more than PERF_FUNDED_MIN_GAP_DAYS after inception (closer, it says the same
@@ -2371,37 +2359,76 @@ function performanceFundedLine(d, period) {
     if (!(gap > PERF_FUNDED_MIN_GAP_DAYS)) return '';
     const perYear = _perfPct(d.funded_twr_annualised_pct, 1, ' a year');
     const bench = _perfPct(d.funded_benchmark_return_pct, 2) || '—';
-    return `<div class="small text-muted mt-2" data-testid="perfFundedLine">Since ${esc(Fmt.date(d.funded_since))} (when most of the money arrived): you <span class="fw-semibold ${_perfCls(d.funded_twr_pct)}">${you}</span>${perYear ? ` (${perYear})` : ''}, benchmark <span class="fw-semibold">${bench}</span>.</div>`;
+    return `<div class="small text-muted mt-2" data-testid="perfFundedLine">Extra view, not a standard window: since ${esc(Fmt.date(d.funded_since))} (when most of the money arrived), you <span class="fw-semibold ${_perfCls(d.funded_twr_pct)}">${you}</span>${perYear ? ` (${perYear})` : ''}, benchmark <span class="fw-semibold">${bench}</span>.</div>`;
 }
 window.performanceFundedLine = performanceFundedLine;
 
-// True when the market row should lead with the since-funded comparison: the
-// All period, the since-inception figure flagged as needing explanation
-// (performanceNeedsExplaining) and funded_since more than
-// PERF_FUNDED_MIN_GAP_DAYS after inception, with a since-funded figure to show.
-// The all-time time-weighted figure then moves to a labelled second line.
-function performanceLeadsWithFunded(d, period) {
-    if (!d || period !== 'all' || !performanceNeedsExplaining(d)) return false;
-    if (!d.funded_since || !d.inception_date || _perfPct(d.funded_twr_pct, 2) == null) return false;
-    const gap = (Date.parse(d.funded_since) - Date.parse(d.inception_date)) / 86400000;
-    return gap > PERF_FUNDED_MIN_GAP_DAYS;
+// The standard comparison windows (PRODUCT.md: standards before custom
+// rules): since inception per GIPS, calendar year to date, trailing 1 and 3
+// years. Rows come from the API's standard_windows; a selected period outside
+// that set (1M, 5Y) is appended from the period fields, cumulative only.
+// Without standard_windows (an older server) the All period's fields stand in
+// for the since-inception row, so the card never goes blank.
+const PERF_WINDOW_LABELS = { inception: 'Since inception', ytd: 'This year (YTD)', '1y': '1 year', '3y': '3 years', '5y': '5 years', '1m': '1 month' };
+function _perfDiffRow(you, bench) {
+    const y = parseFloat(you);
+    const b = parseFloat(bench);
+    if (you == null || bench == null || isNaN(y) || isNaN(b)) return { difference_pts: null, difference_basis: null };
+    return { difference_pts: Math.round((y - b) * 100) / 100, difference_basis: 'cumulative' };
 }
-window.performanceLeadsWithFunded = performanceLeadsWithFunded;
-
-// The demoted all-time line under a since-funded lead: the since-inception
-// time-weighted figure, its benchmark and the difference, all labelled.
-function performanceAllTimeLine(d) {
-    const you = _perfPct(d.period_return_pct, 2) || '—';
-    const perYear = _perfPct(d.annualised_twr_pct, 1, ' a year');
-    const bench = _perfPct(d.benchmark_return_pct, 2);
-    let diff = '';
-    if (_perfPct(d.period_return_pct, 2) && bench) {
-        const n = parseFloat(d.period_return_pct) - parseFloat(d.benchmark_return_pct);
-        diff = `, ${Fmt.pct(n, 2, { plus: true, suffix: ' pts' })} ${n >= 0 ? 'ahead of' : 'behind'} it`;
+function performanceWindows(d, period) {
+    if (!d) return [];
+    let rows = Array.isArray(d.standard_windows) ? d.standard_windows.map(r => ({ ...r })) : [];
+    if (!rows.length && period === 'all') {
+        rows = [{
+            key: 'inception', start: d.inception_date || null,
+            twr_pct: d.period_return_pct, twr_annualised_pct: d.annualised_twr_pct,
+            benchmark_return_pct: d.benchmark_return_pct, benchmark_annualised_pct: null,
+            ..._perfDiffRow(d.period_return_pct, d.benchmark_return_pct),
+            reason: d.period_return_pct == null ? 'no_history' : null,
+        }];
     }
-    return `<div class="small text-muted mt-2" data-testid="perfAllTimeLine">All-time (incl. the small early months): you <span class="fw-semibold">${you}</span>${perYear ? ` (${perYear})` : ''}, benchmark <span class="fw-semibold">${bench || '—'}</span>${diff}.</div>`;
+    if (period && period !== 'all' && !rows.some(r => r.key === period)) {
+        rows.push({
+            key: period, start: null, extra: true,
+            twr_pct: d.period_return_pct, twr_annualised_pct: null,
+            benchmark_return_pct: d.benchmark_return_pct, benchmark_annualised_pct: null,
+            ..._perfDiffRow(d.period_return_pct, d.benchmark_return_pct),
+            reason: d.period_return_pct == null ? 'no_history' : null,
+        });
+    }
+    return rows;
 }
-window.performanceAllTimeLine = performanceAllTimeLine;
+window.performanceWindows = performanceWindows;
+
+// Why a window has no figure, in one short phrase.
+function _perfWindowReason(row) {
+    return row.reason === 'younger' ? 'Your portfolio is younger than this window' : 'Daily history doesn\'t cover this window';
+}
+
+// One row of the standard-windows table: you, the benchmark, the difference,
+// each annualised ("a year") for windows over a year. The selected period's
+// row is marked (aria-current) so the period buttons still point somewhere.
+function performanceWindowRowHtml(row, period) {
+    const label = esc(PERF_WINDOW_LABELS[row.key] || row.key);
+    const current = row.key === period || (row.key === 'inception' && period === 'all');
+    const attrs = current ? ' class="table-active" aria-current="true"' : '';
+    const head = `<th scope="row" class="fw-normal">${label}</th>`;
+    if (_perfPct(row.twr_pct, 2) == null) {
+        return `<tr${attrs} data-window="${esc(row.key)}">${head}<td colspan="3" class="text-muted">${_perfWindowReason(row)}</td></tr>`;
+    }
+    const annual = row.difference_basis === 'annualised';
+    const you = annual ? _perfPct(row.twr_annualised_pct, 1) : _perfPct(row.twr_pct, 2);
+    const bench = annual ? _perfPct(row.benchmark_annualised_pct, 1) : _perfPct(row.benchmark_return_pct, 2);
+    const unit = annual ? '<span class="text-muted"> a year</span>' : '';
+    const diff = row.difference_pts == null ? '—'
+        : `${Fmt.pct(row.difference_pts, annual ? 1 : 2, { plus: true, suffix: ' pts' })}${unit}`;
+    return `<tr${attrs} data-window="${esc(row.key)}">${head}`
+        + `<td class="text-end font-tabular ${_perfCls(annual ? row.twr_annualised_pct : row.twr_pct)}">${you}${unit}</td>`
+        + `<td class="text-end font-tabular">${bench || '—'}${bench ? unit : ''}</td>`
+        + `<td class="text-end font-tabular fw-semibold ${_perfCls(row.difference_pts)}">${diff}</td></tr>`;
+}
+window.performanceWindowRowHtml = performanceWindowRowHtml;
 
 // Which figure leads "Your money": the money-weighted IRR per year when the
 // history is at least PERF_IRR_LEAD_MIN_DAYS long, else the total return.
@@ -2422,30 +2449,20 @@ window.performanceLead = performanceLead;
 
 // Analytics Performance card, distilled to two answers and one disclosure:
 // "Your money" leads with one figure, its method named (performanceLead);
-// "against the market" leads with the difference from the benchmark
-// (since-funded when performanceLeadsWithFunded, else the selected window).
-// Every other framing (all-time or since-funded line, the IRR when it does
-// not lead, the method explainer) sits in one <details>, closed by default:
-// the two leads never contradict each other, so nothing needs opening.
+// "against the market" leads with the since-inception difference from the
+// benchmark (GIPS), then the standard windows (YTD, 1 year, 3 years a year)
+// in one small table (performanceWindows). Every other framing (the
+// since-funded extra line, the IRR when it does not lead, the method
+// explainer) sits in one <details>, closed by default.
 function performanceCardHtml(d, period, benchmark, today) {
-    const label = anPeriodLabel(period);
     const lead = performanceLead(d, today);
     const totalTxt = _perfPct(d.total_return_pct, 2) || '—';
     const irrTxt = _perfPct(d.money_weighted_irr_pct, 1);
-    // When the since-inception figure is skewed by a small early base, the
-    // market block leads with the since-funded comparison instead and the
-    // all-time figures move to a labelled line in "More ways to measure this".
-    const funded = performanceLeadsWithFunded(d, period);
-    const youPct = funded ? d.funded_twr_pct : d.period_return_pct;
-    const benchPct = funded ? d.funded_benchmark_return_pct : d.benchmark_return_pct;
-    const twrYearTxt = _perfPct(funded ? d.funded_twr_annualised_pct : d.annualised_twr_pct, 1, ' a year');
-    const periodTxt = _perfPct(youPct, 2);
-    const benchTxt = _perfPct(benchPct, 2);
+    const windows = performanceWindows(d, period);
+    const incep = windows.find(r => r.key === 'inception') || null;
+    const others = windows.filter(r => r.key !== 'inception');
     const benchName = esc(d.benchmark_label || d.benchmark || benchmark);
     const since = d.inception_date ? `since ${esc(Fmt.date(d.inception_date))}` : 'since your first trade';
-    const marketWindow = funded
-        ? `since ${esc(Fmt.date(d.funded_since))} (when most of the money arrived)`
-        : esc(label);
     const tip = (key, text) => `<span data-bs-toggle="tooltip" title="${esc(METRIC_HELP[key] || '')}">${text}</span>`;
 
     // Lead figure: IRR a year, or the total return for a young history.
@@ -2457,19 +2474,31 @@ function performanceCardHtml(d, period, benchmark, today) {
             <div class="display-6 fw-bold font-tabular ${_perfCls(d.total_return_pct)}" data-testid="perfLead">${totalTxt}</div>
             <div class="small text-muted">Gain ${anFmtEur(d.total_gain_eur)} on everything you bought, incl. ${anFmtEur(d.income_eur)} dividends &amp; interest.</div>`;
 
+    // Market lead: the since-inception difference, per year when annualised.
+    const incTxt = incep ? _perfPct(incep.twr_pct, 2) : null;
+    const incBench = incep ? _perfPct(incep.benchmark_return_pct, 2) : null;
     let diffHtml;
-    if (periodTxt && benchTxt) {
-        const diff = parseFloat(youPct) - parseFloat(benchPct);
-        const word = diff >= 0 ? 'ahead of the benchmark' : 'behind the benchmark';
-        diffHtml = `<div class="fs-4 fw-bold font-tabular ${_perfCls(diff)}" data-testid="perfDiff">${Fmt.pct(diff, 2, { plus: true, suffix: ' pts' })} <span class="fs-6 fw-normal text-muted">${word}</span></div>`;
+    if (incTxt && incep.difference_pts != null) {
+        const annual = incep.difference_basis === 'annualised';
+        const word = incep.difference_pts >= 0 ? 'ahead of the benchmark' : 'behind the benchmark';
+        diffHtml = `<div class="fs-4 fw-bold font-tabular ${_perfCls(incep.difference_pts)}" data-testid="perfDiff">${Fmt.pct(incep.difference_pts, annual ? 1 : 2, { plus: true, suffix: ' pts' })} <span class="fs-6 fw-normal text-muted">${annual ? 'a year ' : ''}${word}</span></div>`;
     } else {
-        const why = periodTxt
+        const why = incTxt
             ? 'Benchmark data is unavailable right now.'
-            : 'Daily history doesn\'t cover this window yet. Rebuild history on the Net Worth page.';
+            : 'Daily history doesn\'t reach your first trade yet. Rebuild history on the Net Worth page.';
         diffHtml = `<div class="fs-4 fw-bold text-muted">—</div><div class="small text-muted">${why}</div>`;
     }
-    const perYear = period === 'all' && twrYearTxt ? ` (${twrYearTxt})` : '';
-    const vsLine = `<div class="small text-muted mt-1" data-testid="perfVsLine">${tip('periodReturn', 'You')} <span class="fw-semibold ${_perfCls(youPct)}">${periodTxt || '—'}</span>${periodTxt ? perYear : ''} · ${tip('benchmark', benchName)} <span class="fw-semibold">${benchTxt || '—'}</span>, in EUR</div>`;
+    const youYear = incep ? _perfPct(incep.twr_annualised_pct, 1, ' a year') : null;
+    const benchYear = incep ? _perfPct(incep.benchmark_annualised_pct, 1, ' a year') : null;
+    const vsLine = incTxt
+        ? `<div class="small text-muted mt-1" data-testid="perfVsLine">${tip('periodReturn', 'You')} <span class="fw-semibold ${_perfCls(incep.twr_pct)}">${incTxt}</span>${youYear ? ` (${youYear})` : ''} · ${tip('benchmark', benchName)} <span class="fw-semibold">${incBench || '—'}</span>${incBench && benchYear ? ` (${benchYear})` : ''}, in EUR</div>`
+        : '';
+    const table = others.length ? `
+            <table class="table table-sm pfm-perf-windows mt-2 mb-0" data-testid="perfWindows">
+                <caption class="visually-hidden">Time-weighted return against ${benchName} over the standard windows</caption>
+                <thead><tr><th scope="col" class="fw-normal text-muted">Window</th><th scope="col" class="text-end fw-normal text-muted">You</th><th scope="col" class="text-end fw-normal text-muted">Benchmark</th><th scope="col" class="text-end fw-normal text-muted">Difference</th></tr></thead>
+                <tbody>${others.map(r => performanceWindowRowHtml(r, period)).join('')}</tbody>
+            </table>` : '';
 
     // Everything else, in one closed disclosure.
     const more = [];
@@ -2480,12 +2509,9 @@ function performanceCardHtml(d, period, benchmark, today) {
         // a dash and why, never a number.
         more.push(`<p class="mb-1" data-testid="perfIrrLine">Money-weighted (IRR): <strong class="text-muted">—</strong>. Not available: ${esc(String(d.money_weighted_irr_reason).replace(/[.\s]+$/, ''))}.</p>`);
     }
-    const otherWindow = funded ? performanceAllTimeLine(d) : performanceFundedLine(d, period);
-    if (otherWindow) more.push(otherWindow);
-    more.push(`<p class="mt-2 mb-1">"Your money" is <strong>money-weighted</strong>: it counts when you added money, gains on positions you already sold, and dividends. The comparison with the market is <strong>time-weighted</strong>: it measures the holdings as if one euro had been invested from the start, which is how funds and indices report. Total return is the lifetime gain divided by everything you bought, not per year.</p>`);
-    if (funded) {
-        more.push(`<p class="mb-1">The market comparison starts on ${esc(Fmt.date(d.funded_since))}, the first day your investments were worth at least a tenth of today's value. The all-time line above includes the months before, when little money was in.</p>`);
-    }
+    const fundedLine = performanceFundedLine(d, 'all');
+    if (fundedLine) more.push(fundedLine);
+    more.push(`<p class="mt-2 mb-1">"Your money" is <strong>money-weighted</strong>: it counts when you added money, gains on positions you already sold, and dividends. The comparison with the market is <strong>time-weighted</strong>: it measures the holdings as if one euro had been invested from the start, which is how funds and indices report (GIPS). Windows longer than a year are shown per year; shorter ones are not annualised. Total return is the lifetime gain divided by everything you bought, not per year.</p>`);
     const note = performanceTimingNote(d);
     if (note) more.push(`<p class="mb-0">${esc(note)}</p>`);
 
@@ -2499,9 +2525,10 @@ function performanceCardHtml(d, period, benchmark, today) {
         </section>
         <hr class="my-3 perf-split-rule">
         <section aria-labelledby="perfMarketHead">
-            <h2 class="h6 text-muted mb-2" id="perfMarketHead">Your investments against the market, ${marketWindow}, time-weighted</h2>
+            <h2 class="h6 text-muted mb-2" id="perfMarketHead">Your investments against the market, ${since}, time-weighted</h2>
             ${diffHtml}
-            ${periodTxt ? vsLine : ''}
+            ${vsLine}
+            ${table}
         </section>
         </div>
         <details class="mt-3 small" data-testid="perfMore">
@@ -2576,7 +2603,7 @@ function attributionRowsHtml(rows, labelKey, mode) {
         if (markMode === 'cost' && r.priced === false) {
             marker = ' <i class="bi bi-asterisk text-warning" role="img" aria-label="Valued at cost" title="Valued at cost at a boundary: no stored price"></i>';
         } else if (markMode === 'priced' && r.priced === true) {
-            marker = ' <span class="small text-muted pfm-attr-priced" title="Valued at market prices at both ends of the window">priced</span>';
+            marker = ' <span class="text-muted pfm-attr-priced" title="Valued at market prices at both ends of the window">priced</span>';
         }
         // Asset types arrive as codes ('mutual_fund'); show the chart's label.
         const label = r[key] == null ? '—' : (key === 'asset_type' ? vizTypeLabel(r[key]) : r[key]);
@@ -3196,16 +3223,121 @@ const _AN_TAB_MAP = {
     anTabDividends:   { key: 'dividends',   loader: () => { loadAnalyticsDividends(); } },
     anTabGainLoss:    { key: 'gainloss',    loader: () => { loadAnalyticsGainLoss(); } },
     anTabTax:         { key: 'tax',         loader: () => { loadAnalyticsTax(); loadAnalyticsTaxReport(); loadTaxOptimizer(); } },
-    anTabRisk:        { key: 'risk',        loader: () => { loadAnalyticsRisk(); _wireDiversificationButtons(); loadStressCard(); } },
+    anTabRisk:        { key: 'risk',        loader: () => { loadAnalyticsRisk(); _wireDiversificationButtons(); } },
     anTabFees:        { key: 'fees',        loader: () => { loadAnalyticsFees(); } },
-    anTabStress:      { key: 'stress',      loader: () => { loadAnalyticsStress('2008'); } },
+    anTabStress:      { key: 'stress',      loader: () => { loadStressCard(); loadAnalyticsStress('2008'); } },
     anTabPortfolios:  { key: 'portfolios',  loader: () => { loadPortfolioComparison(); } },
     anTabProgress:    { key: 'progress',    loader: () => { loadAnalyticsProgress(); } },
 };
 let _analyticsLoaded = {};
 let _analyticsActiveTab = 'performance';
 
+// Analytics sections (UX round 9): nine tabs wrapped to two rows at 1440px,
+// so they sit in seven groups. The group row (#analyticsGroups) is plain
+// buttons; #analyticsTabs keeps every original Bootstrap tab, and shows only
+// the active group's tabs (none when the group has one view). Pane ids, tab
+// ids and &tab= links are unchanged. Order = display order inside a group.
+const AN_TAB_GROUPS = {
+    performance: ['anTabPerformance'],
+    income: ['anTabDividends', 'anTabGainLoss'],
+    risk: ['anTabRisk', 'anTabStress'],
+    costs: ['anTabFees'],
+    tax: ['anTabTax'],
+    progress: ['anTabProgress'],
+    comparison: ['anTabPortfolios'],
+};
+window.AN_TAB_GROUPS = AN_TAB_GROUPS;
+
+// The group a tab button id belongs to ('performance' for an unknown id).
+function analyticsGroupOf(tabId) {
+    const hit = Object.entries(AN_TAB_GROUPS).find(([, ids]) => ids.includes(tabId));
+    return hit ? hit[0] : 'performance';
+}
+window.analyticsGroupOf = analyticsGroupOf;
+
+// The tab to show when a group is picked: the one last shown in that group,
+// else its first. `last` maps group → tab id.
+function analyticsGroupTarget(group, last) {
+    const ids = AN_TAB_GROUPS[group] || AN_TAB_GROUPS.performance;
+    const remembered = last && last[group];
+    return remembered && ids.includes(remembered) ? remembered : ids[0];
+}
+window.analyticsGroupTarget = analyticsGroupTarget;
+
+// Next visible tab for an arrow / Home / End key inside the sub-tab row, or
+// null for any other key. `ids` are the visible tab ids in order.
+function analyticsSubtabStep(ids, current, key) {
+    if (!ids || !ids.length) return null;
+    const i = Math.max(0, ids.indexOf(current));
+    if (key === 'ArrowRight' || key === 'ArrowDown') return ids[(i + 1) % ids.length];
+    if (key === 'ArrowLeft' || key === 'ArrowUp') return ids[(i - 1 + ids.length) % ids.length];
+    if (key === 'Home') return ids[0];
+    if (key === 'End') return ids[ids.length - 1];
+    return null;
+}
+window.analyticsSubtabStep = analyticsSubtabStep;
+
+const _anGroupLast = {};
+
+// Mark the group of the shown tab active and show only its tabs.
+function _syncAnalyticsGroups(tabId) {
+    const group = analyticsGroupOf(tabId);
+    _anGroupLast[group] = tabId;
+    document.querySelectorAll('#analyticsGroups [data-an-group]').forEach(b => {
+        const on = b.dataset.anGroup === group;
+        b.classList.toggle('active', on);
+        if (on) b.setAttribute('aria-current', 'true');
+        else b.removeAttribute('aria-current');
+        // A phone's group row scrolls sideways: keep the active group in
+        // view (horizontal only, so the page itself never jumps).
+        const row = b.closest('#analyticsGroups');
+        if (on && row && row.scrollWidth > row.clientWidth) {
+            const left = b.offsetLeft - row.offsetLeft;
+            if (left < row.scrollLeft || left + b.offsetWidth > row.scrollLeft + row.clientWidth) {
+                row.scrollLeft = Math.max(0, left - 16);
+            }
+        }
+    });
+    const strip = document.getElementById('analyticsTabs');
+    if (!strip) return;
+    strip.querySelectorAll(':scope > [data-an-group]').forEach(li => {
+        li.classList.toggle('pfm-tab-off', li.dataset.anGroup !== group);
+    });
+    strip.dataset.anSingle = String((AN_TAB_GROUPS[group] || []).length < 2);
+}
+
+// Wire the group row once: a group button shows its tab; any shown tab
+// (click, deep link, palette, Back) re-syncs the rows; arrow keys in the
+// sub-tab row move only between the visible tabs (Bootstrap's own handler
+// would step into the hidden ones of other groups).
+function _wireAnalyticsGroups() {
+    const groups = document.getElementById('analyticsGroups');
+    const strip = document.getElementById('analyticsTabs');
+    if (!groups || !strip || groups.dataset.wired) return;
+    groups.dataset.wired = '1';
+    groups.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-an-group]');
+        if (!btn) return;
+        const target = document.getElementById(analyticsGroupTarget(btn.dataset.anGroup, _anGroupLast));
+        if (target && window.bootstrap) window.bootstrap.Tab.getOrCreateInstance(target).show();
+    });
+    strip.addEventListener('shown.bs.tab', (e) => _syncAnalyticsGroups(e.target.id));
+    strip.addEventListener('keydown', (e) => {
+        const visible = [...strip.querySelectorAll(':scope > [data-an-group]:not(.pfm-tab-off) [data-bs-toggle="tab"]')].map(b => b.id);
+        const next = analyticsSubtabStep(visible, e.target.id, e.key);
+        if (!next) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const btn = document.getElementById(next);
+        btn.focus();
+        if (window.bootstrap) window.bootstrap.Tab.getOrCreateInstance(btn).show();
+    }, true);
+    const active = strip.querySelector('[data-bs-toggle="tab"].active');
+    _syncAnalyticsGroups(active ? active.id : 'anTabPerformance');
+}
+
 function setupAnalyticsTabs() {
+    _wireAnalyticsGroups();
     const tabs = document.getElementById('analyticsTabs');
     if (tabs && !tabs.dataset.wired) {
         tabs.dataset.wired = '1';
@@ -4504,7 +4636,7 @@ function corrLegendHtml() {
     return `<div class="pfm-corr-legend" aria-hidden="true">
         <div class="pfm-corr-legend-bar">${steps.map(s => `<span data-s="${s}"></span>`).join('')}</div>
         <div class="pfm-corr-legend-ticks"><span>−1</span><span>0</span><span>+1</span></div>
-        <div class="pfm-corr-legend-ticks small"><span>Move opposite</span><span>Move together</span></div>
+        <div class="pfm-corr-legend-ticks"><span>Move opposite</span><span>Move together</span></div>
     </div>`;
 }
 window.corrLegendHtml = corrLegendHtml;
@@ -4710,7 +4842,7 @@ async function loadAnalyticsStress(scenario, fromDate, toDate) {
                 This is the loss at the crash bottom — not the recovery, and not what you actually held at the time.
                 <a href="#" class="ms-1" onclick="event.preventDefault();showPageHelp('stressTest')">Full methodology</a>
             </p>
-            <p class="small text-muted mb-3">For one sudden drop by asset type and what it does to your retirement, see <a href="?page=analytics&amp;tab=anPaneRisk" onclick="event.preventDefault();pfmShowTab('analytics','anPaneRisk')">Instant shock</a> on the Risk &amp; Diversification tab.</p>
+            <p class="small text-muted mb-3">For one sudden drop by asset type and what it does to your retirement, see <a href="#anStressShockCard" onclick="event.preventDefault();document.getElementById('anStressShockCard').scrollIntoView({block:'start'})">Instant shock</a> above.</p>
             <div class="mb-3">
                 <div class="d-flex flex-wrap gap-1" id="stressScenarioBtns">
                     ${scenarioDefs.map(s =>

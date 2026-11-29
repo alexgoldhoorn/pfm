@@ -64,6 +64,7 @@ def performance(period: str = "all", benchmark: str = "VWCE.DE") -> str:
         if br is not None
         else f"  Benchmark (EUR):  n/a  [{bname}]"
     )
+    lines.extend(_standard_window_lines(data.get("standard_windows") or []))
     funded = data.get("funded_since")
     ftwr = data.get("funded_twr_pct")
     if funded and ftwr is not None and funded != data.get("inception_date"):
@@ -81,6 +82,48 @@ def performance(period: str = "all", benchmark: str = "VWCE.DE") -> str:
     if period == "all":
         lines.extend(_progress_lines(benchmark))
     return "\n".join(lines)
+
+
+_WINDOW_LABELS = {
+    "inception": "Since inception",
+    "ytd": "Year to date",
+    "1y": "1 year",
+    "3y": "3 years",
+}
+
+
+def _standard_window_lines(windows: list) -> list[str]:
+    """Time-weighted return vs benchmark over the standard windows."""
+    if not windows:
+        return []
+
+    def pct(v, suffix: str = "%") -> str:
+        return "n/a" if v is None else f"{v:+.2f}{suffix}"
+
+    lines = ["  Standard windows (time-weighted, vs benchmark in EUR):"]
+    for w in windows:
+        label = _WINDOW_LABELS.get(w.get("key"), str(w.get("key")))
+        if w.get("twr_pct") is None:
+            why = (
+                "portfolio is younger than the window"
+                if w.get("reason") == "younger"
+                else "daily history doesn't cover it"
+            )
+            lines.append(f"    {label:<16} n/a ({why})")
+            continue
+        you = pct(w.get("twr_pct"))
+        if w.get("twr_annualised_pct") is not None:
+            you += f" ({pct(w.get('twr_annualised_pct'), '%/yr')})"
+        bench = pct(w.get("benchmark_return_pct"))
+        if w.get("benchmark_annualised_pct") is not None:
+            bench += f" ({pct(w.get('benchmark_annualised_pct'), '%/yr')})"
+        diff = w.get("difference_pts")
+        gap = ""
+        if diff is not None:
+            unit = " pts/yr" if w.get("difference_basis") == "annualised" else " pts"
+            gap = f"  difference {diff:+.2f}{unit}"
+        lines.append(f"    {label:<16} you {you}  benchmark {bench}{gap}")
+    return lines
 
 
 def _progress_lines(benchmark: str) -> list[str]:

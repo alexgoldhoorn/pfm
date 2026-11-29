@@ -448,6 +448,137 @@ def benchmark_return_from(
     return round((window[-1][1] / window[0][1] - 1) * 100, 2)
 
 
+# The standard comparison windows, in display order. "inception" is the GIPS
+# since-inception figure; the rest are the usual factsheet windows. Only
+# windows longer than a year are annualised (GIPS: never annualise less).
+STANDARD_WINDOWS = ("inception", "ytd", "1y", "3y")
+_ANNUALISED_WINDOWS = ("inception", "3y")
+# A window's history must start within this many days of its first day, or
+# the figure would describe a shorter period than its label (same guard as
+# ``analytics_service.period_return``).
+_WINDOW_COVERAGE_DAYS = 10
+
+
+def _window_start(key: str, inception: Optional[date], today: date) -> Optional[date]:
+    """First day of a standard window, or None when it cannot be placed.
+
+    Args:
+        key: one of :data:`STANDARD_WINDOWS`.
+        inception: date of the first transaction.
+        today: reference date.
+    """
+    if key == "inception":
+        return inception
+    if key == "ytd":
+        return date(today.year, 1, 1)
+    years = {"1y": 1, "3y": 3}[key]
+    return date(today.year - years, today.month, min(today.day, 28))
+
+
+def _annualise(total_pct: Optional[float], days: int) -> Optional[float]:
+    """Annualise a cumulative % over *days*; None under ~a year or a wipe-out.
+
+    Args:
+        total_pct: cumulative return in %.
+        days: length of the window in days.
+    """
+    from portf_manager.services.risk_metrics import MIN_ANNUALISE_DAYS
+
+    if total_pct is None or days < MIN_ANNUALISE_DAYS:
+        return None
+    growth = 1 + total_pct / 100
+    if growth <= 0:
+        return None
+    return round((growth ** (365.25 / days) - 1) * 100, 2)
+
+
+def standard_windows(
+    snapshots: list[dict],
+    realised: dict[str, float],
+    inception: Optional[date],
+    closes: list[tuple[str, float]],
+    today: Optional[date] = None,
+) -> list[dict[str, Any]]:
+    """Time-weighted return vs the benchmark over the standard windows.
+
+    Since inception (GIPS), calendar year to date, trailing 1 year and
+    trailing 3 years, all from the same chained flow-adjusted daily returns
+    as :func:`lifetime_twr`, the benchmark (EUR closes) over the same days.
+    A window the daily history does not cover, or one that starts before the
+    first trade, has ``twr_pct`` None and a ``reason``; it is never shown as
+    a shorter period's figure.
+
+    Args:
+        snapshots: daily ``{snapshot_date, total_value_eur, total_cost_eur}``.
+        realised: realised EUR gain per day.
+        inception: date of the first transaction (None: nothing invested).
+        closes: benchmark ``(date, close)`` in EUR, ascending, from inception.
+        today: reference date (defaults to today).
+
+    Returns:
+        One dict per window in :data:`STANDARD_WINDOWS` order: ``key``,
+        ``start``, ``twr_pct``, ``twr_annualised_pct``,
+        ``benchmark_return_pct``, ``benchmark_annualised_pct``,
+        ``difference_pts`` (annualised when both sides are, else cumulative),
+        ``difference_basis`` (``annualised`` | ``cumulative`` | None) and
+        ``reason`` (``no_history`` | ``younger`` | None).
+    """
+    today = today or date.today()
+    ordered = sorted(snapshots, key=lambda s: _d10(s["snapshot_date"]))
+    rows: list[dict[str, Any]] = []
+    for key in STANDARD_WINDOWS:
+        start = _window_start(key, inception, today)
+        row: dict[str, Any] = {
+            "key": key,
+            "start": start.isoformat() if start else None,
+            "twr_pct": None,
+            "twr_annualised_pct": None,
+            "benchmark_return_pct": None,
+            "benchmark_annualised_pct": None,
+            "difference_pts": None,
+            "difference_basis": None,
+            "reason": None,
+        }
+        rows.append(row)
+        if start is None or inception is None:
+            row["reason"] = "no_history"
+            continue
+        if key != "inception" and start < inception:
+            # The portfolio is younger than the window: no figure, by design.
+            row["reason"] = "younger"
+            continue
+        window = [s for s in ordered if _d10(s["snapshot_date"]) >= start.isoformat()]
+        first = date.fromisoformat(_d10(window[0]["snapshot_date"])) if window else None
+        if first is None or (first - start).days > _WINDOW_COVERAGE_DAYS:
+            row["reason"] = "no_history"
+            continue
+        total, _ = _chained_twr(window, realised)
+        if total is None:
+            row["reason"] = "no_history"
+            continue
+        days = (today - start).days
+        row["twr_pct"] = total
+        bench = benchmark_return_from(closes, start.isoformat()) if closes else None
+        row["benchmark_return_pct"] = bench
+        if key in _ANNUALISED_WINDOWS:
+            row["twr_annualised_pct"] = _annualise(total, days)
+            row["benchmark_annualised_pct"] = _annualise(bench, days)
+        if bench is None:
+            continue
+        if (
+            row["twr_annualised_pct"] is not None
+            and row["benchmark_annualised_pct"] is not None
+        ):
+            row["difference_pts"] = round(
+                row["twr_annualised_pct"] - row["benchmark_annualised_pct"], 2
+            )
+            row["difference_basis"] = "annualised"
+        else:
+            row["difference_pts"] = round(total - bench, 2)
+            row["difference_basis"] = "cumulative"
+    return rows
+
+
 def compute_performance(
     db: Any,
     fx_now: Callable[[str], float],

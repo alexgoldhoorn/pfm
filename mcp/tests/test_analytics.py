@@ -418,6 +418,38 @@ def test_performance_reports_twr_since_funded():
     assert "from 2025-06-10" in result
 
 
+def test_performance_lists_standard_windows():
+    payload = {
+        "standard_windows": [
+            {
+                "key": "inception",
+                "twr_pct": 30.0,
+                "twr_annualised_pct": 9.1,
+                "benchmark_return_pct": 25.0,
+                "benchmark_annualised_pct": 7.7,
+                "difference_pts": 1.4,
+                "difference_basis": "annualised",
+            },
+            {
+                "key": "ytd",
+                "twr_pct": 4.0,
+                "benchmark_return_pct": 5.0,
+                "difference_pts": -1.0,
+                "difference_basis": "cumulative",
+            },
+            {"key": "3y", "twr_pct": None, "reason": "younger"},
+        ]
+    }
+    with patch("pfm_mcp.client._get", return_value=reply(payload)):
+        result = analytics.performance(period="ytd")
+    assert "Since inception  you +30.00% (+9.10%/yr)" in result
+    assert "difference +1.40 pts/yr" in result
+    assert (
+        "Year to date     you +4.00%  benchmark +5.00%  difference -1.00 pts" in result
+    )
+    assert "3 years          n/a (portfolio is younger than the window)" in result
+
+
 def test_performance_omits_funded_line_when_it_is_inception():
     payload = {
         "inception_date": "2025-01-02",
