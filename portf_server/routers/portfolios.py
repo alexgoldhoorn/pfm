@@ -16,7 +16,7 @@ from portf_manager.database import Database
 from portf_manager.positions import compute_positions
 from portf_manager.services.cash_ledger import cash_by_portfolio
 from portf_manager.services.movers import compute_movers
-from ..dependencies import get_database
+from ..dependencies import get_database, reuses_connection
 from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager
 
@@ -266,6 +266,7 @@ async def list_portfolios(
 
 
 @router.get("/values")
+@reuses_connection
 def get_portfolio_values(
     database: Database = Depends(get_database),
 ) -> dict:
@@ -392,6 +393,7 @@ def get_portfolio_values(
 
 
 @router.get("/holdings")
+@reuses_connection
 def get_holdings(
     portfolio_id: Optional[int] = Query(
         None, description="Filter positions to a single broker/portfolio"
@@ -566,6 +568,7 @@ async def clear_portfolio_transactions(
 
 
 @router.get("/movers")
+@reuses_connection
 def get_movers(
     limit: int = Query(3, ge=1, le=10, description="Gainers and losers to return"),
     database: Database = Depends(get_database),

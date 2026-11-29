@@ -26,7 +26,7 @@ import math
 from datetime import date, datetime
 from typing import Any, Callable, Optional
 
-from portf_manager.positions import compute_positions
+from portf_manager.positions import compute_positions, positions_by_day
 
 logger = logging.getLogger(__name__)
 
@@ -197,23 +197,19 @@ def snapshot_history_check(
         ``missing_days`` and ``tolerance_pct``.
     """
     ordered = sorted(snapshots, key=lambda s: _d10(s["snapshot_date"]))
-    pairs = sorted(
-        zip(transactions, eur_transactions),
-        key=lambda p: _d10(p[0].get("transaction_date")),
-    )
-    tx_dates = sorted({_d10(t.get("transaction_date")) for t, _ in pairs})
-    # Cost only changes on a trade date, so compute it once per trade date.
+    # Cost only changes on a trade date: one chronological pass gives the
+    # open positions after each trade date (the EUR copies carry the same
+    # quantities as the originals), instead of replaying every transaction
+    # up to each date (quadratic: about 3 s on a real DB). *transactions*
+    # stays in the signature for callers; the EUR copies are enough.
     cost_on: dict[str, float] = {}
-    for day in tx_dates:
-        upto = [p for p in pairs if _d10(p[0].get("transaction_date")) <= day]
-        _, cost = portfolio_totals(
-            [t for t, _ in upto],
-            [e for _, e in upto],
-            lambda aid: None,
-            lambda aid: "EUR",
-            lambda cur: 1.0,
+    for day, positions in positions_by_day(
+        eur_transactions, lambda tx: _d10(tx.get("transaction_date"))
+    ):
+        cost_on[day] = sum(
+            pos["cost"] for pos in positions.values() if pos["quantity"] > 0
         )
-        cost_on[day] = cost
+    tx_dates = sorted(cost_on)
 
     stale = 0
     first_stale: Optional[str] = None

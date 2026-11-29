@@ -1940,20 +1940,22 @@ let _dqLoaded = false;
 
 // Shared by the duplicates and suspicious cards: the follow-up buttons for one
 // finding and what happens when one is pressed.
-function _dqActionButtons(id, status, ack, extraHtml) {
+function _dqActionButtons(id, status, ack, extraHtml, name) {
+    // Every finding has the same icon buttons: their accessible names say which.
+    const of = name ? `: ${esc(name)}` : '';
     if (status !== 'open') {
         return `<span class="${pfmTagClass('')} me-1" title="${esc((ack && ack.note) || '')}"><i class="bi bi-check2 me-1"></i>${esc(ackLabel(ack))}</span>`
-            + `<button type="button" class="btn btn-outline-secondary btn-sm dq-ack" data-id="${esc(id)}" data-status="open" title="Reopen"><i class="bi bi-arrow-counterclockwise"></i></button>`
-            + `<button type="button" class="btn btn-outline-primary btn-sm dq-chat" data-id="${esc(id)}" title="Ask AI"><i class="bi bi-robot"></i></button>`;
+            + `<button type="button" class="btn btn-outline-secondary btn-sm dq-ack" data-id="${esc(id)}" data-status="open" title="Reopen" aria-label="Reopen${of}"><i class="bi bi-arrow-counterclockwise"></i></button>`
+            + `<button type="button" class="btn btn-outline-primary btn-sm dq-chat" data-id="${esc(id)}" title="Ask AI" aria-label="Ask AI about this finding${of}"><i class="bi bi-robot"></i></button>`;
     }
     return (extraHtml || '')
         + `<button type="button" class="btn btn-outline-secondary btn-sm dq-ack" data-id="${esc(id)}" data-status="checked" title="Mark checked (looked at, fine)"><i class="bi bi-check2"></i><span class="d-none d-md-inline ms-1">Mark checked</span></button>`
-        + `<button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" title="Snooze"><i class="bi bi-alarm"></i></button>`
+        + `<button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" title="Snooze" aria-label="Snooze${of}"><i class="bi bi-alarm"></i></button>`
         + `<ul class="dropdown-menu dropdown-menu-end">`
         + `<li><button type="button" class="dropdown-item dq-ack" data-id="${esc(id)}" data-status="snoozed" data-days="7">Snooze 7 days</button></li>`
         + `<li><button type="button" class="dropdown-item dq-ack" data-id="${esc(id)}" data-status="snoozed" data-days="30">Snooze 30 days</button></li>`
         + `</ul>`
-        + `<button type="button" class="btn btn-outline-primary btn-sm dq-chat" data-id="${esc(id)}" title="Ask AI about this finding"><i class="bi bi-robot"></i></button>`;
+        + `<button type="button" class="btn btn-outline-primary btn-sm dq-chat" data-id="${esc(id)}" title="Ask AI about this finding" aria-label="Ask AI about this finding${of}"><i class="bi bi-robot"></i></button>`;
 }
 
 async function _dqApplyAck(btn, title) {
@@ -2079,7 +2081,7 @@ async function loadDataQualityTab(force = false) {
                     return `<div class="border-bottom p-2${op}" data-dup-key="${esc(d.key)}">
                         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-1">
                             <div>${badge} <span class="small text-muted">${esc(d.tx_a.portfolio)}</span>${ack && ack.note ? `<div class="small text-muted"><i class="bi bi-chat-left-text me-1"></i>${esc(ack.note)}</div>` : ''}</div>
-                            <div class="btn-group btn-group-sm flex-wrap">${_dqActionButtons(idOf(d), status, ack, deleteHtml)}</div>
+                            <div class="btn-group btn-group-sm flex-wrap">${_dqActionButtons(idOf(d), status, ack, deleteHtml, `possible duplicate in ${d.tx_a.portfolio || ''}`)}</div>
                         </div>
                         <div class="row small g-1">
                             <div class="col-6 bg-body-secondary rounded p-1">
@@ -2185,15 +2187,15 @@ async function loadDataQualityTab(force = false) {
                         ? pfmTag('Warning', 'warn')
                         : pfmTag('Info');
                     const op = status !== 'open' ? ' class="opacity-50"' : '';
-                    const extra = `<button type="button" class="btn btn-outline-secondary btn-sm dq-view-tx" data-asset="${esc(i.asset)}" title="View transactions"><i class="bi bi-box-arrow-up-right"></i></button>`
-                        + (i.transaction_id ? `<button type="button" class="btn btn-outline-danger btn-sm dq-del-susp" data-id="${i.transaction_id}" data-key="${esc(i.key)}" title="Delete transaction"><i class="bi bi-trash"></i></button>` : '');
+                    const extra = `<button type="button" class="btn btn-outline-secondary btn-sm dq-view-tx" data-asset="${esc(i.asset)}" title="View transactions" aria-label="View transactions of ${esc(i.asset_name || i.asset)}"><i class="bi bi-box-arrow-up-right"></i></button>`
+                        + (i.transaction_id ? `<button type="button" class="btn btn-outline-danger btn-sm dq-del-susp" data-id="${i.transaction_id}" data-key="${esc(i.key)}" title="Delete transaction" aria-label="Delete transaction of ${esc(i.asset_name || i.asset)} on ${esc(Fmt.date(i.date))}"><i class="bi bi-trash"></i></button>` : '');
                     return `<tr${op}>
                         <td>${badge}</td>
                         <td><code>${esc(i.asset)}</code><div class="small text-muted">${esc(i.asset_name)}</div></td>
                         <td class="small">${Fmt.date(i.date)}</td>
                         <td class="small">${esc(i.type)}</td>
                         <td class="small">${esc(i.description)}${ack && ack.note ? `<div class="text-muted"><i class="bi bi-chat-left-text me-1"></i>${esc(ack.note)}</div>` : ''}</td>
-                        <td class="text-nowrap"><div class="btn-group btn-group-sm">${_dqActionButtons(idOf(i), status, ack, extra)}</div></td>
+                        <td class="text-nowrap"><div class="btn-group btn-group-sm">${_dqActionButtons(idOf(i), status, ack, extra, `${i.asset_name || i.asset} on ${Fmt.date(i.date)}`)}</div></td>
                     </tr>`;
                 }).join('');
 
@@ -2574,6 +2576,83 @@ function startupErrorText(result) {
 window.startupErrorText = startupErrorText;
 
 // ---------------------------------------------------------------------------
+// Shared GET requests. A page's blocks ask for the same endpoints (the
+// Dashboard asked for /portfolios/ eight times and /networth/ three times on
+// one load). createGetShare(env) hands every caller of an identical /api/ GET
+// that is in flight, or answered less than env.ttlMs ago, a clone of the one
+// response. Anything else goes straight through: a non-GET, a body, an
+// AbortSignal, keepalive, cache: 'no-store' or a status poll. A non-GET clears the share
+// (the data changed), an error answer is never kept, and a page load drops
+// the answered ones (apiClient.clearGetCache), so a refresh asks the server
+// again; a request still in flight stays shared.
+// env: { now() → ms, ttlMs }. Pure; installed around window.fetch below.
+// ---------------------------------------------------------------------------
+const GET_SHARE_TTL_MS = 5000;
+
+function getShareKey(input, init) {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (!url.includes('/api/')) return null;
+    // Job and progress polls (…-status, /status) must reach the server each time.
+    if (/status(\/|$)/.test(url.split('?')[0])) return null;
+    if (typeof input !== 'string' && input && input.method && input.method !== 'GET') return null;
+    const o = init || {};
+    if (o.method && String(o.method).toUpperCase() !== 'GET') return null;
+    if (o.body || o.signal || o.keepalive || o.cache === 'no-store') return null;
+    let key = '';
+    const h = o.headers;
+    if (h) key = typeof h.get === 'function' ? (h.get('X-API-Key') || '') : (h['X-API-Key'] || h['x-api-key'] || '');
+    return url + '\n' + key;
+}
+window.getShareKey = getShareKey;
+
+function createGetShare(env) {
+    const e = env || {};
+    const now = e.now || (() => Date.now());
+    const ttl = e.ttlMs === undefined ? GET_SHARE_TTL_MS : e.ttlMs;
+    const entries = new Map();
+    const isWrite = (input, init) => {
+        const m = (init && init.method) || (input && typeof input !== 'string' && input.method) || 'GET';
+        return String(m).toUpperCase() !== 'GET' && String(m).toUpperCase() !== 'HEAD';
+    };
+    return {
+        fetch(input, init, doFetch) {
+            if (isWrite(input, init)) { entries.clear(); return doFetch(input, init); }
+            const key = getShareKey(input, init);
+            if (key === null) return doFetch(input, init);
+            const hit = entries.get(key);
+            if (hit && (hit.settledAt === null || now() - hit.settledAt < ttl)) {
+                hit.shared += 1;
+                return hit.promise.then(r => r.clone());
+            }
+            const entry = { promise: null, settledAt: null, shared: 0 };
+            entry.promise = Promise.resolve(doFetch(input, init));
+            entries.set(key, entry);
+            entry.promise.then(r => {
+                if (entries.get(key) !== entry) return;
+                if (r && r.ok) entry.settledAt = now();
+                else entries.delete(key);
+            }, () => { if (entries.get(key) === entry) entries.delete(key); });
+            return entry.promise.then(r => r.clone());
+        },
+        // Drops every answered entry; one still in flight stays shared (it
+        // is no older than the page load) unless `all` (after a write).
+        clear(all) {
+            if (all) { entries.clear(); return; }
+            for (const [k, v] of entries) if (v.settledAt !== null) entries.delete(k);
+        },
+        size() { return entries.size; },
+    };
+}
+window.createGetShare = createGetShare;
+
+if (typeof window !== 'undefined' && typeof window.fetch === 'function' && !window.__pfmGetShare) {
+    const share = createGetShare();
+    const baseFetch = window.fetch.bind(window);
+    window.__pfmGetShare = share;
+    window.fetch = (input, init) => share.fetch(input, init, baseFetch);
+}
+
+// ---------------------------------------------------------------------------
 // API Client
 // ---------------------------------------------------------------------------
 function createAPIClient() {
@@ -2593,6 +2672,14 @@ function createAPIClient() {
         clearApiKey: function() {
             this.apiKey = null;
             localStorage.removeItem('apiKey');
+            this.clearGetCache(true);
+        },
+
+        // A page load (and its Refresh) starts with fresh answers: drop the
+        // answered shared GETs (createGetShare); `all` also drops the ones in
+        // flight (sign-out).
+        clearGetCache: function(all) {
+            if (typeof window !== 'undefined' && window.__pfmGetShare) window.__pfmGetShare.clear(!!all);
         },
 
         // The startup check of a stored or typed key. Never throws: resolves
@@ -5338,8 +5425,8 @@ function notify(msg, level) {
         <div class="toast-body" style="white-space:pre-line;"></div>`;
     el.querySelector('.toast-body').textContent = String(msg == null ? '' : msg);
     host.appendChild(el);
-    // Keep at most 4 on screen; the oldest goes first. An Undo toast is
-    // never pushed out: its delete is still waiting on it.
+    // Keep at most 4 on screen; the oldest goes first. (Undo toasts have
+    // their own stack, #pfmActionToastStack; one is never pushed out.)
     while (host.children.length > 4) {
         const old = host.querySelector('.pfm-toast:not(.pfm-toast-action)');
         if (!old || old === el) break;
@@ -5471,8 +5558,10 @@ const DEFERRED_DELETE_RESUME_MS = 2000;
 
 // The queue behind deferredDelete(), with its clock, timers and toast passed
 // in so the JS tests can drive it with fake timers. env: { setTimer,
-// clearTimer, now, showToast({label, onUndo, onPause, onResume, onDismiss})
-// -> {close}, notify(msg, level), withKeepalive(fn) }.
+// clearTimer, now, showToast({label, durationMs, onUndo, onPause, onResume,
+// onDismiss}) -> {close, countdown({remaining, total, paused})},
+// notify(msg, level), withKeepalive(fn) }. countdown is called whenever the
+// timer starts, pauses or resumes, so the toast shows the real time left.
 function createDeferredDeleteQueue(env) {
     const e = env || {};
     const pending = new Map();
@@ -5483,6 +5572,14 @@ function createDeferredDeleteQueue(env) {
     function arm(entry, ms) {
         entry.due = (e.now ? e.now() : 0) + ms;
         entry.timer = e.setTimer(() => commit(entry.id), ms);
+        tell(entry, ms, false);
+    }
+    // The toast's countdown follows the queue's timer: time left, the whole
+    // span, and whether it is paused.
+    function tell(entry, remaining, paused) {
+        if (entry.toast && entry.toast.countdown) {
+            try { entry.toast.countdown({ remaining, total: entry.total, paused }); } catch (_) { /* toast gone */ }
+        }
     }
     function closeToast(entry) {
         if (entry.toast && entry.toast.close) {
@@ -5500,19 +5597,21 @@ function createDeferredDeleteQueue(env) {
         const o = opts || {};
         if (typeof o.commit !== 'function') throw new Error('deferredDelete needs a commit function');
         const id = ++seq;
-        const entry = { id, opts: o, label: String(o.label || 'item'), timer: null, due: 0, paused: null, toast: null };
+        const total = o.delay != null ? o.delay : DEFERRED_DELETE_MS;
+        const entry = { id, opts: o, label: String(o.label || 'item'), timer: null, due: 0, paused: null, toast: null, total };
         if (o.removeUi) o.removeUi();
         pending.set(id, entry);
-        arm(entry, o.delay != null ? o.delay : DEFERRED_DELETE_MS);
         if (e.showToast) {
             entry.toast = e.showToast({
                 label: entry.label,
+                durationMs: total,
                 onUndo: () => undo(id),
                 onPause: () => pause(id),
                 onResume: () => resume(id),
                 onDismiss: () => commit(id),
             });
         }
+        arm(entry, total);
         return id;
     }
 
@@ -5521,6 +5620,7 @@ function createDeferredDeleteQueue(env) {
         if (!entry || entry.paused != null) return;
         e.clearTimer(entry.timer);
         entry.paused = Math.max(0, entry.due - (e.now ? e.now() : 0));
+        tell(entry, entry.paused, true);
     }
 
     function resume(id) {
@@ -5603,13 +5703,50 @@ function pfmWithKeepalive(fn) {
 }
 window.pfmWithKeepalive = pfmWithKeepalive;
 
+// Action toasts (Undo) have their own stack at the bottom right (bottom
+// centre on a phone), away from the page headers' buttons at the top right,
+// and lifted above a bar stuck to the bottom of the screen (the Wealth
+// Simulator's result bar, or anything marked [data-pfm-sticky-bottom]).
+function _pfmActionToastHost() {
+    let host = document.getElementById('pfmActionToastStack');
+    if (!host) {
+        host = document.createElement('div');
+        host.id = 'pfmActionToastStack';
+        host.className = 'toast-container pfm-action-toasts';
+        host.setAttribute('aria-live', 'polite');
+        document.body.appendChild(host);
+    }
+    host.style.setProperty('--pfm-toast-lift', `${pfmStickyBottomLift()}px`);
+    return host;
+}
+
+// Height of the visible bars stuck to the bottom of the viewport (0 when none).
+function pfmStickyBottomLift() {
+    if (typeof document === 'undefined' || !document.querySelectorAll) return 0;
+    const vh = window.innerHeight || 0;
+    let lift = 0;
+    document.querySelectorAll('.fc-sticky-sum:not([hidden]), [data-pfm-sticky-bottom]').forEach(el => {
+        const r = el.getBoundingClientRect();
+        if (r.height > 0 && r.bottom >= vh - 2 && r.top < vh) lift = Math.max(lift, Math.ceil(vh - r.top));
+    });
+    return lift;
+}
+
+// "8 s": the countdown as text, shown instead of the bar under reduced motion.
+function pfmCountdownLabel(ms) {
+    return `${Math.max(0, Math.ceil((Number(ms) || 0) / 1000))} s`;
+}
+window.pfmCountdownLabel = pfmCountdownLabel;
+
 // Toast with one action button ("Deleted goal · Undo"). It has no timer of
-// its own: the caller closes it. Hover or keyboard focus pauses the caller's
-// timer (onPause/onResume) so Undo can be reached without a race. Returns
-// { el, close, focusAction }.
+// its own: the caller closes it and drives its countdown (countdown({remaining,
+// total, paused}): a slim bar that empties, or the seconds as text under
+// reduced motion). Hover or keyboard focus pauses the caller's timer
+// (onPause/onResume) so Undo can be reached without a race. Returns
+// { el, close, focusAction, countdown }.
 function actionToast(o) {
     const opts = o || {};
-    const host = _pfmToastHost();
+    const host = _pfmActionToastHost();
     const el = document.createElement('div');
     el.className = 'toast show pfm-toast pfm-toast-action';
     el.setAttribute('role', 'status');
@@ -5618,9 +5755,11 @@ function actionToast(o) {
         <div class="toast-body d-flex align-items-center gap-2">
             <i class="bi bi-trash3 text-body-secondary" aria-hidden="true"></i>
             <span class="pfm-toast-msg me-auto"></span>
+            <span class="pfm-toast-secs" aria-hidden="true"></span>
             <button type="button" class="btn btn-sm btn-outline-primary pfm-toast-act"></button>
             <button type="button" class="btn-close pfm-toast-dismiss" title="Dismiss"></button>
-        </div>`;
+        </div>
+        <div class="pfm-toast-timer" aria-hidden="true"><div class="pfm-toast-timer-bar"></div></div>`;
     el.querySelector('.pfm-toast-msg').textContent = String(opts.message || '');
     const act = el.querySelector('.pfm-toast-act');
     act.textContent = opts.actionLabel || 'Undo';
@@ -5628,9 +5767,33 @@ function actionToast(o) {
     const dismiss = el.querySelector('.pfm-toast-dismiss');
     dismiss.setAttribute('aria-label', opts.dismissAriaLabel || 'Dismiss');
     let closed = false;
+    // Countdown: the bar shrinks with a linear transform transition; the
+    // seconds text ticks once a second (it is what shows under reduced
+    // motion). Both stop while paused.
+    const bar = el.querySelector('.pfm-toast-timer-bar');
+    const secs = el.querySelector('.pfm-toast-secs');
+    let tick = null;
+    const countdown = ({ remaining, total, paused }) => {
+        if (closed) return;
+        const left = Math.max(0, Number(remaining) || 0);
+        const span = Math.max(left, Number(total) || left || 1);
+        if (tick) { clearInterval(tick); tick = null; }
+        secs.textContent = pfmCountdownLabel(left);
+        bar.style.transition = 'none';
+        bar.style.transform = `scaleX(${left / span})`;
+        el.classList.toggle('pfm-toast-paused', !!paused);
+        if (paused || !left) return;
+        // Commit the start width before the transition to zero begins.
+        void bar.offsetWidth;
+        bar.style.transition = `transform ${left}ms linear`;
+        bar.style.transform = 'scaleX(0)';
+        const end = Date.now() + left;
+        tick = setInterval(() => { secs.textContent = pfmCountdownLabel(end - Date.now()); }, 250);
+    };
     const close = () => {
         if (closed) return;
         closed = true;
+        if (tick) clearInterval(tick);
         el.remove();
     };
     act.addEventListener('click', () => { if (opts.onAction) opts.onAction(); close(); });
@@ -5650,7 +5813,8 @@ function actionToast(o) {
     };
     el.addEventListener('focusout', (ev) => { if (!el.contains(ev.relatedTarget) && !el.matches(':hover')) resume(); });
     host.appendChild(el);
-    return { el, close, focusAction };
+    if (opts.durationMs) countdown({ remaining: opts.durationMs, total: opts.durationMs, paused: false });
+    return { el, close, focusAction, countdown };
 }
 window.actionToast = actionToast;
 
@@ -5661,7 +5825,7 @@ const pfmDeletes = createDeferredDeleteQueue({
     now: () => Date.now(),
     notify: (msg, level) => notify(msg, level),
     withKeepalive: fn => pfmWithKeepalive(fn),
-    showToast: ({ label, onUndo, onPause, onResume, onDismiss }) => {
+    showToast: ({ label, durationMs, onUndo, onPause, onResume, onDismiss }) => {
         // The row that held focus is gone; keep keyboard users next to the
         // one thing they can still do about it.
         const ae = document.activeElement;
@@ -5671,6 +5835,7 @@ const pfmDeletes = createDeferredDeleteQueue({
             actionLabel: 'Undo',
             actionAriaLabel: `Undo: put back ${label}`,
             dismissAriaLabel: `Dismiss and delete ${label} now`,
+            durationMs,
             onAction: onUndo, onPause, onResume, onDismiss,
         });
         if (lostFocus) t.focusAction();

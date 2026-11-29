@@ -1081,6 +1081,88 @@ unchanged apart from the hit areas.
   Network errors and 5xx never sign out. `showLoginModal` uses
   `getOrCreateInstance`, so two callers cannot stack two modals.
 
+## Speed, palette tabs and the Undo toast (UX round 7, 2026-11-29)
+
+- **Shared GET requests** (`createGetShare`, `getShareKey`, pfm_core.js before
+  the API client): `window.fetch` is wrapped once so that identical `/api/`
+  GETs (same URL and `X-API-Key`) share one request while it is in flight and
+  for 5 s after a good answer (`GET_SHARE_TTL_MS`); each caller gets
+  `response.clone()`. Not shared: any non-GET (it also clears the share: the
+  data changed), a request with a body, an `AbortSignal`, `keepalive` or
+  `cache: 'no-store'`, and status polls (a path ending in `status` or
+  `status/…`: price update, extraction, bulk refresh, backfill). An error
+  answer or a failed request is dropped at once. `apiClient.clearGetCache()`
+  drops the answered entries (requests still in flight stay shared); it runs
+  at the start of every page load (`loadPageData`) and of
+  `loadDashboardPage` (its Refresh), and `clearApiKey` drops everything. The
+  Dashboard went from 47 requests to 28 on a cold load (`/portfolios/` was
+  fetched 8 times, `/networth/` 3, `/analytics/data-freshness` 2).
+- **Dashboard blocks load when shown** (`pfmLoadWhenShown`,
+  `dashLoadWhenShown(blockId, ...loaders)`, `dashCancelDeferred`, after
+  `initDashLayout`): every block loader except the strip (alerts, Action
+  Items, next euro, This week) and the Return tile starts at the top of
+  `loadDashboardPage`, before the holdings are awaited (they used to wait for
+  the holdings and then for the top positions: a 6 s and a 10 s waterfall).
+  A block that is folded (`dash-block-folded`) or off (`dash-block-off`)
+  waits for its class to change (MutationObserver); a shown block loads when
+  it comes within 400px of the viewport (IntersectionObserver); a block whose
+  cards are all hidden (its loader decides whether it shows, e.g. Budget,
+  Goals, Loans) loads at once. A new load cancels the waiting ones. The
+  Forecast preview, donut, top positions and Recent activity still use the
+  holdings.
+- **Budget**: the four Overview tiles start as skeleton bars (`.pfm-skel`,
+  `_bgKpiSkeleton`, also on a budget switch) instead of "—"; one named line
+  "Loading the budget…" (`#bgStatus`) replaces the two bare "Loading…". The
+  Overview renders as soon as the variance arrives; the Edit tab's lists
+  (lines, categories, brokers, liabilities, loans) follow. A failed variance
+  puts "—" in the tiles and the error in the variance area.
+- **Palette tabs** (`pfmTabItems`, `_cmdkTabs`): each page's `.nav-tabs`
+  buttons with a `data-bs-target` become items titled "Page › Tab"
+  ("Analytics › Stress Test", "Net Worth › Manage", "Budget › Forecast"),
+  read from the DOM each time the palette opens; a strip marked
+  `data-cmdk-skip` (the rebalance plan's result tabs) and a tab hidden with
+  `d-none`/`hidden` are left out. Choosing one runs `showPage(page, {tab})`
+  then `pfmShowTab` (the same as a `?page=&tab=` link). Tabs, like assets,
+  only show on an empty query when recently used.
+- **Typo tolerance** (`pfmTypoDistance`, in `pfmMatchScore`): from four
+  letters, a query that matches nothing else may be one edit away (two from
+  seven letters) from a word of the title or from the start of one; a swap of
+  two neighbouring letters counts as one edit ("strss", "mangae", "budgte").
+  It scores 30 (one edit) or 20 (two), below every prefix, word, initials and
+  substring match. Queries with spaces are matched per word as before.
+- **Undo toast placement and countdown**: action toasts have their own stack
+  `#pfmActionToastStack` (`.pfm-action-toasts`), bottom right, bottom centre
+  and full width (max 400px) under 576px, lifted by `--pfm-toast-lift` above
+  a bar stuck to the bottom of the screen (`.fc-sticky-sum`, or anything
+  with `data-pfm-sticky-bottom`; `pfmStickyBottomLift`). The queue tells the
+  toast the time left (`toast.countdown({remaining, total, paused})` on
+  start, pause and resume); the toast shows a 3px bar that empties
+  (`transform: scaleX`, linear) and stops while hovered or focused. Under
+  `prefers-reduced-motion` the bar is hidden and the seconds show as text
+  (`pfmCountdownLabel`, "6 s", `aria-hidden`: not read out each second).
+  `notify()` toasts stay top right.
+- **Row-named buttons**: icon buttons on a row carry the row in their
+  accessible name: watchlist "Remove <asset> from watchlist", Net Worth items
+  ("Delete <item>", "Update balance of <item>"), loans, account valuations,
+  fixed deposits, cash-flow entries, retirement incomes, loan rate periods
+  ("Edit rate from <date>"), caps ("Edit cap on <key>"), spending rules and
+  categories, budget lines and budgets, planned items, transactions ("Delete
+  buy Example Corp of <date>"), balance-sheet edit buttons, Diagnostics
+  findings and Action Items' Reopen / Snooze / Ask AI.
+- **Startup retries keep focus**: `_pfmBootShowUnreachable` builds the "Can't
+  reach the server" state and focuses its heading once; a later failure
+  (automatic or "Retry now") only updates the error text and a polite
+  `#pfmStartupLive` status ("Tried again (2 times): still no answer. Next try
+  in 10 s.", `startupRetryAnnouncement`), so focus stays on the heading or the
+  Retry button.
+- **Server side** (live once merged): read-heavy endpoints run in one shared
+  SQLite connection (`@reuses_connection` in `portf_server/dependencies.py`
+  on `/portfolios/values`, `/holdings`, `/movers`, `/analytics/progress`,
+  `/allocate/next-euro`, `/action-items/`; `build_balance_sheet` and
+  `compute_data_freshness` wrap themselves), and the snapshot history check
+  replays the transactions in one pass (`positions_by_day`). See
+  `docs/claude-reference/database-and-migrations.md`, "Connections".
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this

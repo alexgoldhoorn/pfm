@@ -1080,10 +1080,10 @@ function _aiRowHtml(item, isChild, grp) {
         ? ` ${pfmTag(ackLabel(ack), '', '', item.status === 'snoozed' ? 'bi-alarm' : 'bi-check2')}` : '';
     const noteHtml = ack.note ? `<div class="small text-muted"><i class="bi bi-chat-left-text me-1"></i>${esc(ack.note)}</div>` : '';
     const followUp = resolved
-        ? `<button class="btn btn-sm btn-outline-secondary" data-ai-ack="open" data-ai-id="${esc(item.id)}" title="Reopen"><i class="bi bi-arrow-counterclockwise"></i></button>`
+        ? `<button class="btn btn-sm btn-outline-secondary" data-ai-ack="open" data-ai-id="${esc(item.id)}" title="Reopen" aria-label="Reopen: ${esc(item.title)}"><i class="bi bi-arrow-counterclockwise"></i></button>`
         : `<button class="btn btn-sm btn-outline-secondary" data-ai-ack="checked" data-ai-id="${esc(item.id)}" title="${grp ? 'Mark all checked (looked at, fine)' : 'Mark checked (looked at, fine)'}"><i class="bi bi-check2"></i><span class="d-none d-md-inline ms-1">${grp ? 'Mark all checked' : 'Mark checked'}</span></button>
            <div class="btn-group btn-group-sm">
-               <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" title="${grp ? 'Snooze all' : 'Snooze'}"><i class="bi bi-alarm"></i></button>
+               <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" title="${grp ? 'Snooze all' : 'Snooze'}" aria-label="${grp ? 'Snooze all' : 'Snooze'}: ${esc(item.title)}"><i class="bi bi-alarm"></i></button>
                <ul class="dropdown-menu dropdown-menu-end">
                    <li><button type="button" class="dropdown-item" data-ai-ack="snoozed" data-ai-days="7" data-ai-id="${esc(item.id)}">Snooze ${grp ? 'all ' : ''}7 days</button></li>
                    <li><button type="button" class="dropdown-item" data-ai-ack="snoozed" data-ai-days="30" data-ai-id="${esc(item.id)}">Snooze ${grp ? 'all ' : ''}30 days</button></li>
@@ -1095,7 +1095,7 @@ function _aiRowHtml(item, isChild, grp) {
         ? `<button class="btn btn-sm btn-outline-secondary" data-ai-toggle="${esc(item.id)}" aria-expanded="${grp.open ? 'true' : 'false'}" title="${grp.open ? 'Hide the items' : 'Show the items'}"><i class="bi ${grp.open ? 'bi-chevron-up' : 'bi-chevron-down'}"></i><span class="ms-1">${grp.open ? 'Hide' : 'Show ' + esc(grp.count)}</span></button>` : '';
     const link = item.link_page
         ? `<a href="#" data-page="${esc(item.link_page)}"${symAttr}${impAttr}${tabAttr} class="btn btn-sm btn-outline-primary">Go to page</a>` : '';
-    const chatBtn = grp ? '' : `<button class="btn btn-sm btn-outline-primary" data-ai-chat="${esc(item.id)}" title="Ask AI about this item"><i class="bi bi-robot"></i></button>`;
+    const chatBtn = grp ? '' : `<button class="btn btn-sm btn-outline-primary" data-ai-chat="${esc(item.id)}" title="Ask AI about this item" aria-label="Ask AI about: ${esc(item.title)}"><i class="bi bi-robot"></i></button>`;
     const inner = `
         <div class="${isChild ? 'py-2 border-bottom ' : 'card-body py-2 '}d-flex flex-wrap justify-content-between align-items-start gap-2">
             <div class="flex-grow-1" style="min-width:0;">
@@ -1450,6 +1450,7 @@ function createNavigationManager() {
         },
 
         loadPageData: function(pageName) {
+            if (window.apiClient && window.apiClient.clearGetCache) window.apiClient.clearGetCache();
             switch(pageName) {
                 case 'dashboard':    window.pageManager.loadDashboardPage(); break;
                 case 'assets':       window.pageManager.loadAssetsPage(); break;
@@ -6449,8 +6450,8 @@ function capRowHtml(row) {
     const headCls = !isNaN(head) && head < 0 ? 'text-danger' : '';
     const label = implicit ? '<div class="small">default stock cap</div>' : (row.note ? `<div class="small text-muted">${esc(row.note)}</div>` : '');
     const actions = implicit || row.id == null ? '' :
-        `<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 me-1" data-cap-edit="${Number(row.id)}" title="Edit"><i class="bi bi-pencil"></i></button>` +
-        `<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" data-cap-del="${Number(row.id)}" title="Delete"><i class="bi bi-trash"></i></button>`;
+        `<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 me-1" data-cap-edit="${Number(row.id)}" title="Edit" aria-label="Edit cap on ${esc(row.key || '')}"><i class="bi bi-pencil"></i></button>` +
+        `<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" data-cap-del="${Number(row.id)}" title="Delete" aria-label="Delete cap on ${esc(row.key || '')}"><i class="bi bi-trash"></i></button>`;
     return `<tr class="${implicit ? 'text-muted' : ''}">
         <td>${pfmTag(sentenceCase(row.scope || ''))} <strong>${esc(row.key || '')}</strong>${label}</td>
         <td class="text-end">${esc(Fmt.num(row.current_pct, 1, 1))}%</td>
@@ -8584,7 +8585,7 @@ document.addEventListener('DOMContentLoaded', function() {
 // retries (startupRetryDelay: 2 s, 5 s, 10 s, 20 s, then every 30 s). Only
 // a refused key (401/403, startupAuthAction) forgets it and shows the login.
 // ---------------------------------------------------------------------------
-const _pfmBoot = { attempt: 0, timer: null, tick: null, due: 0, key: null, running: false };
+const _pfmBoot = { attempt: 0, fails: 0, timer: null, tick: null, due: 0, key: null, running: false };
 
 function _pfmBootEl() {
     let el = document.getElementById('pfmStartup');
@@ -8616,6 +8617,7 @@ function _pfmBootClear() {
     clearInterval(_pfmBoot.tick);
     _pfmBoot.timer = null;
     _pfmBoot.tick = null;
+    _pfmBoot.fails = 0;
     const el = document.getElementById('pfmStartup');
     if (el) el.remove();
     _pfmBootShell(false);
@@ -8628,10 +8630,31 @@ function _pfmBootShowChecking() {
     el.innerHTML = '<p class="pfm-loading text-muted small mb-0" role="status"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Connecting to the server…</p>';
 }
 
-function _pfmBootShowUnreachable(result) {
+// Pure: what the polite status line says after a retry that failed again
+// (`tries` retries so far, `waitMs` until the next one). Empty before the
+// first retry: the heading itself is announced then.
+function startupRetryAnnouncement(tries, waitMs) {
+    if (!tries) return '';
+    const s = Math.max(1, Math.round((Number(waitMs) || 0) / 1000));
+    return `Tried again${tries > 1 ? ` (${tries} times)` : ''}: still no answer. Next try in ${s} s.`;
+}
+window.startupRetryAnnouncement = startupRetryAnnouncement;
+
+// The "Can't reach the server" state. Built and focused once (the heading is
+// read out); a later failure only updates the error text and the polite
+// status line in place, so the focus (heading or Retry now) stays where it
+// is instead of dropping to <body> with a re-render.
+function _pfmBootShowUnreachable(result, tries, waitMs) {
     const el = _pfmBootEl();
     if (!el) return;
-    const first = !el.querySelector('.pfm-startup-error');
+    const existing = el.querySelector('.pfm-startup-error');
+    if (existing) {
+        const err = el.querySelector('#pfmStartupError');
+        if (err) err.textContent = startupErrorText(result);
+        const live = el.querySelector('#pfmStartupLive');
+        if (live) live.textContent = startupRetryAnnouncement(tries, waitMs);
+        return;
+    }
     el.innerHTML = `
         <section class="pfm-startup-error" aria-labelledby="pfmStartupTitle">
             <i class="bi bi-cloud-slash pfm-startup-icon" aria-hidden="true"></i>
@@ -8639,15 +8662,14 @@ function _pfmBootShowUnreachable(result) {
             <p class="mb-2">Portfolio Manager could not load your data. You are still signed in, and it keeps trying on its own.</p>
             <p class="small text-muted mb-3"><span class="fw-semibold">Last error:</span> <span id="pfmStartupError"></span><br><span id="pfmStartupNext" aria-live="off"></span></p>
             <button type="button" class="btn btn-primary btn-sm" id="pfmStartupRetry"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Retry now</button>
+            <p class="visually-hidden" id="pfmStartupLive" role="status" aria-live="polite"></p>
         </section>`;
     el.querySelector('#pfmStartupError').textContent = startupErrorText(result);
     el.querySelector('#pfmStartupRetry').addEventListener('click', () => pfmStartWithKey(_pfmBoot.key, { manual: true }));
-    // Announce the state once (a heading in focus is read out); later
-    // retries only update the countdown, which stays silent.
-    if (first) {
-        const h = el.querySelector('#pfmStartupTitle');
-        if (h) h.focus();
-    }
+    // Announce the state once (a heading in focus is read out); the
+    // countdown stays silent, a failed retry speaks through #pfmStartupLive.
+    const h = el.querySelector('#pfmStartupTitle');
+    if (h) h.focus();
 }
 
 function _pfmBootCountdown() {
@@ -8689,8 +8711,12 @@ async function pfmStartWithKey(key, opts) {
         window.authManager.showLoginModal();
         return;
     }
-    _pfmBootShowUnreachable(result);
+    // Failed checks since the state showed (a manual retry counts too; the
+    // backoff restarts on one, the count does not).
+    _pfmBoot.fails += 1;
+    const tries = _pfmBoot.fails - 1;
     const wait = startupRetryDelay(_pfmBoot.attempt++);
+    _pfmBootShowUnreachable(result, tries, wait);
     _pfmBoot.due = Date.now() + wait;
     _pfmBootCountdown();
     _pfmBoot.tick = setInterval(_pfmBootCountdown, 1000);
@@ -10453,8 +10479,8 @@ function _renderSpendingRules(rules) {
             <td class="d-none d-md-table-cell small text-muted">${esc(ruleConditionSummary(r, names))}</td>
             <td class="text-end">${esc(String(r.priority ?? 100))}</td>
             <td class="pe-3 text-end text-nowrap">
-                <button class="btn btn-sm btn-outline-secondary" onclick="window.editSpendingRule(${r.id})" title="Edit"><i class="bi bi-pencil"></i></button>
-                <button class="btn btn-sm btn-outline-danger" onclick="window.deleteSpendingRule(${r.id}, this)" title="Delete"><i class="bi bi-trash"></i></button>
+                <button class="btn btn-sm btn-outline-secondary" onclick="window.editSpendingRule(${r.id})" title="Edit" aria-label="Edit rule ${esc(r.pattern)}"><i class="bi bi-pencil"></i></button>
+                <button class="btn btn-sm btn-outline-danger" onclick="window.deleteSpendingRule(${r.id}, this)" title="Delete" aria-label="Delete rule ${esc(r.pattern)}"><i class="bi bi-trash"></i></button>
             </td>
         </tr>`).join('') : '<tr><td colspan="5" class="text-center text-muted py-2">No rules yet.</td></tr>';
     document.querySelectorAll('#spPaneRules th[data-key]').forEach(th => {
@@ -10662,7 +10688,7 @@ function _renderCategoriesList(tree) {
         const indent = 'ps-' + Math.min(depth, 5);
         const editControl = c.is_root
             ? ''
-            : `<button class="btn btn-sm btn-outline-secondary" onclick="window.editSpendingCategory(${c.id})" title="Edit"><i class="bi bi-pencil"></i></button>`;
+            : `<button class="btn btn-sm btn-outline-secondary" onclick="window.editSpendingCategory(${c.id})" title="Edit" aria-label="Edit category ${esc(c.name)}"><i class="bi bi-pencil"></i></button>`;
         const essential = !c.is_root && spendingCategoryIsSpend(tree, c)
             ? `<select class="form-select form-select-sm sp-essential" data-cat-name="${escapeForAttr(c.name)}" aria-label="Essentiality of ${escapeForAttr(c.name)}" title="How hard is it to cut? Fixed, flexible or optional.">${spendingEssentialityOptions(c.essentiality)}</select>`
             : '';
@@ -11604,12 +11630,30 @@ function _bgSelectedMonths() {
     return Number.isFinite(value) && value > 0 ? value : 6;
 }
 
+// Skeleton bars of the tiles' final height while their figures load (the
+// Overview tiles; never a "—", which reads as "no value").
+function _bgKpiSkeleton() {
+    [['bgKpiPlanned', 55], ['bgKpiActual', 50], ['bgKpiVariance', 45], ['bgKpiNet', 55]].forEach(([id, w]) => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = `<span class="pfm-skel" style="width:${w}%" aria-hidden="true"></span>`;
+    });
+    ['bgKpiPlannedSub', 'bgKpiActualSub', 'bgKpiVarianceSub', 'bgKpiNetSub'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = '';
+    });
+}
+
 async function _refreshBudgetData() {
     if (!window._bgSelectedId) return;
-    _bgStatus('Loading…');
+    // One named loading line; the tiles hold skeletons of their final size.
+    _bgStatus('Loading the budget…');
+    _bgKpiSkeleton();
     try {
-        const [variance, lines, tree, portfolios, networth, loans] = await Promise.all([
-            window.apiClient.getBudgetVariance(window._bgSelectedId, _bgSelectedMonths()),
+        // The Overview (tiles, variance table, trend) needs only the variance:
+        // it renders as soon as that arrives. The Edit tab's lists (lines,
+        // categories, brokers, liabilities, loans) follow.
+        const varianceP = window.apiClient.getBudgetVariance(window._bgSelectedId, _bgSelectedMonths());
+        const restP = Promise.all([
             window.apiClient.getBudgetLines(window._bgSelectedId),
             window.apiClient.getSpendingCategoryTree(),
             window.apiClient.getPortfolios(),
@@ -11618,26 +11662,41 @@ async function _refreshBudgetData() {
             window.apiClient.getNetworth().catch(() => ({ items: [] })),
             window.apiClient.getLoans().catch(() => []),
         ]);
+        // A failing variance is reported once (below), not also as an
+        // unhandled rejection of the lists.
+        restP.catch(() => {});
+        let variance;
+        try {
+            variance = await varianceP;
+        } catch (err) {
+            // No figures: the tiles say so instead of keeping their skeletons.
+            ['bgKpiPlanned', 'bgKpiActual', 'bgKpiVariance', 'bgKpiNet'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = '—';
+            });
+            const area = document.getElementById('bgVarianceArea');
+            if (area) area.innerHTML = `<div class="text-danger small">${esc(err.message)}</div>`;
+            throw err;
+        }
         window._bgVariance = variance;
+        _bgStatus('');
+        _renderBgKpis();
+        _renderBgVariance();
+        _renderBgTrendChart();
+        const [lines, tree, portfolios, networth, loans] = await restP;
         window._bgLines = lines;
         window._bgCategoryTree = tree;
         window._bgPortfolios = portfolios;
         window._bgLiabilities = ((networth && networth.items) || []).filter(i => i.is_liability);
         window._bgLoans = Array.isArray(loans) ? loans : [];
-        _bgStatus('');
-        _renderBgKpis();
-        _renderBgVariance();
         _renderBgLines();
         _wireBgLineTypeSelects();
         _wireBgLineLinkSelects();
         _renderBgCategoryDatalist();
         _renderBgPortfolioSelect();
-        _renderBgTrendChart();
         if (window.initTooltips) window.initTooltips();
     } catch (err) {
         _bgStatus(err.message, 'danger');
-        const area = document.getElementById('bgVarianceArea');
-        if (area) area.innerHTML = `<div class="text-danger small">${esc(err.message)}</div>`;
     }
 }
 
@@ -11879,9 +11938,9 @@ function _renderBgLines() {
             </td>
             <td class="text-muted small">${esc(line.notes || '')}</td>
             <td class="text-end text-nowrap">
-                <button class="btn btn-sm btn-link p-0 me-2" onclick="editBudgetLineAmount(${line.id})" title="Edit monthly amount"><i class="bi bi-pencil"></i></button>
-                <button class="btn btn-sm btn-link p-0 me-2" onclick="openBudgetOverrides(${line.id})" title="Per-month overrides"><i class="bi bi-calendar3"></i></button>
-                <button class="btn btn-sm btn-link p-0 text-danger" onclick="deleteBudgetLine(${line.id}, this)" title="Remove line"><i class="bi bi-trash"></i></button>
+                <button class="btn btn-sm btn-link p-0 me-2" onclick="editBudgetLineAmount(${line.id})" title="Edit monthly amount" aria-label="Edit amount of ${esc(_bgLabel(line.label))}"><i class="bi bi-pencil"></i></button>
+                <button class="btn btn-sm btn-link p-0 me-2" onclick="openBudgetOverrides(${line.id})" title="Per-month overrides" aria-label="Per-month overrides of ${esc(_bgLabel(line.label))}"><i class="bi bi-calendar3"></i></button>
+                <button class="btn btn-sm btn-link p-0 text-danger" onclick="deleteBudgetLine(${line.id}, this)" title="Remove line" aria-label="Remove line ${esc(_bgLabel(line.label))}"><i class="bi bi-trash"></i></button>
             </td>
         </tr>`;
     }).join('');
@@ -12124,8 +12183,8 @@ function _renderBgScenarios() {
                 <td class="text-end">${_bgEur(totals.investment)}</td>
                 <td class="text-end ${net < 0 ? 'text-danger' : ''}">${_bgEur(net)}</td>
                 <td class="text-end text-nowrap">
-                    ${budget.is_active ? '' : `<button class="btn btn-sm btn-link p-0 me-2" onclick="activateBudget(${budget.id})" title="Make active"><i class="bi bi-star"></i></button>`}
-                    <button class="btn btn-sm btn-link p-0 text-danger" onclick="deleteBudget(${budget.id})" title="Delete budget"><i class="bi bi-trash"></i></button>
+                    ${budget.is_active ? '' : `<button class="btn btn-sm btn-link p-0 me-2" onclick="activateBudget(${budget.id})" title="Make active" aria-label="Make ${esc(budget.name)} active"><i class="bi bi-star"></i></button>`}
+                    <button class="btn btn-sm btn-link p-0 text-danger" onclick="deleteBudget(${budget.id})" title="Delete budget" aria-label="Delete budget ${esc(budget.name)}"><i class="bi bi-trash"></i></button>
                 </td>
             </tr>`;
         }).join('');
@@ -14261,9 +14320,9 @@ function _renderBgPlanned(fc) {
         <td class="text-end text-nowrap ${r.amountClass}">${esc(r.amountText)}</td>
         <td>${r.status ? pfmTag(r.status.label, r.status.tone) : ''}</td>
         <td class="pe-3 text-end text-nowrap">
-            ${r.done ? '' : `<button type="button" class="btn btn-sm btn-link p-0 me-2 bg-plan-done" data-id="${Number(r.id)}" title="Mark done (it is now in your statements)" aria-label="Mark done"><i class="bi bi-check2-circle"></i></button>`}
-            <button type="button" class="btn btn-sm btn-link p-0 me-2 bg-plan-edit" data-id="${Number(r.id)}" title="Edit" aria-label="Edit"><i class="bi bi-pencil"></i></button>
-            <button type="button" class="btn btn-sm btn-link p-0 text-danger bg-plan-delete" data-id="${Number(r.id)}" title="Delete" aria-label="Delete"><i class="bi bi-trash"></i></button>
+            ${r.done ? '' : `<button type="button" class="btn btn-sm btn-link p-0 me-2 bg-plan-done" data-id="${Number(r.id)}" title="Mark done (it is now in your statements)" aria-label="Mark ${esc(r.description)} done"><i class="bi bi-check2-circle"></i></button>`}
+            <button type="button" class="btn btn-sm btn-link p-0 me-2 bg-plan-edit" data-id="${Number(r.id)}" title="Edit" aria-label="Edit ${esc(r.description)}"><i class="bi bi-pencil"></i></button>
+            <button type="button" class="btn btn-sm btn-link p-0 text-danger bg-plan-delete" data-id="${Number(r.id)}" title="Delete" aria-label="Delete ${esc(r.description)}"><i class="bi bi-trash"></i></button>
         </td>
     </tr>`).join('');
 }
@@ -15438,6 +15497,86 @@ async function initDashLayout() {
 }
 window.initDashLayout = initDashLayout;
 
+// ── Dashboard: load a block when it is shown ───────────────────────────────
+// A folded block ("Show N more sections"), a block switched off in Edit and
+// a block below the screen load their data only when they come into view
+// (400px early), so the first screen gets the server to itself. A block
+// whose cards are all hidden (its loader decides whether it shows at all)
+// loads at once.
+
+/**
+ * Run `load` once `el` is shown: not parked (env.isParked) and either empty
+ * (env.isEmpty, it takes no space, so its loader decides) or within 400px of
+ * the viewport. Watches the class attribute while parked. Without
+ * IntersectionObserver it loads at once. Returns { cancel(), done() }.
+ * env: { IntersectionObserver, MutationObserver, isParked(el), isEmpty(el) }.
+ */
+function pfmLoadWhenShown(el, load, env) {
+    const e = env || {};
+    const IO = 'IntersectionObserver' in e ? e.IntersectionObserver : window.IntersectionObserver;
+    const MO = 'MutationObserver' in e ? e.MutationObserver : window.MutationObserver;
+    const isParked = e.isParked || (x => x.classList.contains('dash-block-folded') || x.classList.contains('dash-block-off'));
+    const isEmpty = e.isEmpty || (() => false);
+    let fired = false;
+    let io = null;
+    let mo = null;
+    const stop = () => {
+        if (io) { io.disconnect(); io = null; }
+        if (mo) { mo.disconnect(); mo = null; }
+    };
+    const run = () => {
+        if (fired) return;
+        fired = true;
+        stop();
+        load();
+    };
+    const check = () => {
+        if (fired) return;
+        if (isParked(el)) {
+            if (io) { io.disconnect(); io = null; }
+            return;
+        }
+        if (!IO || isEmpty(el)) { run(); return; }
+        if (!io) {
+            io = new IO(entries => {
+                if (entries.some(en => en.isIntersecting)) run();
+            }, { rootMargin: '400px 0px' });
+            io.observe(el);
+        }
+    };
+    if (!el || (!MO && isParked(el))) { run(); return { cancel() {}, done: () => fired }; }
+    if (MO) {
+        mo = new MO(check);
+        mo.observe(el, { attributes: true, attributeFilter: ['class'] });
+    }
+    check();
+    return { cancel() { fired = true; stop(); }, done: () => fired };
+}
+window.pfmLoadWhenShown = pfmLoadWhenShown;
+
+// The pending block loads of the last Dashboard load; a new load (Refresh,
+// coming back to the page) cancels them and schedules its own.
+let _dashDeferred = [];
+
+function dashCancelDeferred() {
+    _dashDeferred.forEach(h => h.cancel());
+    _dashDeferred = [];
+}
+window.dashCancelDeferred = dashCancelDeferred;
+
+/** Load a Dashboard block's data (`fns`, each called once) when it is shown. */
+function dashLoadWhenShown(blockId, ...fns) {
+    const root = document.getElementById('dashBlocks');
+    const el = root ? root.querySelector(`:scope > .dash-block[data-block="${blockId}"]`) : null;
+    const load = () => fns.forEach(fn => {
+        try {
+            Promise.resolve(fn()).catch(err => console.error(`Dashboard ${blockId} failed:`, err));
+        } catch (err) { console.error(`Dashboard ${blockId} failed:`, err); }
+    });
+    _dashDeferred.push(pfmLoadWhenShown(el, load, { isEmpty: _dashBlockEmpty }));
+}
+window.dashLoadWhenShown = dashLoadWhenShown;
+
 // ── Dashboard: Net worth card ───────────────────────────────────────────────
 
 /**
@@ -16080,16 +16219,59 @@ function pfmMatchScore(query, text) {
     if (q.length < 3) return 0;
     let pos = -1;
     let gaps = 0;
+    let inOrder = true;
     for (const ch of q) {
         if (ch === ' ') continue;
         const next = t.indexOf(ch, pos + 1);
-        if (next < 0) return 0;
+        if (next < 0) { inOrder = false; break; }
         if (pos >= 0 && next > pos + 1) gaps += 1;
         pos = next;
     }
-    return Math.max(10, 40 - gaps * 5);
+    if (inOrder) return Math.max(10, 40 - gaps * 5);
+    // A typo, from four letters on: one wrong, missing, extra or swapped
+    // letter against a word or the start of a word ("strss", "mangae"); two
+    // from seven letters. Ranked below every real match.
+    if (q.length < 4 || /\s/.test(q)) return 0;
+    const allowed = q.length >= 7 ? 2 : 1;
+    let best = Infinity;
+    for (const w of words) {
+        best = Math.min(best, pfmTypoDistance(q, w, allowed),
+            pfmTypoDistance(q, w.slice(0, q.length), allowed));
+        if (best === 1) break;
+    }
+    return best <= allowed ? (best <= 1 ? 30 : 20) : 0;
 }
 window.pfmMatchScore = pfmMatchScore;
+
+// Edit distance between two strings where swapping two neighbouring letters
+// counts as one edit (optimal string alignment). Returns max + 1 as soon as
+// the distance must exceed `max` (default no limit).
+function pfmTypoDistance(a, b, max) {
+    const s = String(a || '');
+    const t = String(b || '');
+    const limit = max === undefined ? Infinity : max;
+    if (Math.abs(s.length - t.length) > limit) return limit + 1;
+    let prev2 = null;
+    let prev = Array.from({ length: t.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= s.length; i++) {
+        const cur = [i];
+        let rowMin = i;
+        for (let j = 1; j <= t.length; j++) {
+            const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+            let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+            if (prev2 && i > 1 && j > 1 && s[i - 1] === t[j - 2] && s[i - 2] === t[j - 1]) {
+                v = Math.min(v, prev2[j - 2] + 1);
+            }
+            cur.push(v);
+            if (v < rowMin) rowMin = v;
+        }
+        if (rowMin > limit) return limit + 1;
+        prev2 = prev;
+        prev = cur;
+    }
+    return Math.min(prev[t.length], limit + 1);
+}
+window.pfmTypoDistance = pfmTypoDistance;
 
 // Score of one palette item: every word of the query has to match the title
 // or the item's other words (group, symbol, keywords; those count less).
@@ -16109,7 +16291,7 @@ function pfmItemScore(query, item) {
 window.pfmItemScore = pfmItemScore;
 
 // Order palette items. Empty query: recently used first (most recent on top),
-// then the rest in their given order. A query: matches only, best first,
+// then the rest in their given order (assets and tabs only when recent). A query: matches only, best first,
 // a recent item winning a tie. At most `limit` items.
 function pfmPaletteRank(items, query, recent, limit) {
     const rec = Array.isArray(recent) ? recent : [];
@@ -16118,7 +16300,7 @@ function pfmPaletteRank(items, query, recent, limit) {
     const indexed = (items || []).map((item, i) => ({ item, i }));
     if (!String(query || '').trim()) {
         return indexed
-            .filter(x => x.item.kind !== 'asset' || recIdx(x.item.id) !== Infinity)
+            .filter(x => (x.item.kind !== 'asset' && x.item.kind !== 'tab') || recIdx(x.item.id) !== Infinity)
             .sort((a, b) => (recIdx(a.item.id) - recIdx(b.item.id)) || (a.i - b.i))
             .slice(0, max).map(x => x.item);
     }
@@ -16213,8 +16395,31 @@ function _paletteTypeLabel(type) {
     return label === raw ? sentenceCase(raw) : label;
 }
 
-// All palette items: pages, actions and (once loaded) assets.
-function pfmPaletteItems(pages, actions, assets) {
+// Palette items for the tabs inside pages: "Analytics › Stress Test". `tabs`
+// is [{page, tab (pane id), label}] (from the page's .nav-tabs, _cmdkTabs);
+// a tab of a page not in `pages`, without a label or seen twice is left out.
+function pfmTabItems(tabs, pages) {
+    const byPage = new Map((pages || []).map(p => [p.page, p]));
+    const seen = new Set();
+    const out = [];
+    (tabs || []).forEach(t => {
+        const page = t && byPage.get(t.page);
+        const label = String((t && t.label) || '').replace(/\s+/g, ' ').trim();
+        if (!page || !label || !t.tab) return;
+        const id = `tab:${t.page}:${t.tab}`;
+        if (seen.has(id)) return;
+        seen.add(id);
+        out.push({
+            id, kind: 'tab', title: `${page.title} › ${label}`, sub: page.group, icon: page.icon,
+            keys: null, extra: `${page.group} ${page.keywords || ''}`, page: t.page, tab: t.tab,
+        });
+    });
+    return out;
+}
+window.pfmTabItems = pfmTabItems;
+
+// All palette items: pages, actions, (once loaded) assets and page tabs.
+function pfmPaletteItems(pages, actions, assets, tabs) {
     const pageItems = (pages || []).map(p => ({
         id: 'page:' + p.page, kind: 'page', title: p.title, sub: p.group, icon: p.icon,
         keys: p.go ? ['g', p.go] : null, extra: `${p.group} ${p.keywords || ''}`, page: p.page,
@@ -16231,13 +16436,13 @@ function pfmPaletteItems(pages, actions, assets) {
             sub: `${a.symbol}${a.asset_type ? ' · ' + _paletteTypeLabel(a.asset_type) : ''}`,
             icon: 'bi-search', keys: null, extra: `${a.symbol} ${a.ticker || ''}`, symbol: a.symbol,
         }));
-    return pageItems.concat(actionItems, assetItems);
+    return pageItems.concat(pfmTabItems(tabs, pages), actionItems, assetItems);
 }
 window.pfmPaletteItems = pfmPaletteItems;
 
 // ── Palette and shortcut runtime (browser only) ────────────────────────────
 const PFM_RECENT_KEY = 'pfmPaletteRecent';
-const _cmdk = { el: null, keysEl: null, results: [], active: 0, returnFocus: null, assets: null, assetsLoading: false, pending: '', pendingTimer: null };
+const _cmdk = { el: null, keysEl: null, results: [], active: 0, returnFocus: null, assets: null, assetsLoading: false, tabs: null, pending: '', pendingTimer: null };
 
 function _cmdkIsMac() {
     const p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '';
@@ -16326,10 +16531,14 @@ window.pfmRunAction = pfmRunAction;
 
 function _cmdkRun(item) {
     if (!item) return;
-    closeCommandPalette(item.kind === 'page' || item.kind === 'asset' || item.kind === 'ask');
+    closeCommandPalette(item.kind === 'page' || item.kind === 'tab' || item.kind === 'asset' || item.kind === 'ask');
     if (item.kind !== 'ask') _cmdkRemember(item.id);
     if (item.kind === 'page') window.navigationManager.showPage(item.page);
-    else if (item.kind === 'asset') _cmdkOpenResearch(item.symbol);
+    else if (item.kind === 'tab') {
+        // Same as a ?page=&tab= link: the page, then its tab.
+        window.navigationManager.showPage(item.page, { tab: item.tab });
+        pfmShowTab(item.page, item.tab);
+    } else if (item.kind === 'asset') _cmdkOpenResearch(item.symbol);
     else if (item.kind === 'ask') openChatWithContext(item.question.slice(0, 60), item.question);
     else pfmRunAction(item.action);
 }
@@ -16344,8 +16553,8 @@ function _cmdkBuild() {
             <div class="pfm-cmdk-search">
                 <i class="bi bi-search" aria-hidden="true"></i>
                 <input id="pfmCmdkInput" type="text" role="combobox" aria-expanded="true"
-                       aria-controls="pfmCmdkList" aria-autocomplete="list" aria-label="Search pages, actions and assets"
-                       placeholder="Search pages, actions, assets…" autocomplete="off" spellcheck="false">
+                       aria-controls="pfmCmdkList" aria-autocomplete="list" aria-label="Search pages, tabs, actions and assets"
+                       placeholder="Search pages, tabs, actions, assets…" autocomplete="off" spellcheck="false">
                 <button type="button" class="btn-close pfm-cmdk-close" aria-label="Close" tabindex="-1"></button>
             </div>
             <ul id="pfmCmdkList" class="pfm-cmdk-list" role="listbox" aria-label="Results"></ul>
@@ -16431,7 +16640,7 @@ function _cmdkRender() {
     const list = document.getElementById('pfmCmdkList');
     const query = input.value;
     const mac = _cmdkIsMac();
-    const items = pfmPaletteItems(PFM_PAGES, PFM_ACTIONS, _cmdk.assets);
+    const items = pfmPaletteItems(PFM_PAGES, PFM_ACTIONS, _cmdk.assets, _cmdkTabs());
     const recent = _cmdkRecent();
     const q = query.trim();
     const view = pfmPaletteResults(pfmPaletteRank(items, query, recent, 40), query);
@@ -16457,6 +16666,29 @@ function _cmdkRender() {
     }
 }
 
+// The tabs of every page, read from the DOM once per palette opening: each
+// .nav-tabs button with a data-bs-target, its label without badges. A strip
+// marked data-cmdk-skip (a result's own tabs) and a hidden tab (Budget's
+// Overview and Edit while there is no budget) are left out. A page not
+// visited yet may still have its content hidden: its tabs count.
+function _cmdkTabs() {
+    if (_cmdk.tabs) return _cmdk.tabs;
+    const out = [];
+    PFM_PAGES.forEach(p => {
+        const root = document.getElementById(p.page + 'Page');
+        if (!root) return;
+        root.querySelectorAll('.nav-tabs:not([data-cmdk-skip]) [data-bs-toggle="tab"][data-bs-target^="#"]').forEach(btn => {
+            const item = btn.closest('.nav-item') || btn;
+            if (btn.classList.contains('d-none') || item.classList.contains('d-none') || btn.hidden || item.hidden) return;
+            const copy = btn.cloneNode(true);
+            copy.querySelectorAll('.badge, .visually-hidden, [aria-hidden="true"]').forEach(x => x.remove());
+            out.push({ page: p.page, tab: btn.getAttribute('data-bs-target').slice(1), label: copy.textContent });
+        });
+    });
+    _cmdk.tabs = out;
+    return out;
+}
+
 // Assets come from the light /assets list, fetched once per page load (a few
 // seconds after the app shows, or when the palette first opens); the list
 // redraws when they arrive. An empty answer (not logged in yet) is retried.
@@ -16480,6 +16712,7 @@ function openCommandPalette() {
     const input = document.getElementById('pfmCmdkInput');
     input.value = '';
     _cmdk.active = 0;
+    _cmdk.tabs = null;
     _cmdkRender();
     input.focus();
     _cmdkLoadAssets();

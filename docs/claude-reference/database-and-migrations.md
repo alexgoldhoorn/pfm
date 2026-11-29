@@ -14,6 +14,17 @@ connection per thread for the block (nested blocks reuse it; other threads get
 their own); a new connection re-reads the schema (~1.4 ms here), which adds up
 in read-heavy aggregates. Use it for read-mostly work such as
 `get_action_items`; writes inside it must still commit explicitly.
+`build_balance_sheet` and `compute_data_freshness` wrap themselves (on a real
+DB about 0.7 s → 0.05 s and 1.1 s → 0.05 s), so every caller (`/networth/`,
+`/networth/balance-sheet`, `/goals/summary`, progress, stress, action items)
+gets it. For a plain-`def` GET endpoint, `@reuses_connection`
+(`portf_server/dependencies.py`, placed under `@router.get`) runs the whole
+request in one connection; it finds the `db`/`database` argument by its
+`reuse_connection` method and refuses an `async def` (the connection belongs
+to the threadpool thread). Used on `/portfolios/values`, `/holdings`,
+`/movers`, `/analytics/progress`, `/allocate/next-euro` and `/action-items/`.
+Per-day replays use `positions.positions_by_day` (one chronological pass,
+same steps as `compute_positions`) instead of recomputing every prefix.
 
 Migration history (condensed — see `_migrate_to_vN` for full schema detail):
 - v5: `bookings` table (deposits/withdrawals); `tax` on `transactions`

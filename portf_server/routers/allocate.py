@@ -10,7 +10,7 @@ from portf_manager.services import allocator
 from portf_manager.services import deployable as dep
 
 from ..auth_middleware import APIKeyManager, require_api_key
-from ..dependencies import get_api_key_manager, get_database
+from ..dependencies import get_api_key_manager, get_database, reuses_connection
 from portf_manager.database import Database
 
 router = APIRouter()
@@ -85,6 +85,7 @@ def put_settings(
 
 
 @router.get("/next-euro")
+@reuses_connection
 def get_next_euro(
     amount: float | None = Query(None, ge=0),
     db: Database = Depends(get_database),

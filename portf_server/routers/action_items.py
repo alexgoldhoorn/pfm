@@ -23,7 +23,7 @@ from portf_manager.services.action_items import (
 )
 
 from ..auth_middleware import APIKeyManager, require_api_key
-from ..dependencies import get_api_key_manager, get_database
+from ..dependencies import get_api_key_manager, get_database, reuses_connection
 from portf_manager.database import Database
 
 router = APIRouter()
@@ -36,6 +36,7 @@ async def _auth(
 
 
 @router.get("/")
+@reuses_connection
 def list_action_items(
     status: Literal["open", "all"] = Query(
         "open",

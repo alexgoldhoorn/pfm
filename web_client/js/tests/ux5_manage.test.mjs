@@ -103,8 +103,8 @@ test("loan tables: every column has a place in the phone card", () => {
         rows: [{ month: "2026-05", scheduled_eur: 700, actual_eur: 750, difference_eur: 50, status: "differs" }] });
     assert.match(recon, /pfm-cardtable/);
     const periods = win.loanPeriodsHtml([{ id: 7, from_date: "2020-01-01", annual_rate_pct: 2.4, balance_eur: null, note: "fixed" }]);
-    assert.match(periods, /pfm-m-c3 pfm-m-span2"><button[^>]*aria-label="Edit period"/);
-    assert.match(periods, /aria-label="Delete period"/);
+    assert.match(periods, /pfm-m-c3 pfm-m-span2"><button[^>]*aria-label="Edit rate from [^"]+"/);
+    assert.match(periods, /aria-label="Delete rate from [^"]+"/);
     const monthly = win.loanMonthlyHtml([{ date: "2026-05-01", payment: 700, principal: 400, interest: 300, balance: 90000, paid: true }], "2026");
     assert.match(monthly, /pfm-cardtable/);
     assert.match(monthly, /data-m-label="Balance after"/);
