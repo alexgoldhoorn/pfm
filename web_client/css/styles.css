@@ -2490,3 +2490,13 @@ input[data-pfm-num] { font-variant-numeric: tabular-nums; }
     .pfm-import-preview .symbol-edit { width: 100% !important; max-width: 12rem; }
     .pfm-import-preview .pfm-m-c3 { white-space: nowrap; }
 }
+
+/* ==========================================================================
+   Critique 8 follow-ups (2026-11-30)
+   ========================================================================== */
+/* The return-windows table fits a phone: full width, no minimum, small
+   text and tight cell padding; cells may wrap. */
+@media (max-width: 575.98px) {
+    .pfm-perf-windows { width: 100%; min-width: 0; font-size: var(--pfm-fs-small); }
+    .pfm-perf-windows > :not(caption) > * > * { padding-inline: .25rem; white-space: normal; }
+}

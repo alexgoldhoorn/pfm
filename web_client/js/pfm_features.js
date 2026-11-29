@@ -1353,7 +1353,7 @@ function _aiRowHtml(item, isChild, grp) {
     // Selection box for bulk follow-up: open top-level entries only (a
     // group's children follow their group).
     const select = !isChild && !resolved
-        ? `<span class="pfm-check-hit ai-select"><input class="form-check-input" type="checkbox" data-ai-select="${esc(item.id)}"${_aiState.selected.has(item.id) ? ' checked' : ''} aria-label="Select: ${esc(item.title)}"></span>`
+        ? `<label class="pfm-check-hit ai-select"><input class="form-check-input" type="checkbox" data-ai-select="${esc(item.id)}"${_aiState.selected.has(item.id) ? ' checked' : ''} aria-label="Select: ${esc(item.title)}"></label>`
         : '';
     const inner = `
         <div class="${isChild ? 'py-2 border-bottom ' : 'card-body py-2 '}d-flex flex-wrap justify-content-between align-items-start gap-2">
@@ -17624,9 +17624,13 @@ function _cmdkTabs() {
     PFM_PAGES.forEach(p => {
         const root = document.getElementById(p.page + 'Page');
         if (!root) return;
-        root.querySelectorAll('.nav-tabs:not([data-cmdk-skip]) [data-bs-toggle="tab"][data-bs-target^="#"]').forEach(btn => {
+        // Tab strips are .nav-tabs, or .nav-pills for the grouped Analytics
+        // sub-tabs (round 9). A sub-tab hidden only because another group is
+        // open is still a destination: showing it switches the group.
+        root.querySelectorAll(':is(.nav-tabs, .nav-pills):not([data-cmdk-skip]) [data-bs-toggle="tab"][data-bs-target^="#"]').forEach(btn => {
             const item = btn.closest('.nav-item') || btn;
-            if (btn.classList.contains('d-none') || item.classList.contains('d-none') || btn.hidden || item.hidden) return;
+            const groupHidden = !!btn.closest('#analyticsTabs');
+            if (!groupHidden && (btn.classList.contains('d-none') || item.classList.contains('d-none') || btn.hidden || item.hidden)) return;
             const copy = btn.cloneNode(true);
             copy.querySelectorAll('.badge, .visually-hidden, [aria-hidden="true"]').forEach(x => x.remove());
             out.push({ page: p.page, tab: btn.getAttribute('data-bs-target').slice(1), label: copy.textContent });
