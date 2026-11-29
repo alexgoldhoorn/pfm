@@ -249,7 +249,8 @@ async function loadGoals() {
     _autofillGoalMonthlyFromCashflow();
     try {
         const data = await window.apiClient.getGoalsSummary();
-        const goals = Array.isArray(data.goals) ? data.goals : [];
+        // Rows waiting for Undo stay out (isPendingDelete, pfm_core.js).
+        const goals = withoutPendingDeletes('goal', Array.isArray(data.goals) ? data.goals : []);
         window._goalsCache = goals;
         if (!goals.length) {
             if (summaryEl) summaryEl.innerHTML = '';
@@ -401,6 +402,8 @@ window.deleteGoalRow = function(id, btn) {
     const g = (window._goalsCache || []).find(x => x.id === id);
     deferredDeleteRow(btn, {
         label: g && g.name ? `goal "${g.name}"` : 'goal',
+        kind: 'goal',
+        key: id,
         commit: () => window.apiClient.deleteGoal(id),
         onCommitted: () => loadGoals(),
     });
@@ -567,7 +570,7 @@ async function loadDecisions() {
     const status = f === 'due' ? 'open' : f;
     try {
         const data = await window.apiClient.getDecisions(status);
-        _decisionsState.items = Array.isArray(data.items) ? data.items : [];
+        _decisionsState.items = withoutPendingDeletes('decision', Array.isArray(data.items) ? data.items : []);
         _renderDecisions();
     } catch (err) {
         list.innerHTML = `<div class="py-3">${cardErrorHtml('decisions', err, () => loadDecisions())}</div>`;
@@ -647,12 +650,14 @@ function setupDecisionsPage() {
             } else if (act === 'delete') {
                 deferredDeleteRow(btn, {
                     label: d && d.title ? `decision "${d.title}"` : 'decision',
+                    kind: 'decision',
+                    key: id,
                     commit: () => window.apiClient.deleteDecision(id),
                     onCommitted: () => loadDecisions(),
                 });
             }
         } catch (err) {
-            notify('Error: ' + err.message, 'danger');
+            notify('Error: ' + errText(err), 'danger');
         }
     });
 
@@ -1222,7 +1227,7 @@ window.setActionItemStatus = async function(id, status, opts) {
         _renderActionItems();
         notify(status === 'open' ? 'Item reopened' : status === 'snoozed' ? `Snoozed for ${o.days} days` : 'Marked as checked', 'success');
     } catch (e) {
-        notify('Could not save: ' + e.message, 'danger');
+        notify('Could not save: ' + errText(e), 'danger');
     }
 };
 
@@ -1651,7 +1656,7 @@ async function handleSharedLaunch(kind) {
     try {
         shared = await takeSharedFile();
     } catch (e) {
-        notify('The shared file could not be read: ' + e.message, 'danger');
+        notify('The shared file could not be read: ' + errText(e), 'danger');
         return;
     }
     if (!shared) return;
@@ -1688,12 +1693,13 @@ async function handleSharedLaunch(kind) {
                 label: account.account_type === 'bank' ? 'Open Spending' : 'View transactions',
                 onClick: () => window.navigationManager.showPage(target),
             }];
+            addUndoImportAction(model, res && res.undo);
             showResultDialog(model);
             // The page underneath shows figures from before the import.
             window.navigationManager.showPage(window.navigationManager.currentPage);
             return;
         } catch (err) {
-            notify('Import failed: ' + err.message, 'danger');
+            notify('Import failed: ' + errText(err), 'danger');
         }
     }
 }
@@ -2761,7 +2767,7 @@ function setupChatPage() {
             } catch (err) {
                 btn.disabled = false;
                 btn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Import selected';
-                appendMessage('assistant', 'Save failed: ' + err.message);
+                appendMessage('assistant', 'Save failed: ' + errText(err) + '.');
             }
         });
 
@@ -2933,7 +2939,7 @@ function setupChatPage() {
             renderSessionsList();
         } catch (err) {
             hideTyping();
-            appendMessage('assistant', 'Error: ' + err.message, new Date().toISOString(), { error: true });
+            appendMessage('assistant', errSentence(err), new Date().toISOString(), { error: true });
         } finally {
             setBusy(false);
             inputEl.focus();
@@ -2966,7 +2972,7 @@ function setupChatPage() {
             }
         } catch (err) {
             hideTyping();
-            appendMessage('assistant', 'Extraction error: ' + err.message, new Date().toISOString(), { error: true });
+            appendMessage('assistant', 'Could not extract transactions: ' + errText(err) + '.', new Date().toISOString(), { error: true });
         } finally {
             setBusy(false);
         }
@@ -3021,7 +3027,7 @@ function setupChatPage() {
             });
             notify('Saved to Reports.', 'success');
         } catch (err) {
-            notify('Could not save the report: ' + err.message, 'danger');
+            notify('Could not save the report: ' + errText(err), 'danger');
         }
     }
 
@@ -3045,7 +3051,7 @@ function setupChatPage() {
                 window.navigationManager.showPage('reports');
             }
         } catch (err) {
-            notify('Could not write the report: ' + err.message, 'danger');
+            notify('Could not write the report: ' + errText(err), 'danger');
         } finally {
             writingReport = false;
             if (exportBtn) {
@@ -3205,7 +3211,7 @@ async function _reportsOpen(id) {
     try {
         _reportsShow(await window.apiClient.getReport(id));
     } catch (err) {
-        notify('Could not open the report: ' + err.message, 'danger');
+        notify('Could not open the report: ' + errText(err), 'danger');
     }
 }
 
@@ -3261,7 +3267,7 @@ function setupReportsPage() {
             await window.apiClient.updateReport(r.id, { title: title.replace(/\s+/g, ' ') });
             await loadReportsPage();
         } catch (err) {
-            notify('Could not rename the report: ' + err.message, 'danger');
+            notify('Could not rename the report: ' + errText(err), 'danger');
         }
     });
     byId('reportDelete').addEventListener('click', async () => {
@@ -3274,7 +3280,7 @@ function setupReportsPage() {
             _reportsState.current = null;
             await loadReportsPage();
         } catch (err) {
-            notify('Could not delete the report: ' + err.message, 'danger');
+            notify('Could not delete the report: ' + errText(err), 'danger');
         }
     });
     byId('reportMd').addEventListener('click', () => {
@@ -3365,19 +3371,37 @@ window.openEditTransaction = async function(id) {
 
 // Single-row deletes: the row goes at once with an Undo toast, the DELETE
 // follows when the toast runs out (deferredDeleteRow, pfm_core.js).
+// The label names the row (type, asset, date, amount), so two pending
+// deletes of the same asset get different Undo buttons.
 window.confirmDeleteTransaction = function(id, symbol, btn) {
+    const pm = window.pageManager;
+    const r = ((pm && pm._txAllRows) || []).find(x => !x.isBooking && String(x.id) === String(id));
+    const thing = r
+        ? `${txTypeLabel(r.transaction_type).toLowerCase()} ${r.symbol || symbol || ''}`.trim()
+        : (symbol ? `${symbol} transaction` : 'transaction');
     deferredDeleteRow(btn, {
-        label: symbol ? `${symbol} transaction` : 'transaction',
+        label: r ? undoLabel(thing, [Fmt.date(r.transaction_date), fmtPrice(r.total_amount, r.currency)]) : thing,
+        kind: 'transaction',
+        key: id,
         commit: () => window.apiClient.deleteTransaction(id),
         onCommitted: () => window.pageManager.loadTransactionsPage(),
+        // Undo after a filter change: re-render from the rows already loaded.
+        rerender: () => window.pageManager._renderFilteredTx(),
     });
 };
 
 window.confirmDeleteBooking = function(id, btn) {
+    const pm = window.pageManager;
+    const r = ((pm && pm._txAllRows) || []).find(x => x.isBooking && String(x.id) === String(id));
     deferredDeleteRow(btn, {
-        label: 'cash booking',
+        label: r
+            ? undoLabel(`cash ${String(r.transaction_type).toLowerCase() === 'deposit' ? 'deposit' : 'withdrawal'}`, [Fmt.date(r.transaction_date), fmtPrice(Math.abs(parseFloat(r.total_amount || 0)), r.currency)])
+            : 'cash booking',
+        kind: 'booking',
+        key: id,
         commit: () => window.apiClient.deleteBooking(id),
         onCommitted: () => window.pageManager.loadTransactionsPage(),
+        rerender: () => window.pageManager._renderFilteredTx(),
     });
 };
 
@@ -3518,7 +3542,7 @@ window.setAssetPrice = async function(id, symbol, currency) {
         await window.apiClient.setAssetPrice(id, price);
         window.pageManager.loadAssetsPage();
     } catch (e) {
-        notify('Error setting price: ' + e.message);
+        notify('Error setting price: ' + errText(e));
     }
 };
 
@@ -3547,7 +3571,7 @@ window.deletePortfolio = async function(id, name) {
         const filter = document.getElementById('txPortfolioFilter');
         if (filter) { filter.innerHTML = '<option value="">All Portfolios</option>'; }
     } catch (err) {
-        notify('Error deleting portfolio: ' + err.message);
+        notify('Error deleting portfolio: ' + errText(err));
     }
 };
 
@@ -3574,7 +3598,7 @@ window.clearPortfolioTransactions = async function(id, name) {
                 window.apiClient.baseURL + '/api/v1/export/backup',
                 'pfm-backup.db'
             );
-        } catch (err) { notify('Backup error: ' + err.message); }
+        } catch (err) { notify('Backup error: ' + errText(err)); }
     };
 
     confirmBtn.onclick = async () => {
@@ -3592,7 +3616,7 @@ window.clearPortfolioTransactions = async function(id, name) {
             window.showToast(`Deleted ${data.deleted} transaction${data.deleted !== 1 ? 's' : ''}${bkMsg} from ${name}.`, 'success');
             window.pageManager.loadPortfoliosPage();
         } catch (err) {
-            notify('Error clearing transactions: ' + err.message);
+            notify('Error clearing transactions: ' + errText(err));
             confirmBtn.disabled = false;
         }
     };
@@ -3710,7 +3734,7 @@ function setupImportExportPage() {
             filePreview.innerHTML = html;
             _wireImportSymbolSearch(filePreview);
         } catch (err) {
-            notify('Error parsing file: ' + err.message);
+            notify('Error parsing file: ' + errText(err));
         } finally {
             fileParseBtn.disabled = false;
             fileParseBtn.innerHTML = '<i class="bi bi-search me-1"></i>Parse file';
@@ -3728,7 +3752,10 @@ function setupImportExportPage() {
         const selectedDeps = Array.from(document.querySelectorAll('#ioFilePreview .file-dep-select:checked'))
             .map(cb => parsedFileDeposits[parseInt(cb.dataset.idx)]);
         const selectedBookings = _selectedBookings(document, '#ioFilePreview .file-bk-select', parsedFileBookings);
-        if (selected.length === 0 && selectedBookings.length === 0 && selectedDeps.length === 0) { notify('No data selected.'); return; }
+        if (selected.length === 0 && selectedBookings.length === 0 && selectedDeps.length === 0) {
+            notify(importNothingSelectedText(parsedFile, parsedFileBookings, parsedFileDeposits), 'info');
+            return;
+        }
         const missingDate = selected.filter(t => !t.date || !String(t.date).trim());
         if (missingDate.length > 0) {
             notify(`Please fill in a date for: ${missingDate.map(t => t.symbol || '(row)').join(', ')}`);
@@ -3742,7 +3769,7 @@ function setupImportExportPage() {
             showImportResult(result, { actions: [_VIEW_TX_ACTION] });
             fileShowStep1();
         } catch (err) {
-            notify('Error saving: ' + err.message);
+            notify('Error saving: ' + errText(err));
         } finally {
             fileSaveBtn.disabled = false;
             fileSaveBtn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Save selected';
@@ -3870,7 +3897,7 @@ function setupImportExportPage() {
                    <thead><tr><th></th><th>Date</th><th>Asset</th><th>Type</th><th>Qty</th><th>Price / Cur</th><th>Fees</th></tr></thead>
                    <tbody>${rows}</tbody></table></div>`;
         } catch (err) {
-            notify('Error extracting: ' + err.message);
+            notify('Error extracting: ' + errText(err));
         } finally {
             extractBtn.disabled = false;
             extractBtn.innerHTML = '<i class="bi bi-magic me-1"></i>Extract';
@@ -3927,7 +3954,7 @@ function setupImportExportPage() {
             textarea.value = '';
             if (_ioDataTabLoaded) loadBookings(); else _ioDataTabLoaded = false;
         } catch (err) {
-            notify('Error saving: ' + err.message);
+            notify('Error saving: ' + errText(err));
         } finally {
             textSaveBtn.disabled = false;
             textSaveBtn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Save selected';
@@ -3982,18 +4009,18 @@ function setupImportExportPage() {
             const qs = selectedIds.map(id => `portfolio_id=${encodeURIComponent(id)}`).join('&');
             const url = window.apiClient.baseURL + '/api/v1/export/csv' + (qs ? '?' + qs : '');
             await window.apiClient.downloadBlob(url, 'transactions.csv');
-        } catch (err) { notify('Export error: ' + err.message); }
+        } catch (err) { notify('Export error: ' + errText(err)); }
     });
     if (ioPdtBtn) ioPdtBtn.addEventListener('click', async () => {
         try {
             await window.apiClient.downloadBlob(window.apiClient.baseURL + '/api/v1/export/pdt', 'portfolio_pdt.xlsx');
-        } catch (err) { notify('Export error: ' + err.message); }
+        } catch (err) { notify('Export error: ' + errText(err)); }
     });
     const ioBackupBtn = document.getElementById('ioExportBackupBtn');
     if (ioBackupBtn) ioBackupBtn.addEventListener('click', async () => {
         try {
             await window.apiClient.downloadBlob(window.apiClient.baseURL + '/api/v1/export/backup', 'pfm-backup.db');
-        } catch (err) { notify('Backup error: ' + err.message); }
+        } catch (err) { notify('Backup error: ' + errText(err)); }
     });
     const ioRestoreBtn = document.getElementById('ioRestoreBackupBtn');
     if (ioRestoreBtn) {
@@ -4097,7 +4124,7 @@ function setupImportExportPage() {
                     platformExportWarning.classList.remove('d-none');
                 }
             } catch (err) {
-                notify('Platform export error: ' + err.message);
+                notify('Platform export error: ' + errText(err));
             } finally {
                 platformExportBtn.disabled = false;
             }
@@ -5803,7 +5830,7 @@ function setupForecastPage() {
                 notify(`Scenario "${sc.name}" deleted.`, 'success');
             }
         } catch (e) {
-            notify(e.message, 'danger');
+            notify(errSentence(e), 'danger');
         }
     }
 
@@ -6384,7 +6411,7 @@ async function loadNextEuroCard(opts) {
         if (copy) copy.addEventListener('click', async () => {
             if (!_neLastSummary) return;
             try { await _neCopyText(_neLastSummary); notify('Copied for chat', 'success'); }
-            catch (e) { notify('Could not copy: ' + e.message, 'error'); }
+            catch (e) { notify('Could not copy: ' + errText(e), 'error'); }
         });
         const form = document.getElementById('neSettingsForm');
         if (form) form.addEventListener('submit', async (ev) => {
@@ -6409,7 +6436,7 @@ async function loadNextEuroCard(opts) {
                 _neShowProposal();
             } catch (e) {
                 if (err) err.textContent = e.message;
-                notify(e.message, 'danger');
+                notify(errSentence(e), 'danger');
             }
         });
     }
@@ -6737,6 +6764,8 @@ async function loadCapsCard() {
     if (help) help.setAttribute('title', (window.METRIC_HELP || {}).positionCaps || '');
     try {
         const st = await window.apiClient.getCapStatus();
+        // Rows waiting for Undo stay out (isPendingDelete, pfm_core.js).
+        if (st && Array.isArray(st.caps)) st.caps = withoutPendingDeletes('cap', st.caps);
         body.innerHTML = capsTableHtml(st);
         const asOf = document.getElementById('capsAsOf');
         if (asOf) asOf.textContent = st.as_of ? 'as of ' + Fmt.date(st.as_of) : '';
@@ -6756,6 +6785,8 @@ async function loadCapsCard() {
             const capId = b.dataset.capDel;
             deferredDeleteRow(b, {
                 label: row && row.key ? `cap on ${row.key}` : 'cap',
+                kind: 'cap',
+                key: capId,
                 commit: () => window.apiClient.deleteCap(capId),
                 onCommitted: () => loadCapsCard(),
             });
@@ -6945,7 +6976,7 @@ function setupRebalanceForm() {
             await window.apiClient.setRebalanceTargets(targets);
             await loadRebalanceAnalysis();
         } catch (err) {
-            notify('Error saving targets: ' + err.message);
+            notify('Error saving targets: ' + errText(err));
         } finally {
             if (btn) { btn.disabled = false; btn.innerHTML = orig; }
         }
@@ -7469,12 +7500,12 @@ function setupExportButtons() {
     if (csvBtn) csvBtn.addEventListener('click', async () => {
         try {
             await window.apiClient.downloadBlob(window.apiClient.baseURL + '/api/v1/export/csv', 'transactions.csv');
-        } catch (err) { notify('Export error: ' + err.message); }
+        } catch (err) { notify('Export error: ' + errText(err)); }
     });
     if (pdtBtn) pdtBtn.addEventListener('click', async () => {
         try {
             await window.apiClient.downloadBlob(window.apiClient.baseURL + '/api/v1/export/pdt', 'portfolio_pdt.xlsx');
-        } catch (err) { notify('Export error: ' + err.message); }
+        } catch (err) { notify('Export error: ' + errText(err)); }
     });
 }
 
@@ -8292,7 +8323,7 @@ function setupResearchPage() {
             const url = window.apiClient.baseURL + `/api/v1/research/${encodeURIComponent(R.symbol)}/report?format=md&download=true`;
             await window.apiClient.downloadBlob(url, `research_${esc(R.symbol)}_${new Date().toISOString().slice(0, 10)}.md`);
         } catch (e) {
-            notify('Could not generate report: ' + (e.message || e));
+            notify('Could not generate report: ' + errText(e));
         } finally { btn.disabled = false; btn.innerHTML = orig; }
     });
 
@@ -8729,7 +8760,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const url = window.apiClient.baseURL + `/api/v1/analytics/tax-report/pdf?year=${encodeURIComponent(year)}`;
                 await window.apiClient.downloadBlob(url, `irpf_tax_report_${year}.pdf`);
             } catch (err) {
-                notify('Failed to download tax report PDF: ' + err.message);
+                notify('Failed to download tax report PDF: ' + errText(err));
             } finally {
                 anTaxReportPdfBtn.disabled = false;
             }
@@ -8758,7 +8789,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const inst = modalEl && bootstrap.Modal.getInstance(modalEl);
                 if (inst) inst.hide();
             } catch (err) {
-                notify('Failed to generate report: ' + err.message);
+                notify('Failed to generate report: ' + errText(err));
             } finally {
                 prDownloadBtn.disabled = false;
                 prDownloadBtn.innerHTML = origHtml;
@@ -9326,7 +9357,7 @@ async function loadSpendingPage() {
                 }
             } catch (err) {
                 if (status) { status.className = 'small text-danger mb-2'; status.textContent = 'Error: ' + err.message; }
-                else notify('Error: ' + err.message);
+                else notify('Error: ' + errText(err));
             }
             rescanBtn.disabled = false;
         });
@@ -9350,7 +9381,7 @@ async function loadSpendingPage() {
                 }
             } catch (err) {
                 if (status) { status.className = 'small text-danger mb-2'; status.textContent = 'Error: ' + err.message; }
-                else notify('Error: ' + err.message);
+                else notify('Error: ' + errText(err));
             }
             rescanCatBtn.disabled = false;
         });
@@ -10091,7 +10122,8 @@ async function _fetchAndRenderSpendingTable() {
         _spDisableTableActions();
         return;
     }
-    const rows = result.items || [];
+    // Rows waiting for Undo stay out (isPendingDelete, pfm_core.js).
+    const rows = withoutPendingDeletes('spending', result.items || []);
     window._spendingAllRows = rows;
 
     if (tbody) {
@@ -10392,16 +10424,24 @@ async function _commitSpCategoryEdit(row, rawValue, cell) {
     // every other row's checked checkbox).
     if (!category || category === row.category) { cell.innerHTML = spCategoryCellInnerHtml(row); return; }
     if (!(await _warnIfSimilarCategory(category))) { cell.innerHTML = spCategoryCellInnerHtml(row); return; }
+    const previous = row.category;
     try {
         await window.apiClient.updateSpendingCategory(row.id, category);
     } catch (err) {
         // A real failure did reach the server and nothing changed there, so a
         // full refetch (and the bulk-selection reset that comes with it) is an
         // acceptable cost here — unlike the cancel/no-op paths above.
-        notify('Error: ' + err.message, 'danger');
+        notify('Could not change the category: ' + errText(err), 'danger');
         await _fetchAndRenderSpendingTable();
         return;
     }
+    // Saved on blur: Undo writes the previous category back.
+    pfmUndoChangeToast({
+        message: `Category of "${row.description || 'transaction'}" is now ${spCategoryLabel(category)}`,
+        what: `category ${spCategoryLabel(previous)}`,
+        restore: () => window.apiClient.updateSpendingCategory(row.id, previous),
+        after: () => _refreshSpendingData(),
+    });
     await _refreshSpendingData();
     await _offerRuleForMerchant(row, category);
 }
@@ -10505,7 +10545,7 @@ function _wireSpBulkActions() {
                 }
             } catch (err) {
                 if (status) { status.className = 'small text-danger px-3 pt-2'; status.textContent = 'Error: ' + err.message; }
-                else notify('Error: ' + err.message);
+                else notify('Error: ' + errText(err));
             }
             applyRulesBtn.disabled = false;
         });
@@ -10553,7 +10593,11 @@ function _wireSpBulkActions() {
                 const cb = document.querySelector(`#spTxBody .sp-row-check[data-id="${id}"]`);
                 const row = (window._spendingAllRows || []).find(r => r.id === id);
                 deferredDeleteRow(cb, {
-                    label: row && row.description ? `transaction "${row.description}"` : 'bank transaction',
+                    label: row && row.description
+                        ? undoLabel(`transaction "${row.description}"`, [Fmt.date(row.date), Fmt.money(row.amount, row.currency || 'EUR', 2)])
+                        : 'bank transaction',
+                    kind: 'spending',
+                    key: id,
                     commit: () => window.apiClient.deleteSpendingTransaction(id),
                     onCommitted: () => _refreshSpendingData(),
                 });
@@ -10619,7 +10663,7 @@ function _wireSpBulkActions() {
                         : `${window._spSuggestGroups.length} ${pluralWord(window._spSuggestGroups.length, 'suggestion')} ready for review below.`;
                 }
             } catch (err) {
-                if (status) { status.className = 'small text-danger px-3 pt-2'; status.textContent = err.message; }
+                if (status) { status.className = 'small text-danger px-3 pt-2'; status.textContent = 'Could not get suggestions: ' + errText(err) + '.'; }
             }
             suggestBtn.disabled = false;
         });
@@ -10738,7 +10782,8 @@ async function _applySpSuggestions() {
 
 window._spRulesSortState = window._spRulesSortState || { key: null, dir: 'asc' };
 
-function _renderSpendingRules(rules) {
+function _renderSpendingRules(allRules) {
+    const rules = withoutPendingDeletes('spending-rule', allRules || []);
     window._spRulesData = rules;
     const st = window._spRulesSortState;
     const sorted = st.key ? [...rules].sort((a, b) => {
@@ -10861,7 +10906,7 @@ function _wireEssentiality() {
             try {
                 await _saveEssentiality(sel.dataset.catName, sel.value);
             } catch (err) {
-                notify('Could not save: ' + err.message, 'danger');
+                notify('Could not save: ' + errText(err), 'danger');
                 _renderCategoriesList(window._spCategoriesListData || []);
             }
         });
@@ -10891,7 +10936,7 @@ async function _suggestEssentiality() {
         }
         _renderEssentialPanel(panel, items);
     } catch (err) {
-        notify('Could not get suggestions: ' + err.message, 'danger');
+        notify('Could not get suggestions: ' + errText(err), 'danger');
     } finally {
         btn.disabled = false;
         btn.innerHTML = label;
@@ -10935,7 +10980,7 @@ function _renderEssentialPanel(panel, items) {
         let saved = 0;
         for (const c of chosen) {
             try { await _saveEssentiality(c.name, c.value); saved++; } catch (err) {
-                notify(`Could not save "${c.name}": ${err.message}`, 'danger');
+                notify(`Could not save "${c.name}": ${errText(err)}`, 'danger');
             }
         }
         panel.style.display = 'none';
@@ -11010,7 +11055,7 @@ window.mergeSpendingCategories = async function (pairIndex, keepIdx) {
     try {
         await window.apiClient.renameSpendingCategory(loser, winner);
     } catch (err) {
-        notify('Error: ' + err.message);
+        notify('Error: ' + errText(err));
     }
     await _refreshSpendingData();
 };
@@ -11070,7 +11115,7 @@ window.editSpendingCategory = function (id) {
                 await window.apiClient.reparentSpendingCategory(newName || originalName, newParent);
             }
         } catch (err) {
-            notify('Error: ' + err.message);
+            notify('Error: ' + errText(err));
         }
         await _refreshSpendingData();
     };
@@ -11091,6 +11136,8 @@ window.deleteSpendingRule = function (id, btn) {
     const rule = (window._spRulesData || []).find(r => r.id === id);
     deferredDeleteRow(btn, {
         label: rule && rule.pattern ? `rule "${rule.pattern}"` : 'rule',
+        kind: 'spending-rule',
+        key: id,
         commit: () => window.apiClient.deleteSpendingRule(id),
         onCommitted: () => _refreshSpendingData(),
     });
@@ -11421,7 +11468,7 @@ function _wireSpendingImportModal(ids) {
                 });
                 _renderSpImportPreview(preview_, ids);
                 status.textContent = 'Suggestions applied — review and edit before saving.';
-            } catch (err) { status.textContent = err.message; }
+            } catch (err) { status.textContent = 'Could not get suggestions: ' + errText(err) + '.'; }
         });
     }
     if (saveBtn && !saveBtn.dataset.wired) {
@@ -12009,7 +12056,8 @@ async function _refreshBudgetData() {
             return;
         }
         const [lines, tree, portfolios, networth, loans] = rest;
-        window._bgLines = lines;
+        // Rows waiting for Undo stay out (isPendingDelete, pfm_core.js).
+        window._bgLines = withoutPendingDeletes('budget-line', lines);
         window._bgCategoryTree = tree;
         window._bgPortfolios = portfolios;
         window._bgLiabilities = ((networth && networth.items) || []).filter(i => i.is_liability);
@@ -12661,6 +12709,8 @@ function deleteBudgetLine(lineId, btn) {
     const budgetId = window._bgSelectedId;
     deferredDeleteRow(btn, {
         label: line ? `budget line "${_bgLabel(line.label)}"` : 'budget line',
+        kind: 'budget-line',
+        key: lineId,
         commit: () => window.apiClient.deleteBudgetLine(budgetId, lineId),
         onCommitted: () => _refreshBudgetData(),
     });
@@ -12691,10 +12741,23 @@ function editBudgetLineAmount(lineId) {
             await _refreshBudgetData();
             return;
         }
+        const budgetId = window._bgSelectedId;
+        const line = (window._bgLines || []).find(l => l.id === lineId);
+        const before = parseFloat(original);
         try {
-            await window.apiClient.updateBudgetLine(window._bgSelectedId, lineId, { monthly_amount: value });
+            await window.apiClient.updateBudgetLine(budgetId, lineId, { monthly_amount: value });
+            // Saved on blur: Undo writes the previous amount back.
+            if (Number.isFinite(before)) {
+                const name = line ? `"${_bgLabel(line.label)}"` : 'budget line';
+                pfmUndoChangeToast({
+                    message: `${name}: ${Fmt.money(before, 'EUR', 2)} → ${Fmt.money(value, 'EUR', 2)} a month`,
+                    what: `${Fmt.money(before, 'EUR', 2)} for ${name}`,
+                    restore: () => window.apiClient.updateBudgetLine(budgetId, lineId, { monthly_amount: before }),
+                    after: () => _refreshBudgetData(),
+                });
+            }
         } catch (err) {
-            _bgStatus(err.message, 'danger');
+            _bgStatus('Could not save the amount: ' + errText(err) + '.', 'danger');
         }
         await _refreshBudgetData();
     };
@@ -14068,7 +14131,7 @@ async function _spAnomalyAction(button) {
         }
     } catch (err) {
         button.disabled = false;
-        notify('Could not save: ' + err.message, 'danger');
+        notify('Could not save: ' + errText(err), 'danger');
     }
 }
 
@@ -14207,7 +14270,7 @@ async function _spQueueApply(button) {
         await _refreshSpendingData();
     } catch (err) {
         button.disabled = false;
-        notify('Could not classify: ' + err.message, 'danger');
+        notify('Could not classify: ' + errText(err), 'danger');
     }
 }
 
@@ -14400,7 +14463,7 @@ function _wireSpOneOff() {
                 await _fetchAndRenderSpendingTable();
             } catch (err) {
                 btn.disabled = false;
-                notify('Could not save: ' + err.message, 'danger');
+                notify('Could not save: ' + errText(err), 'danger');
             }
         });
     }
@@ -14644,7 +14707,8 @@ function _renderBgFcWhatIf(fc) {
 function _renderBgPlanned(fc) {
     const body = document.getElementById('bgPlanBody');
     if (!body) return;
-    const rows = plannedItemsModel(window._bgFc.planned, fc);
+    // Rows waiting for Undo stay out (isPendingDelete, pfm_core.js).
+    const rows = plannedItemsModel(withoutPendingDeletes('planned-item', window._bgFc.planned), fc);
     if (!rows.length) {
         body.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">Nothing planned. Add a one-off expense or income you know is coming (a trip, a repair, a bonus).</td></tr>';
         return;
@@ -14713,7 +14777,9 @@ async function _bgPlanAction(button) {
             await loadCashflowForecast();
         } else if (button.classList.contains('bg-plan-delete')) {
             deferredDeleteRow(button, {
-                label: `planned item "${item.description}"`,
+                label: undoLabel(`planned item "${item.description}"`, [Fmt.date(item.date)]),
+                kind: 'planned-item',
+                key: id,
                 commit: () => window.apiClient.deletePlannedItem(id),
                 onCommitted: () => loadCashflowForecast(),
             });
@@ -15099,7 +15165,7 @@ async function loadNetworthHistory() {
             notify(`Snapshot stored for ${Fmt.date(snap.snapshot_date)}`, 'success');
             await loadNetworthHistory();
         } catch (err) {
-            notify('Could not store a snapshot: ' + err.message, 'danger');
+            notify('Could not store a snapshot: ' + errText(err), 'danger');
         } finally {
             if (btn) btn.disabled = false;
         }
@@ -15211,7 +15277,7 @@ async function _spRecurringResolve(action, portfolioId, merchant) {
         }
         await _loadSpRecurring();
     } catch (err) {
-        notify('Could not save: ' + err.message, 'danger');
+        notify('Could not save: ' + errText(err), 'danger');
     }
 }
 
@@ -15412,8 +15478,8 @@ async function _mcClose(force) {
         notify(`${Fmt.month(_mc.month, { long: true })} closed`, 'success');
         _renderMonthClose(state);
     } catch (err) {
-        if (err.status === 409) notify(`${Fmt.month(_mc.month, { long: true })} is not ready to close: ${err.message}. Use "Close anyway" to close it regardless.`, 'warning');
-        else notify('Could not close the month: ' + err.message, 'danger');
+        if (err.status === 409) notify(`${Fmt.month(_mc.month, { long: true })} is not ready to close: ${errText(err)}. Use "Close anyway" to close it regardless.`, 'warning');
+        else notify('Could not close the month: ' + errText(err), 'danger');
     }
 }
 
@@ -15440,7 +15506,7 @@ function _wireBgMonthClose() {
             notify(`${Fmt.month(_mc.month, { long: true })} reopened`, 'success');
             await loadMonthClose();
         } catch (err) {
-            notify('Could not reopen: ' + err.message, 'danger');
+            notify('Could not reopen: ' + errText(err), 'danger');
         }
     });
     wire('bgMcReport', 'click', e => {
@@ -15793,7 +15859,7 @@ async function _dashLayoutSave() {
     try {
         await window.apiClient.saveDashboardLayout(layout);
     } catch (err) {
-        notify('Could not save the dashboard layout: ' + err.message, 'danger');
+        notify('Could not save the dashboard layout: ' + errText(err), 'danger');
     }
 }
 

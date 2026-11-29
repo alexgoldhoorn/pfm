@@ -2329,3 +2329,15 @@ span.pfm-card-error { font-size: inherit; }
 /* Goal names and "readiness" in the Dashboard Goals card: a 24px hit area
    from padding on the inline link, so the line does not grow. */
 #dashGoalsArea a { padding-block: .3rem; }
+
+/* === Round 9, flows: import preview on a phone, Undo import ==============
+   The broker import preview (.pfm-import-preview, a .pfm-cardtable) turns
+   each row into a card below 576px instead of scrolling sideways: the tick
+   box on the left, asset / date / type in the middle, quantity, price and
+   fees on the right. Dates never wrap. */
+.pfm-import-preview .pfm-date { white-space: nowrap; }
+@media (max-width: 575.98px) {
+    .pfm-import-preview { --pfm-m-cols: auto minmax(0, 1fr) auto; }
+    .pfm-import-preview .symbol-edit { width: 100% !important; max-width: 12rem; }
+    .pfm-import-preview .pfm-m-c3 { white-space: nowrap; }
+}

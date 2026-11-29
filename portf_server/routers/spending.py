@@ -10,7 +10,7 @@ different dedup + transfer semantics.
 import json
 import logging
 import threading
-from typing import Callable, Dict, List, Literal, Optional
+from typing import Any, Callable, Dict, List, Literal, Optional
 
 from fastapi import (
     APIRouter,
@@ -27,7 +27,9 @@ from pydantic import BaseModel, Field
 
 from portf_manager.parsers.generic_bank_csv_parser import parse_generic_bank_csv
 from portf_manager.parsers.aeb43_parser import looks_like_aeb43, parse_aeb43
+from portf_manager.services import import_undo
 from portf_manager.services.balance_check import find_balance_breaks
+from portf_manager.services.import_undo import ImportBatch
 from portf_manager.services.own_accounts import (
     clean_patterns,
     load_patterns,
@@ -142,6 +144,9 @@ class SpendingSaveResponse(BaseModel):
     # stay; ``settle_error`` says why). Always True on a normal save.
     transfers_settled: bool = True
     settle_error: Optional[str] = None
+    # The batch "Undo import" removes (import_undo.summary): None when the
+    # save wrote nothing.
+    undo: Optional[Dict[str, Any]] = None
 
 
 class SpendingTransactionResponse(BaseModel):
@@ -506,6 +511,7 @@ def _save_rows(
     rows,
     duplicate_action: str,
     strict: bool = False,
+    batch: Optional[ImportBatch] = None,
 ) -> SpendingSaveResponse:
     """Save spending rows, honoring ``duplicate_action``, then link transfers.
 
@@ -520,6 +526,9 @@ def _save_rows(
             settling failure keeps the rows and is reported in the response
             (``transfers_settled`` False). Meant for ``duplicate_action``
             ``add``, where every saved row is a new one.
+        batch: When given, records the rows created and the previous state
+            of every existing row changed (overwritten duplicates, the far
+            leg of a linked transfer), for "Undo import".
 
     Raises:
         _ImportAborted: ``strict`` and a row failed.
@@ -555,6 +564,11 @@ def _save_rows(
                     # A transfer keeps its category and transfer fields: the
                     # "Transfer" category and the flag must stay in agreement.
                     current = db.get_spending_transaction(existing["id"]) or {}
+                    if batch is not None:
+                        prev_state = import_undo.spending_state(current)
+                        batch.changed_spending(
+                            existing["id"], prev_state, prev_state, overwritten=True
+                        )
                     if not current.get("is_transfer"):
                         new_category = _resolve_row_category(row)
                         fields: dict = {"category": new_category}
@@ -585,6 +599,8 @@ def _save_rows(
                 )
             saved += 1
             saved_ids.append(new_id)
+            if batch is not None:
+                batch.created_spending(db, new_id)
             saved_dates.append(str(row.date)[:10])
             ccy = (row.currency or "EUR").upper()
             bucket = money_in if row.amount > 0 else money_out
@@ -600,6 +616,13 @@ def _save_rows(
     transfers_linked = 0
     transfers_settled = True
     settle_error = None
+    # Existing rows settling may link to the new ones: their state before,
+    # for "Undo import".
+    unlinked_before = (
+        import_undo.unlinked_spending_states(db)
+        if batch is not None and saved_ids
+        else {}
+    )
     if saved_ids:
         if strict:
             try:
@@ -611,6 +634,16 @@ def _save_rows(
                 logger.warning(f"Transfer settling failed after import: {e}")
         else:
             transfers_linked = settle_transfers(db, saved_ids)["linked"]
+    if batch is not None:
+        # The overwritten rows' state after the overwrite and settling, so an
+        # undo can tell a later hand edit from the import's own change.
+        for change in batch.spending_changes:
+            change["after"] = import_undo.spending_state(
+                db.get_spending_transaction(change["id"])
+            )
+        import_undo.record_linked_rows(
+            db, batch, "spending", [r["id"] for r in batch.spending], unlinked_before
+        )
 
     # Summary-only lookups: never fail a save because of them.
     account_name = None
@@ -673,13 +706,23 @@ def _rollback_import(db, saved_ids: List[int], reason: str) -> None:
 
 
 @router.post("/save", response_model=SpendingSaveResponse)
-async def save_spending_transactions(
+def save_spending_transactions(
     body: SpendingSaveRequest,
     db: Database = Depends(get_database),
     api_key_info: dict = Depends(_auth),
 ):
-    """Save previewed spending rows, honoring duplicate_action, then auto-link transfers."""
-    return _save_rows(db, body.account_portfolio_id, body.rows, body.duplicate_action)
+    """Save previewed spending rows, honoring duplicate_action, then auto-link transfers.
+
+    The response's ``undo`` names the batch ``POST /import/undo/{batch_id}``
+    removes again (None when nothing was written).
+    """
+    with _IMPORT_LOCK:
+        batch = ImportBatch("bank")
+        resp = _save_rows(
+            db, body.account_portfolio_id, body.rows, body.duplicate_action, batch=batch
+        )
+        resp.undo = batch.save(db)
+        return resp
 
 
 @router.post("/import-file", response_model=dict)
@@ -708,7 +751,9 @@ async def import_statement_file(
 
     Returns:
         ``{parsed, imported, duplicates, uncategorized, date_from, date_to,
-        data_through, balance_check, transfers_settled, warnings}``.
+        data_through, balance_check, transfers_settled, warnings, undo}``;
+        ``undo`` is the batch ``POST /import/undo/{batch_id}`` removes again
+        (None when nothing was written).
     """
     portfolio = db.get_portfolio(portfolio_id)
     if not portfolio or portfolio.get("account_type") != "bank":
@@ -736,6 +781,7 @@ def _import_statement(db, portfolio_id: int, content: bytes) -> dict:
     checked, breaks = _balance_breaks(db, portfolio_id, result)
     # "add": the duplicates were already dropped against what was stored
     # before, so twins inside the file are both kept.
+    batch = ImportBatch("bank")
     try:
         saved = _save_rows(
             db,
@@ -743,6 +789,7 @@ def _import_statement(db, portfolio_id: int, content: bytes) -> dict:
             [r for r in preview if not r.is_duplicate],
             "add",
             strict=True,
+            batch=batch,
         )
     except _ImportAborted as e:
         raise HTTPException(
@@ -786,6 +833,8 @@ def _import_statement(db, portfolio_id: int, content: bytes) -> dict:
         "balance_check": balance_check,
         "transfers_settled": saved.transfers_settled,
         "warnings": warnings,
+        # "Undo import" (import_undo.summary), None when nothing was written
+        "undo": batch.save(db),
     }
 
 

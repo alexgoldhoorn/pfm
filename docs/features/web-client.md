@@ -1496,6 +1496,52 @@ moved/collapsed forms listed here.
   commit message for before/after time to first figure, settled time and
   layout shift.
 
+## Write flows: delete race, Undo import, error words (round 9, 2026-11-29)
+
+- **Rows pending deletion stay out of every re-render.** Each
+  `deferredDeleteRow` caller passes `kind` and `key` (the row id; the
+  watchlist uses the symbol, valuations the portfolio id). The queue
+  (`createDeferredDeleteQueue`) holds `kind:key` while the row waits for
+  Undo, while its DELETE is in flight and until the reload after it ran
+  (`isPending`). `isPendingDelete(kind, id)` / `withoutPendingDeletes(kind,
+  rows, idOf)` (pfm_core.js) are what the renderers of all 16 kinds use:
+  `transaction`, `booking` (`_renderFilteredTx`), `goal`, `decision`, `cap`,
+  `spending`, `spending-rule`, `budget-line`, `planned-item`,
+  `retirement-income`, `valuation`, `networth-item`, `cashflow`, `deposit`,
+  `watchlist`, `rate-period`. Before, changing the type filter within 8 s
+  brought a deleted transaction back, and deleting it again sent a second
+  DELETE whose 404 showed "Could not delete … It is back in the list".
+  **A 404 on the DELETE now counts as deleted.** When the list was
+  re-rendered meanwhile (the hidden row is gone from the page), Undo or a
+  failed DELETE re-renders it with `opts.rerender` (default `onCommitted`).
+- **Undo labels name the row**: `undoLabel(thing, details)` →
+  `buy EXCO (05/01/2026, €1,000)`, so two pending deletes never read the
+  same ("Deleted net worth item" and "Deleted EXCO transaction" are gone).
+- **Inline edits saved on blur** (Spending category cell, budget line amount)
+  show an Undo toast (`pfmUndoChangeToast({message, what, restore, after})`,
+  pencil icon, same 8 s countdown and pause as the delete toast); Undo writes
+  the previous value back.
+- **Undo import**: the import result dialog's "Undo import" button (see
+  imports-exports.md). `showResultDialog` actions accept `danger` (outline
+  danger, left) and `afterHidden` (run once the dialog has closed, needed
+  when the action opens `confirmDialog`, which reuses the same element).
+- **Import preview on a phone**: the broker preview table is a
+  `.pfm-cardtable.pfm-import-preview` (tick box left, asset/date/type middle,
+  quantity/price/fees right); dates are `.pfm-date`. "N cash bookings
+  included" replaces "auto-saved" (nothing is saved before Save). Saving with
+  nothing ticked says `importNothingSelectedText`: "Nothing new to import:
+  all N rows are already in pfm." when every row was a duplicate.
+- **Error words outside forms**: every `notify(… + err.message)` outside an
+  add/edit form save handler goes through `errText(err)` (or
+  `errSentence(err)` for a toast or chat bubble of its own). `errText` maps a
+  server-side connection failure (`HTTPConnectionPool … Max retries
+  exceeded … [Errno 111]`, `Cannot connect to Ollama …`, `Connection
+  error.`) on an AI call, and any AI 502, to "the AI service isn't reachable
+  right now. Nothing was changed" / "the AI service could not answer right
+  now. Nothing was changed". It stays an error toast or red status line,
+  never an empty result. Chat send, text extraction and both "Suggest
+  categories (AI)" buttons use it.
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this
@@ -1520,9 +1566,12 @@ Full reference (dashboard layout, chart helpers, page-by-page wiring):
   `await confirmDialog({title, message, confirmLabel, danger})`. No native
   `alert()`/`confirm()` (the one `alert()` left, before the DB-restore reload, is
   deliberate).
-- Deleting one row: `deferredDeleteRow(button, {label, commit, onCommitted})`
-  (row hidden at once, Undo toast, DELETE after 8 s, page change or tab
-  close), never a confirmation. `confirmDialog` stays for bulk and
+- Deleting one row: `deferredDeleteRow(button, {label, kind, key, commit,
+  onCommitted})` (row hidden at once, Undo toast, DELETE after 8 s, page
+  change or tab close), never a confirmation. The label names the row
+  (`undoLabel`); the list's renderer leaves out rows where
+  `isPendingDelete(kind, id)`. Error text from a caught error goes through
+  `errText(err)`, never `err.message`. `confirmDialog` stays for bulk and
   destructive-at-scale actions. Startup: only a 401/403 forgets the stored
   key; anything else keeps it and retries.
 - Money via `Fmt.money(v, currency)` only — no `'€' + Fmt.num(…)` strings. Numbers

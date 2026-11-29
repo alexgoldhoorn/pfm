@@ -18,7 +18,7 @@ import tempfile
 import threading
 import os
 from io import StringIO
-from typing import Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import (
     APIRouter,
@@ -34,6 +34,8 @@ from pydantic import BaseModel, PrivateAttr
 
 from portf_manager.import_dedup import TransactionDeduplicator
 from portf_manager.currency_utils import normalize_gbx_amounts
+from portf_manager.services import import_undo
+from portf_manager.services.import_undo import ImportBatch
 from portf_manager.models import AssetType
 from portf_manager.parsers.indexacapital_csv_parser import parse_indexacapital_csv
 from portf_manager.parsers.coinbase_csv_parser import parse_coinbase_csv
@@ -247,6 +249,9 @@ class SaveResponse(BaseModel):
     asset_types_corrected: List[str] = []
     portfolios: List[str] = []
     booking_totals: Dict[str, Dict[str, float]] = {}
+    # The batch "Undo import" removes (import_undo.summary): None when the
+    # save wrote nothing.
+    undo: Optional[Dict[str, Any]] = None
 
 
 # ---------------------------------------------------------------------------
@@ -863,11 +868,17 @@ def save_imported_transactions(
     for the lock never blocks the event loop).
     """
     with _IMPORT_LOCK:
-        return _save_import(db, body)
+        batch = ImportBatch("broker")
+        resp = _save_import(db, body, batch=batch)
+        resp.undo = batch.save(db)
+        return resp
 
 
 def _save_import(
-    db, body: SaveRequest, journal: Optional[_ImportJournal] = None
+    db,
+    body: SaveRequest,
+    journal: Optional[_ImportJournal] = None,
+    batch: Optional[ImportBatch] = None,
 ) -> SaveResponse:
     """Save the rows of ``body``: the one save path of ``/save`` and ``/import-file``.
 
@@ -879,6 +890,8 @@ def _save_import(
             duplicate) rolls that back and raises ``_ImportAborted``. When
             None a failing row is reported in ``errors`` and the rest is
             saved, as ``/save`` has always done.
+        batch: When given, records every row the save creates and the
+            previous values of every row it changes, for "Undo import".
 
     Returns:
         The counts and the per-row errors.
@@ -948,6 +961,14 @@ def _save_import(
                     db.update_asset(asset_id, asset_type=tx.asset_type)
                     if journal is not None:
                         journal.type_changes.append((asset_id, asset.get("asset_type")))
+                    if batch is not None:
+                        batch.type_changes.append(
+                            {
+                                "id": asset_id,
+                                "old": asset.get("asset_type"),
+                                "new": tx.asset_type,
+                            }
+                        )
                     asset_types_corrected.append(
                         f"{_label(tx.name, symbol)}: "
                         f"{asset.get('asset_type')} → {tx.asset_type}"
@@ -963,6 +984,8 @@ def _save_import(
                 )
                 if journal is not None:
                     journal.new_assets.append(asset_id)
+                if batch is not None:
+                    batch.new_assets.append(asset_id)
                 new_assets.append(_label(tx.name, symbol))
 
             # Resolve portfolio: per-transaction broker is only a fallback when the
@@ -999,6 +1022,7 @@ def _save_import(
                     )
                     continue
                 if action == "overwrite":
+                    before = db.get_transaction(existing["id"]) if batch else None
                     db.update_transaction(
                         existing["id"],
                         total_amount=total_amount,
@@ -1007,6 +1031,8 @@ def _save_import(
                         currency=currency,
                         description=tx.notes or None,
                     )
+                    if batch is not None:
+                        batch.overwrote_transaction(existing["id"], before, db)
                     overwritten += 1
                     if tx_portfolio_id:
                         portfolio_ids.add(tx_portfolio_id)
@@ -1028,6 +1054,8 @@ def _save_import(
             )
             if journal is not None:
                 journal.transactions.append(new_id)
+            if batch is not None:
+                batch.created_transaction(db, new_id)
             tx_dedup.inserted(new_id)
             saved += 1
             by_type[tx.tx_type] = by_type.get(tx.tx_type, 0) + 1
@@ -1087,6 +1115,8 @@ def _save_import(
             )
             if journal is not None:
                 journal.bookings.append(new_booking_id)
+            if batch is not None:
+                batch.created_booking(db, new_booking_id)
             saved_bookings += 1
             ccy = (bk.currency or "EUR").upper()
             per_ccy = booking_totals.setdefault(bk.action, {})
@@ -1102,6 +1132,11 @@ def _save_import(
 
     # Once, after the loop, so every new booking is a candidate.
     if saved_bookings:
+        # Bank rows settling may link to the new bookings: remember their
+        # state so "Undo import" can put it back.
+        unlinked_before = (
+            import_undo.unlinked_spending_states(db) if batch is not None else {}
+        )
         if journal is None:
             settle_after_bookings(db)
         else:
@@ -1111,6 +1146,10 @@ def _save_import(
                 # the rows are saved and valid: keep them and say so
                 errors.append(f"{_SETTLE_FAILED} {e}")
                 logger.warning(f"Transfer settling failed after import: {e}")
+        if batch is not None:
+            import_undo.record_linked_rows(
+                db, batch, "booking", [b["id"] for b in batch.bookings], unlinked_before
+            )
 
     saved_deposits = 0
     existing_deps = db.get_fixed_deposits() if body.deposits else []
@@ -1131,7 +1170,7 @@ def _save_import(
                     f"DUPLICATE: deposit '{dep.name}' (maturity {dep.maturity_date})"
                 )
                 continue
-            db.create_fixed_deposit(
+            new_dep_id = db.create_fixed_deposit(
                 name=dep.name,
                 principal=dep.principal,
                 currency=dep.currency,
@@ -1141,6 +1180,8 @@ def _save_import(
                 portfolio_id=dep_portfolio_id,
                 notes=dep.notes,
             )
+            if batch is not None:
+                batch.created_deposit(db, new_dep_id)
             saved_deposits += 1
         except Exception as e:
             errors.append(f"Deposit '{dep.name}': {str(e)}")
@@ -1171,6 +1212,64 @@ def _save_import(
         portfolios=portfolios,
         booking_totals=booking_totals,
     )
+
+
+@router.get("/undo", response_model=dict)
+def list_undoable_imports(
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(_auth),
+):
+    """The imports that can still be undone: the last broker and the last
+    bank import, each for ``import_undo.UNDO_WINDOW_S`` seconds.
+
+    Returns:
+        ``{batches: [{batch_id, kind, expires_at, counts}], window_s}``.
+    """
+    return {
+        "batches": import_undo.latest_batches(db),
+        "window_s": import_undo.UNDO_WINDOW_S,
+    }
+
+
+@router.post("/undo/{batch_id}", response_model=dict)
+def undo_import(
+    batch_id: str,
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(_auth),
+):
+    """Undo one import: delete exactly the rows it created and put back the
+    previous values of the rows it changed (overwritten duplicates, corrected
+    asset types, transfer links settling made to its rows). Rows that existed
+    before the import are never deleted; a row edited after the import is
+    kept and named in ``problems``.
+
+    Raises:
+        HTTPException: 404 when the batch is unknown or its undo window has
+            passed; 500 when part of it could not be undone (the detail says
+            what; the batch stays, so the undo can be tried again).
+
+    Returns:
+        ``{batch_id, kind, removed: {transactions, bookings, deposits,
+        bank_rows, assets}, restored, kept, problems, done}``.
+    """
+    from portf_server.routers import spending as spending_router
+
+    # Never while an import of either kind is writing.
+    with _IMPORT_LOCK, spending_router._IMPORT_LOCK:
+        data = import_undo.find_batch(db, batch_id)
+        if not data:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="This import can no longer be undone (a later import "
+                "replaced it, or its undo time ran out)",
+            )
+        result = import_undo.undo_batch(db, data)
+    if not result["done"]:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Undo incomplete, try again: " + "; ".join(result["problems"]),
+        )
+    return result
 
 
 @router.post("/check-duplicates")
@@ -1335,8 +1434,9 @@ def _import_broker_file(
         duplicate_action="skip",
     )
     journal = _ImportJournal()
+    batch = ImportBatch("broker")
     try:
-        saved = _save_import(db, body, journal)
+        saved = _save_import(db, body, journal, batch=batch)
     except _ImportAborted as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e)
@@ -1375,6 +1475,8 @@ def _import_broker_file(
         "first_date": saved.date_from,
         "last_date": saved.date_to,
         "warnings": warnings,
+        # "Undo import" (import_undo.summary), None when nothing was written
+        "undo": batch.save(db),
     }
 
 
@@ -1407,7 +1509,9 @@ def import_broker_file(
     Returns:
         ``{portfolio_id, portfolio_name, format, parsed, imported,
         duplicates_skipped, bookings_to_review, bookings_imported,
-        new_assets, first_date, last_date, warnings}``: counts and dates only.
+        new_assets, first_date, last_date, warnings, undo}``: counts and
+        dates only; ``undo`` is the batch ``POST /import/undo/{batch_id}``
+        removes again (None when nothing was written).
     """
     portfolio = db.get_portfolio(portfolio_id)
     if not portfolio or portfolio.get("account_type") != "brokerage":

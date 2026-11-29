@@ -1590,6 +1590,14 @@ function pfmHttpError(response, message) {
 }
 window.pfmHttpError = pfmHttpError;
 
+// A server-side connection failure, as Python libraries word it.
+const PFM_CONNECTION_ERROR_RE = /HTTPS?ConnectionPool|Max retries exceeded|\[Errno -?\d+\]|Connection refused|NewConnectionError|APIConnectionError|ConnectError|Connection error|Cannot connect|Could not connect|Failed to establish a new connection|Name or service not known|Temporary failure in name resolution/i;
+// Wording of the server's LLM failures: LLMError ("<Provider> (<model>)
+// generate failed after 3 attempts: …") and the routers' "<what> failed: …".
+const PFM_AI_ERROR_RE = /\b(LLM|AI|Anthropic|Claude|OpenAI|OpenRouter|Gemini|Ollama|model)\b|failed after \d+ attempts?|^(Chat|Category suggestion|Suggestion|Extraction|Report|Analysis[^:]*) failed\b/i;
+const PFM_AI_UNREACHABLE = "the AI service isn't reachable right now. Nothing was changed";
+const PFM_AI_FAILED = "the AI service could not answer right now. Nothing was changed";
+
 function errText(err) {
     if (err == null) return 'unknown error';
     const status = (err && typeof err === 'object' && Number(err.status)) || 0;
@@ -1609,6 +1617,16 @@ function errText(err) {
     if (/^(TypeError: )?(Failed to fetch|NetworkError|Load failed|Network request failed)/i.test(msg)) {
         return 'no connection to the server';
     }
+    // The AI service (the LLM behind chat, suggestions, extraction): a
+    // connection failure the server passed on ("HTTPConnectionPool(…) Max
+    // retries exceeded … [Errno 111] Connection refused"), or the 502 an
+    // LLM failure becomes. Plain words; it stays an error, and nothing was
+    // written by the call that failed.
+    const aiWords = PFM_AI_ERROR_RE.test(msg);
+    if (PFM_CONNECTION_ERROR_RE.test(msg)) {
+        return (aiWords || status === 502) ? PFM_AI_UNREACHABLE : 'a service the server needs is not reachable right now';
+    }
+    if (status === 502 && aiWords) return PFM_AI_FAILED;
     // An HTML error page from the proxy (nginx 502/504)
     if (/^<(!doctype|html)/i.test(msg)) return 'the server is not answering right now';
     if (/^Internal Server Error$/i.test(msg)) return pfmStatusReason(500);
@@ -1625,6 +1643,14 @@ function errText(err) {
     return msg.length > 200 ? msg.slice(0, 200) + '…' : msg;
 }
 window.errText = errText;
+
+// errText as a sentence of its own (a status line, a chat bubble): capital
+// first letter and a full stop. Pure.
+function errSentence(err) {
+    const t = errText(err);
+    return t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?…]$/.test(t) ? '' : '.');
+}
+window.errSentence = errSentence;
 
 // Retry callbacks for error cards: a name of a window function, or an id
 // registered here (a function passed to cardErrorHtml registers itself under
@@ -2411,7 +2437,7 @@ async function _dqApplyAck(btn, title) {
         renderDiagOverview();
         return true;
     } catch (e) {
-        notify('Could not save: ' + e.message, 'danger');
+        notify('Could not save: ' + errText(e), 'danger');
         return false;
     }
 }
@@ -2545,7 +2571,7 @@ async function loadDataQualityTab(force = false) {
                             } catch (_) { /* the finding disappears anyway */ }
                             await _loadDupsCard(true);
                         } catch (e) {
-                            notify('Failed to delete: ' + e.message);
+                            notify('Failed to delete: ' + errText(e));
                         }
                     });
                 });
@@ -2653,7 +2679,7 @@ async function loadDataQualityTab(force = false) {
                             } catch (_) { /* the finding disappears anyway */ }
                             await _loadSuspCard(true);
                         } catch (e) {
-                            notify('Failed to delete: ' + e.message);
+                            notify('Failed to delete: ' + errText(e));
                         }
                     });
                 });
@@ -3433,6 +3459,15 @@ function createAPIClient() {
             if (!response.ok) {
                 throw pfmHttpError(response, errorDetailFromBody(await response.text(), 'Import failed'));
             }
+            return response.json();
+        },
+        // Undo one import (the batch an import response names in `undo`).
+        async undoImport(batchId) {
+            const response = await fetch(this.baseURL + '/api/v1/import/undo/' + encodeURIComponent(batchId), {
+                method: 'POST',
+                headers: { 'X-API-Key': this.apiKey },
+            });
+            if (!response.ok) throw pfmHttpError(response, errorDetailFromBody(await response.text(), 'Could not undo the import'));
             return response.json();
         },
         async saveSpendingTransactions(accountPortfolioId, rows, duplicateAction = 'skip') {
@@ -5480,6 +5515,18 @@ function _toggleImportType(btn, type) {
     targets.forEach(cb => cb.checked = !allChecked);
 }
 
+// Pure: what Save says when no row is ticked. A re-imported file whose rows
+// are all duplicates (unticked by the preview) says so, like the bank import.
+function importNothingSelectedText(transactions, bookings, deposits) {
+    const all = [].concat(transactions || [], bookings || [], deposits || []);
+    const dups = all.filter(r => r && r.is_duplicate).length;
+    if (all.length && dups === all.length) {
+        return `Nothing new to import: all ${all.length} ${pluralWord(all.length, 'row')} ${all.length === 1 ? 'is' : 'are'} already in pfm.`;
+    }
+    return 'No rows selected: tick the rows to import.';
+}
+window.importNothingSelectedText = importNothingSelectedText;
+
 function _buildPreviewTable(transactions, bookings, deposits) {
     bookings = bookings || [];
     deposits = deposits || [];
@@ -5498,46 +5545,46 @@ function _buildPreviewTable(transactions, bookings, deposits) {
             const tx = d;
             return `
         <tr class="${tx.is_duplicate ? 'table-warning' : ''}" data-txtype="${esc(tx.tx_type || '')}">
-            <td><input class="form-check-input file-tx-select" type="checkbox" ${(tx.is_duplicate || tx.skip) ? '' : 'checked'} data-idx="${i}" data-dup="${tx.is_duplicate ? '1' : '0'}"></td>
-            ${hasBroker ? `<td><small>${esc(tx.broker || '')}</small></td>` : ''}
-            <td>${Fmt.date(tx.date)}${tx.is_duplicate ? dupBadge : ''}</td>
-            <td class="position-relative">
+            <td class="pfm-m-c1"><input class="form-check-input file-tx-select" type="checkbox" ${(tx.is_duplicate || tx.skip) ? '' : 'checked'} data-idx="${i}" data-dup="${tx.is_duplicate ? '1' : '0'}" aria-label="Import ${esc(tx.tx_type || '')} ${esc(tx.symbol || '')} of ${esc(Fmt.date(tx.date))}"></td>
+            ${hasBroker ? `<td class="pfm-m-c2 pfm-m-meta"><small>${esc(tx.broker || '')}</small></td>` : ''}
+            <td class="pfm-m-c2 pfm-m-meta"><span class="pfm-date">${Fmt.date(tx.date)}</span>${tx.is_duplicate ? dupBadge : ''}</td>
+            <td class="position-relative pfm-m-c2 pfm-m-r1">
               <input class="form-control form-control-sm symbol-edit border-0 fw-bold px-1" style="width:110px" data-idx="${i}" value="${esc(tx.symbol || '')}" autocomplete="off" spellcheck="false" placeholder="SYMBOL">
               <div class="list-group position-absolute shadow symbol-suggest" style="min-width:210px;max-height:180px;overflow-y:auto;display:none;z-index:1050"></div>
               <small class="text-muted d-block">${esc(tx.name || '')}</small>
             </td>
-            <td>${txTypeTag(tx.tx_type)}</td>
-            <td class="text-end">${parseFloat(tx.quantity || 0).toLocaleString(Fmt.loc(), {maximumFractionDigits: 4})}</td>
-            <td class="text-end">${parseFloat(tx.price || 0).toFixed(4)}</td>
-            <td>${esc(tx.currency || '')}</td>
-            <td class="text-end">${parseFloat(tx.fees || 0).toFixed(2)}</td>
+            <td class="pfm-m-c2">${txTypeTag(tx.tx_type)}</td>
+            <td class="text-end pfm-m-c3 pfm-m-r1" data-m-label="Qty">${parseFloat(tx.quantity || 0).toLocaleString(Fmt.loc(), {maximumFractionDigits: 4})}</td>
+            <td class="text-end pfm-m-c3" data-m-label="Price">${parseFloat(tx.price || 0).toFixed(4)}</td>
+            <td class="pfm-m-c3 pfm-m-meta">${esc(tx.currency || '')}</td>
+            <td class="text-end pfm-m-c3" data-m-label="Fees">${parseFloat(tx.fees || 0).toFixed(2)}</td>
         </tr>`;
         } else {
             const bk = d;
             return `
         <tr class="table-info${bk.is_duplicate ? ' table-warning' : ''}" data-txtype="deposit">
-            <td><input class="form-check-input file-bk-select" type="checkbox" ${bk.is_duplicate ? '' : 'checked'} data-idx="${i}" title="Cash booking"></td>
-            ${hasBroker ? `<td><small>${esc(bk.broker || '')}</small></td>` : ''}
-            <td>${Fmt.date(bk.date)}${_bookingDupBadge(bk)}</td>
-            <td><em class="text-muted">${esc(bk.action || '')} ${esc(bk.currency || '')}</em></td>
-            <td>${pfmTag(sentenceCase(bk.action))}</td>
-            <td class="text-end">${parseFloat(bk.amount || 0).toFixed(2)}</td>
-            <td class="text-end">—</td>
-            <td>${esc(bk.currency || '')}</td>
-            <td class="text-end">—</td>
+            <td class="pfm-m-c1"><input class="form-check-input file-bk-select" type="checkbox" ${bk.is_duplicate ? '' : 'checked'} data-idx="${i}" title="Cash booking" aria-label="Import cash ${esc(String(bk.action || '').toLowerCase())} of ${esc(Fmt.date(bk.date))}"></td>
+            ${hasBroker ? `<td class="pfm-m-c2 pfm-m-meta"><small>${esc(bk.broker || '')}</small></td>` : ''}
+            <td class="pfm-m-c2 pfm-m-meta"><span class="pfm-date">${Fmt.date(bk.date)}</span>${_bookingDupBadge(bk)}</td>
+            <td class="pfm-m-c2 pfm-m-r1"><em class="text-muted">${esc(bk.action || '')} ${esc(bk.currency || '')}</em></td>
+            <td class="pfm-m-c2">${pfmTag(sentenceCase(bk.action))}</td>
+            <td class="text-end pfm-m-c3 pfm-m-r1">${parseFloat(bk.amount || 0).toFixed(2)}</td>
+            <td class="text-end pfm-m-hide">—</td>
+            <td class="pfm-m-c3 pfm-m-meta">${esc(bk.currency || '')}</td>
+            <td class="text-end pfm-m-hide">—</td>
         </tr>`;
         }
     }).join('');
 
     const depRows = deposits.map((dep, i) => `
         <tr class="${dep.is_duplicate ? 'table-warning' : ''}">
-            <td><input class="form-check-input file-dep-select" type="checkbox" ${dep.is_duplicate ? '' : 'checked'} data-idx="${i}" data-dup="${dep.is_duplicate ? '1' : '0'}"></td>
-            <td>${esc(dep.name || '')}${dep.is_duplicate ? dupBadge : ''}</td>
-            <td class="text-end">${Fmt.money(dep.principal || 0, dep.currency, 2)}</td>
-            <td class="text-end">${parseFloat(dep.interest_rate || 0).toFixed(3)}%</td>
-            <td class="pfm-date">${Fmt.date(dep.start_date)}</td>
-            <td class="pfm-date">${Fmt.date(dep.maturity_date)}</td>
-            <td>${esc(dep.broker || '')}</td>
+            <td class="pfm-m-c1"><input class="form-check-input file-dep-select" type="checkbox" ${dep.is_duplicate ? '' : 'checked'} data-idx="${i}" data-dup="${dep.is_duplicate ? '1' : '0'}" aria-label="Import deposit ${esc(dep.name || '')}"></td>
+            <td class="pfm-m-c2 pfm-m-r1">${esc(dep.name || '')}${dep.is_duplicate ? dupBadge : ''}</td>
+            <td class="text-end pfm-m-c3 pfm-m-r1">${Fmt.money(dep.principal || 0, dep.currency, 2)}</td>
+            <td class="text-end pfm-m-c3" data-m-label="Rate">${parseFloat(dep.interest_rate || 0).toFixed(3)}%</td>
+            <td class="pfm-date pfm-m-c2 pfm-m-meta" data-m-label="Start">${Fmt.date(dep.start_date)}</td>
+            <td class="pfm-date pfm-m-c2 pfm-m-meta" data-m-label="Maturity">${Fmt.date(dep.maturity_date)}</td>
+            <td class="pfm-m-c2 pfm-m-meta">${esc(dep.broker || '')}</td>
         </tr>
     `).join('');
 
@@ -5546,7 +5593,7 @@ function _buildPreviewTable(transactions, bookings, deposits) {
         return dupControl + '<div class="alert alert-warning">No importable data found in this file.</div>';
     }
     const bkNote = bookings.length > 0
-        ? ` ${pfmTag(`${bookings.length} cash ${pluralWord(bookings.length, 'booking')} auto-saved`, '', '', 'bi-bank')}`
+        ? ` ${pfmTag(`${bookings.length} cash ${pluralWord(bookings.length, 'booking')} included`, '', '', 'bi-bank')}`
         : '';
     const types = [...new Set(transactions.map(t => t.tx_type))];
     const hasDeposits = bookings.length > 0;
@@ -5569,8 +5616,8 @@ function _buildPreviewTable(transactions, bookings, deposits) {
     if (transactions.length > 0 || bookings.length > 0) {
         html += `
         <div class="table-responsive">
-            <table class="table table-sm table-hover">
-                <thead><tr><th></th>${hasBroker ? '<th>Portfolio</th>' : ''}<th>Date</th><th>Asset / Action</th><th>Type</th><th class="text-end">Qty / Amount</th><th class="text-end">Price</th><th>Currency</th><th class="text-end">Fees</th></tr></thead>
+            <table class="table table-sm table-hover pfm-cardtable pfm-import-preview">
+                <thead><tr><th><span class="visually-hidden">Import</span></th>${hasBroker ? '<th>Portfolio</th>' : ''}<th>Date</th><th>Asset / Action</th><th>Type</th><th class="text-end">Qty / Amount</th><th class="text-end">Price</th><th>Currency</th><th class="text-end">Fees</th></tr></thead>
                 <tbody>${mergedRows}</tbody>
             </table>
         </div>`;
@@ -5579,8 +5626,8 @@ function _buildPreviewTable(transactions, bookings, deposits) {
         html += `
         <h6 class="mt-3 mb-1">Fixed deposits <span class="badge rounded-pill pfm-chip">${deposits.length}</span></h6>
         <div class="table-responsive">
-            <table class="table table-sm table-hover">
-                <thead><tr><th></th><th>Name</th><th class="text-end">Principal</th><th class="text-end">Rate</th><th>Start</th><th>Maturity</th><th>Broker</th></tr></thead>
+            <table class="table table-sm table-hover pfm-cardtable pfm-import-preview">
+                <thead><tr><th><span class="visually-hidden">Import</span></th><th>Name</th><th class="text-end">Principal</th><th class="text-end">Rate</th><th>Start</th><th>Maturity</th><th>Broker</th></tr></thead>
                 <tbody>${depRows}</tbody>
             </table>
         </div>`;
@@ -5687,7 +5734,7 @@ function setupFileImportModal() {
             parsedDeposits = data.deposits || [];
             showStep2(parsedTransactions, parsedBookings, data.skipped_count || 0, parsedDeposits);
         } catch (err) {
-            notify('Error parsing file: ' + err.message);
+            notify('Error parsing file: ' + errText(err));
         } finally {
             parseBtn.disabled = false;
             parseBtn.innerHTML = '<i class="bi bi-search me-2"></i>Parse file';
@@ -5705,7 +5752,10 @@ function setupFileImportModal() {
         const selectedDeps = Array.from(document.querySelectorAll('.file-dep-select:checked'))
             .map(cb => parsedDeposits[parseInt(cb.dataset.idx)]);
         const selectedBookings = _selectedBookings(document, '.file-bk-select', parsedBookings);
-        if (selected.length === 0 && selectedBookings.length === 0 && selectedDeps.length === 0) { notify('No data selected.'); return; }
+        if (selected.length === 0 && selectedBookings.length === 0 && selectedDeps.length === 0) {
+            notify(importNothingSelectedText(parsedTransactions, parsedBookings, parsedDeposits), 'info');
+            return;
+        }
 
         saveBtn.disabled = true;
         saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving…';
@@ -5719,7 +5769,7 @@ function setupFileImportModal() {
         } catch (err) {
             saveBtn.disabled = false;
             saveBtn.innerHTML = '<i class="bi bi-check-lg me-2"></i>Save selected';
-            notify('Error saving: ' + err.message);
+            notify('Error saving: ' + errText(err));
         }
     });
 }
@@ -5822,7 +5872,7 @@ function setupLlmImportModal() {
             extractedTransactions = data.transactions || [];
             showStep2(extractedTransactions);
         } catch (err) {
-            notify('Error extracting transactions: ' + err.message);
+            notify('Error extracting transactions: ' + errText(err));
         } finally {
             extractBtn.disabled = false;
             extractBtn.innerHTML = '<i class="bi bi-magic me-2"></i>Extract transactions';
@@ -5863,7 +5913,7 @@ function setupLlmImportModal() {
         } catch (err) {
             saveBtn.disabled = false;
             saveBtn.innerHTML = '<i class="bi bi-check-lg me-2"></i>Save all';
-            notify('Error saving: ' + err.message);
+            notify('Error saving: ' + errText(err));
         }
     });
 }
@@ -6062,6 +6112,21 @@ function createDeferredDeleteQueue(env) {
     const afterCommit = [];
     let seq = 0;
     let inflight = 0;
+    // kind:id of every row that is waiting for Undo, being deleted, or
+    // deleted but not yet reloaded: list renderers leave those rows out
+    // (isPendingDelete), so a re-render inside the window cannot bring one
+    // back and invite a second DELETE.
+    const keys = new Map();
+    // Deleted on the server, waiting for the reload (onCommitted) to drop
+    // them from the page's cached list.
+    const gone = new Set();
+    const keyOf = (kind, id) => (kind == null || id == null ? null : `${kind}:${id}`);
+    function holdKey(k) { if (k) keys.set(k, (keys.get(k) || 0) + 1); }
+    function dropKey(k) {
+        if (!k || !keys.has(k)) return;
+        const n = keys.get(k) - 1;
+        if (n > 0) keys.set(k, n); else keys.delete(k);
+    }
 
     function arm(entry, ms) {
         entry.due = (e.now ? e.now() : 0) + ms;
@@ -6085,14 +6150,18 @@ function createDeferredDeleteQueue(env) {
         try { entry.opts.restoreUi(reason); } catch (err) { console.error('restoreUi failed', err); }
     }
 
-    // opts: { label, removeUi(), restoreUi(reason: 'undo'|'failed'),
-    // commit() -> Promise, onCommitted(), delay }. Returns the entry id.
+    // opts: { label, kind, key, removeUi(), restoreUi(reason: 'undo'|'failed'),
+    // commit() -> Promise, onCommitted(), delay }. kind + key (the row's id)
+    // let list renderers skip the row while it is pending (isPending).
+    // Returns the entry id.
     function add(opts) {
         const o = opts || {};
         if (typeof o.commit !== 'function') throw new Error('deferredDelete needs a commit function');
         const id = ++seq;
         const total = o.delay != null ? o.delay : DEFERRED_DELETE_MS;
-        const entry = { id, opts: o, label: String(o.label || 'item'), timer: null, due: 0, paused: null, toast: null, total };
+        const key = keyOf(o.kind, o.key);
+        const entry = { id, opts: o, key, label: String(o.label || 'item'), timer: null, due: 0, paused: null, toast: null, total };
+        holdKey(key);
         if (o.removeUi) o.removeUi();
         pending.set(id, entry);
         if (e.showToast) {
@@ -6132,6 +6201,7 @@ function createDeferredDeleteQueue(env) {
         pending.delete(id);
         e.clearTimer(entry.timer);
         closeToast(entry);
+        dropKey(entry.key);
         restore(entry, 'undo');
         runAfterCommit();
         return true;
@@ -6152,14 +6222,22 @@ function createDeferredDeleteQueue(env) {
             const keep = opt && opt.keepalive && e.withKeepalive;
             await (keep ? e.withKeepalive(run) : run());
         } catch (err) {
-            ok = false;
-            restore(entry, 'failed');
-            // A plain reason: "no connection to the server", never "Failed to fetch".
-            const why = errText(err);
-            if (e.notify) e.notify(`Could not delete ${entry.label}: ${why}. It is back in the list.`, 'danger');
+            // 404: the row is already gone on the server (deleted in another
+            // tab, or by an earlier request), which is what was asked for.
+            if (!(err && Number(err.status) === 404)) {
+                ok = false;
+                dropKey(entry.key);
+                restore(entry, 'failed');
+                // A plain reason: "no connection to the server", never "Failed to fetch".
+                const why = errText(err);
+                if (e.notify) e.notify(`Could not delete ${entry.label}: ${why}. It is back in the list.`, 'danger');
+            }
         }
         inflight--;
-        if (ok && entry.opts.onCommitted) afterCommit.push(entry.opts.onCommitted);
+        if (ok) {
+            if (entry.key) gone.add(entry.key);
+            if (entry.opts.onCommitted) afterCommit.push(entry.opts.onCommitted);
+        }
         await runAfterCommit();
         return ok;
     }
@@ -6168,11 +6246,24 @@ function createDeferredDeleteQueue(env) {
     // flight: reloading a list while another of its rows waits for Undo
     // would bring that row back from the server.
     async function runAfterCommit() {
-        if (pending.size || inflight || !afterCommit.length) return;
+        if (pending.size || inflight) return;
         const fns = afterCommit.splice(0);
         for (const fn of fns) {
             try { await fn(); } catch (err) { console.error('onCommitted failed', err); }
         }
+        // The reloads read the server's list, where the deleted rows are
+        // gone: their keys can be released (an id may be used again).
+        if (!pending.size && !inflight) {
+            gone.forEach(dropKey);
+            gone.clear();
+        }
+    }
+
+    // True while the row kind/id waits for Undo, is being deleted, or is
+    // deleted and not yet reloaded.
+    function isPending(kind, rowId) {
+        const k = keyOf(kind, rowId);
+        return !!k && keys.has(k);
     }
 
     // Send every waiting DELETE now (page change, tab hidden or closed).
@@ -6180,7 +6271,7 @@ function createDeferredDeleteQueue(env) {
         return Promise.all(Array.from(pending.keys()).map(id => commit(id, opt)));
     }
 
-    return { add, undo, commit, flush, pause, resume, size: () => pending.size, has: id => pending.has(id) };
+    return { add, undo, commit, flush, pause, resume, isPending, size: () => pending.size, has: id => pending.has(id) };
 }
 window.createDeferredDeleteQueue = createDeferredDeleteQueue;
 
@@ -6248,7 +6339,7 @@ function actionToast(o) {
     el.setAttribute('aria-atomic', 'true');
     el.innerHTML = `
         <div class="toast-body d-flex align-items-center gap-2">
-            <i class="bi bi-trash3 text-body-secondary" aria-hidden="true"></i>
+            <i class="bi ${/^bi-[a-z0-9-]+$/.test(opts.icon || '') ? opts.icon : 'bi-trash3'} text-body-secondary" aria-hidden="true"></i>
             <span class="pfm-toast-msg me-auto"></span>
             <span class="pfm-toast-secs" aria-hidden="true"></span>
             <button type="button" class="btn btn-sm btn-outline-primary pfm-toast-act"></button>
@@ -6313,6 +6404,52 @@ function actionToast(o) {
 }
 window.actionToast = actionToast;
 
+// Undo for a change that is already saved (an inline edit saved on blur):
+// a toast "<message> · Undo" for DEFERRED_DELETE_MS (hover or focus pauses
+// it); Undo calls restore(), which writes the previous value back, then
+// after() (the list's reload). A failed restore says so and keeps the new
+// value. opts: { message, what (for the aria label), restore, after }.
+function pfmUndoChangeToast(opts) {
+    const o = opts || {};
+    let timer = null;
+    let due = Date.now() + DEFERRED_DELETE_MS;
+    let left = DEFERRED_DELETE_MS;
+    let t = null;
+    const arm = (ms) => {
+        clearTimeout(timer);
+        due = Date.now() + ms;
+        timer = setTimeout(() => { if (t) t.close(); }, ms);
+        if (t) t.countdown({ remaining: ms, total: DEFERRED_DELETE_MS, paused: false });
+    };
+    t = actionToast({
+        message: String(o.message || 'Changed'),
+        icon: 'bi-pencil',
+        actionLabel: 'Undo',
+        actionAriaLabel: `Undo: put back ${o.what || 'the previous value'}`,
+        onAction: async () => {
+            clearTimeout(timer);
+            try {
+                await o.restore();
+            } catch (err) {
+                notify(`Could not undo the change: ${errText(err)}. The new value stays.`, 'danger');
+            }
+            if (o.after) {
+                try { await o.after(); } catch (err) { console.error('reload after undo failed', err); }
+            }
+        },
+        onDismiss: () => clearTimeout(timer),
+        onPause: () => {
+            clearTimeout(timer);
+            left = Math.max(0, due - Date.now());
+            t.countdown({ remaining: left, total: DEFERRED_DELETE_MS, paused: true });
+        },
+        onResume: () => arm(Math.max(left, DEFERRED_DELETE_RESUME_MS)),
+    });
+    arm(DEFERRED_DELETE_MS);
+    return t;
+}
+window.pfmUndoChangeToast = pfmUndoChangeToast;
+
 // The app's one queue: real timers and the action toast.
 const pfmDeletes = createDeferredDeleteQueue({
     setTimer: (fn, ms) => setTimeout(fn, ms),
@@ -6340,11 +6477,40 @@ const pfmDeletes = createDeferredDeleteQueue({
 window.pfmDeletes = pfmDeletes;
 
 // Delete one row with Undo instead of a confirmation. opts: { label (the
-// thing, e.g. 'goal "Holiday"'), removeUi, restoreUi, commit, onCommitted }.
+// thing, e.g. 'goal "Holiday"'), kind + key (the row's list and id, see
+// isPendingDelete), removeUi, restoreUi, commit, onCommitted, rerender }.
 function deferredDelete(opts) {
     return pfmDeletes.add(opts);
 }
 window.deferredDelete = deferredDelete;
+
+// Pure: the thing an Undo toast names, with the details that tell two rows
+// of the same list apart: undoLabel('buy EXCO', ['5 Jan 2026', '€1,000'])
+// → 'buy EXCO (5 Jan 2026, €1,000)'. Empty details are left out.
+function undoLabel(thing, details) {
+    const parts = (Array.isArray(details) ? details : [details])
+        .map(d => (d == null ? '' : String(d).trim())).filter(Boolean);
+    const t = String(thing == null ? '' : thing).trim() || 'item';
+    return parts.length ? `${t} (${parts.join(', ')})` : t;
+}
+window.undoLabel = undoLabel;
+
+// True while row `id` of list `kind` waits for Undo or is being deleted.
+// Every list renderer of a kind deferredDelete is used for leaves such rows
+// out, so a re-render inside the Undo window (a filter change, a reload
+// after another edit) does not show them again.
+function isPendingDelete(kind, id) {
+    return pfmDeletes.isPending(kind, id);
+}
+window.isPendingDelete = isPendingDelete;
+
+// Pure apart from the queue: `rows` without the ones pending deletion.
+// idOf: the row's key (default row.id).
+function withoutPendingDeletes(kind, rows, idOf) {
+    const get = typeof idOf === 'function' ? idOf : (r => r && r.id);
+    return (Array.isArray(rows) ? rows : []).filter(r => !isPendingDelete(kind, get(r)));
+}
+window.withoutPendingDeletes = withoutPendingDeletes;
 
 // removeUi/restoreUi for the common case: hide the row around the clicked
 // button (a table row, list item or anything marked [data-pfm-row]) and, on
@@ -6365,10 +6531,24 @@ function pfmRowUi(trigger, selector) {
 }
 window.pfmRowUi = pfmRowUi;
 
-// One-call form for a row button: hide its row, wait, then commit.
+// One-call form for a row button: hide its row, wait, then commit. When the
+// list was re-rendered meanwhile (the hidden row is no longer on the page:
+// the renderer left it out), Undo or a failed DELETE re-renders the list
+// with opts.rerender (default: onCommitted, the list's reload).
 function deferredDeleteRow(trigger, opts) {
-    const ui = pfmRowUi(trigger, opts && opts.rowSelector);
-    return deferredDelete(Object.assign({}, opts, { removeUi: ui.removeUi, restoreUi: ui.restoreUi }));
+    const o = opts || {};
+    const ui = pfmRowUi(trigger, o.rowSelector);
+    const restoreUi = (reason) => {
+        if (ui.row && !ui.row.isConnected) {
+            const again = o.rerender || o.onCommitted;
+            if (typeof again === 'function') {
+                try { Promise.resolve(again()).catch(err => console.error('rerender failed', err)); } catch (err) { console.error('rerender failed', err); }
+            }
+            return;
+        }
+        ui.restoreUi(reason);
+    };
+    return deferredDelete(Object.assign({}, o, { removeUi: ui.removeUi, restoreUi }));
 }
 window.deferredDeleteRow = deferredDeleteRow;
 
@@ -6433,7 +6613,14 @@ function showResultDialog(model) {
         b.type = 'button';
         b.className = 'btn btn-sm btn-outline-primary';
         b.textContent = a.label;
-        b.onclick = () => { modal.hide(); if (a.onClick) a.onClick(); };
+        if (a.danger) b.className = 'btn btn-sm btn-outline-danger me-auto';
+        b.onclick = () => {
+            // afterHidden: the action opens another dialog in this same
+            // element, so it waits until this one has closed.
+            if (a.afterHidden && a.onClick) el.addEventListener('hidden.bs.modal', () => a.onClick(), { once: true });
+            modal.hide();
+            if (!a.afterHidden && a.onClick) a.onClick();
+        };
         footer.appendChild(b);
     });
     const ok = document.createElement('button');
@@ -6557,6 +6744,7 @@ function showImportResult(result, opts) {
     const o = opts || {};
     const model = (o.kind === 'spending' ? spendingImportResultModel : importResultModel)(result);
     if (o.actions) model.actions = o.actions;
+    addUndoImportAction(model, result && result.undo, o.onUndone);
     const open = () => showResultDialog(model);
     if (o.afterModal && o.afterModal.classList.contains('show')) {
         o.afterModal.addEventListener('hidden.bs.modal', open, { once: true });
@@ -6565,6 +6753,94 @@ function showImportResult(result, opts) {
     }
 }
 window.showImportResult = showImportResult;
+
+// ── Undo import ──────────────────────────────────────────────────────────
+// Every import that writes rows returns `undo` ({batch_id, kind, expires_at,
+// counts}); the result dialog offers "Undo import" until the next import of
+// that kind or 30 minutes. The server removes exactly the rows that import
+// created and puts back the values it overwrote (import_undo.py).
+
+// Pure: "2 transactions, 1 cash movement and 3 bank rows" ('' for none).
+function importUndoCountText(counts) {
+    const c = counts || {};
+    const parts = [];
+    const add = (n, one, many) => { if (n) parts.push(`${n} ${n === 1 ? one : many}`); };
+    add(c.transactions, 'transaction', 'transactions');
+    add(c.bookings, 'cash movement', 'cash movements');
+    add(c.deposits, 'fixed deposit', 'fixed deposits');
+    add(c.bank_rows, 'bank row', 'bank rows');
+    if (parts.length < 2) return parts.join('');
+    return parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
+}
+window.importUndoCountText = importUndoCountText;
+
+// Pure: the confirmation that names what goes and what comes back.
+function importUndoConfirmText(undo) {
+    const c = (undo && undo.counts) || {};
+    const added = importUndoCountText(c);
+    const lines = [];
+    lines.push(added
+        ? `Remove the ${added} this import added?`
+        : 'Undo this import?');
+    if (c.overwritten) {
+        lines.push(`${c.overwritten} existing ${pluralWord(c.overwritten, 'row')} it overwrote ${c.overwritten === 1 ? 'gets its' : 'get their'} previous values back.`);
+    }
+    lines.push('Rows that were there before the import stay. Rows you changed since the import are kept.');
+    return lines.join('\n');
+}
+window.importUndoConfirmText = importUndoConfirmText;
+
+// Pure: the toast after an undo, from POST /import/undo's answer.
+function importUndoResultText(out) {
+    const r = (out && out.removed) || {};
+    const gone = importUndoCountText({
+        transactions: r.transactions, bookings: r.bookings,
+        deposits: r.deposits, bank_rows: r.bank_rows,
+    });
+    let text = gone ? `Import undone: removed ${gone}.` : 'Import undone.';
+    if (out && out.restored) text += ` ${out.restored} ${pluralWord(out.restored, 'row')} put back as before.`;
+    if (out && out.kept) text += ` ${out.kept} changed since the import ${out.kept === 1 ? 'was' : 'were'} kept.`;
+    return text;
+}
+window.importUndoResultText = importUndoResultText;
+
+// Adds "Undo import" to a result-box model when the import wrote rows.
+function addUndoImportAction(model, undo, onUndone) {
+    if (!model || !undo || !undo.batch_id) return model;
+    model.actions = (model.actions || []).concat([{
+        label: 'Undo import',
+        danger: true,
+        afterHidden: true,
+        onClick: () => pfmUndoImport(undo, onUndone),
+    }]);
+    return model;
+}
+window.addUndoImportAction = addUndoImportAction;
+
+// Confirm, undo, say what happened, then reload the page underneath.
+async function pfmUndoImport(undo, onUndone) {
+    const ok = await confirmDialog({
+        title: 'Undo this import?',
+        message: importUndoConfirmText(undo),
+        confirmLabel: 'Undo import',
+        danger: true,
+    });
+    if (!ok) return false;
+    let out;
+    try {
+        out = await window.apiClient.undoImport(undo.batch_id);
+    } catch (err) {
+        notify(`Could not undo the import: ${errText(err)}.`, 'danger');
+        return false;
+    }
+    notify(importUndoResultText(out), out.kept ? 'warning' : 'success');
+    try {
+        if (typeof onUndone === 'function') await onUndone(out);
+        else if (window.navigationManager) window.navigationManager.showPage(window.navigationManager.currentPage);
+    } catch (err) { console.error('reload after undo failed', err); }
+    return true;
+}
+window.pfmUndoImport = pfmUndoImport;
 
 // Plain-text form of the same summary, for the chat thread (which reports an
 // import inside the conversation instead of opening a dialog).
