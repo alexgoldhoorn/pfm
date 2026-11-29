@@ -109,7 +109,7 @@ test("spCategoryCellInnerHtml: escapes the category and appends the Transfer bad
     const { spCategoryCellInnerHtml } = loadAppIntoContext();
     assert.equal(
         spCategoryCellInnerHtml({ category: "<b>x</b>", is_transfer: true, transfer_link_id: 7 }),
-        '<span class="sp-cat-text border-bottom border-secondary-subtle">&lt;b&gt;x&lt;/b&gt;</span> <span class="badge bg-info ms-1">Transfer</span>',
+        '<span class="sp-cat-text border-bottom border-secondary-subtle">&lt;b&gt;x&lt;/b&gt;</span> <span class="badge pfm-chip pfm-tag ms-1">Transfer</span>',
     );
 });
 
@@ -142,8 +142,8 @@ test("recurringCadenceLabel", () => {
 test("recurringStatusBadges: missed, ended, price up and down", () => {
     const { recurringStatusBadges } = loadAppIntoContext();
     assert.equal(recurringStatusBadges({ status: "active", price_change_pct: null }), "");
-    assert.match(recurringStatusBadges({ status: "missed" }), /bg-danger[^>]*>Missed</);
-    assert.match(recurringStatusBadges({ status: "ended" }), /bg-secondary[^>]*>Ended</);
+    assert.match(recurringStatusBadges({ status: "missed" }), /pfm-chip-bad[^>]*>Missed</);
+    assert.match(recurringStatusBadges({ status: "ended" }), /pfm-chip[^>]*>Ended</);
     assert.match(recurringStatusBadges({ status: "active", price_change_pct: 20 }), /▲ \+20%/);
     assert.match(recurringStatusBadges({ status: "active", price_change_pct: -12.5 }), /▼ -12.5%/);
 });
