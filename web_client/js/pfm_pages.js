@@ -305,9 +305,9 @@ function createPageManager() {
                         <td class="text-end pfm-m-hide">${row.owned ? parseFloat(row.quantity).toLocaleString(Fmt.loc(), { maximumFractionDigits: 4 }) : dash}</td>
                         <td class="text-end text-nowrap pfm-m-hide">${row.owned ? money(row.avg_price, row.currency) : dash}</td>
                         <td class="text-end text-nowrap pfm-m-hide">${manual}${row.current_price > 0 ? money(row.current_price, row.currency) : dash}<button type="button" class="btn btn-sm btn-link p-0 ms-1 align-baseline pfm-icon-link" title="Set a manual price for ${esc(row.name || row.symbol || '')}" onclick="setAssetPrice(${row.id}, ${symArg}, ${esc(JSON.stringify(row.currency || ''))})"><i class="bi bi-pencil-square" aria-hidden="true"></i></button></td>
-                        <td class="text-end text-nowrap fw-bold pfm-m-c2">${row.owned ? money(row.total_value, row.currency) : dash}</td>
+                        <td class="text-end text-nowrap pfm-m-c2">${row.owned ? assetValueCellHtml(row) : dash}</td>
                         <td class="text-end text-nowrap pfm-m-c2 ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_amount >= 0 ? '+' : '') + money(row.pnl_amount, row.currency) : dash}</td>
-                        <td class="text-end text-nowrap pfm-m-hide ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_pct >= 0 ? '+' : '') + fmt(row.pnl_pct) + '%' : dash}</td>
+                        <td class="text-end text-nowrap pfm-m-hide ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_pct >= 0 ? '+' : '') + pfmTrueMinus(fmt(row.pnl_pct)) + '%' : dash}</td>
                         <td class="text-end pe-3 pfm-m-hide">${assetRowMenuHtml(row.symbol, row.name)}</td>
                     </tr>`;
             };
@@ -539,7 +539,7 @@ function createPageManager() {
                     tableBody.innerHTML = transactions.slice(0, 10).map(tx => {
                         return `
                             <tr>
-                                <td class="ps-3">${Fmt.date(tx.transaction_date)}</td>
+                                <td class="ps-3 pfm-date">${Fmt.date(tx.transaction_date)}</td>
                                 <td style="max-width:200px;">${assetIdentityHtml(tx.name, tx.symbol, { stack: true, trunc: true })}</td>
                                 <td>${txTypeTag(tx.transaction_type)}</td>
                                 <td class="text-end d-none d-md-table-cell">${parseFloat(tx.quantity || 0).toLocaleString(Fmt.loc(), { maximumFractionDigits: 4 })}</td>
@@ -626,7 +626,7 @@ function createPageManager() {
                     fees: tx.fees,
                     html: `
                         <tr>
-                            <td>${Fmt.date(tx.transaction_date)}</td>
+                            <td class="pfm-date">${Fmt.date(tx.transaction_date)}</td>
                             <td><small>${esc(tx.portfolio_name || '')}</small></td>
                             <td>${assetIdentityHtml(tx.name, tx.symbol)} ${assetLinks(tx.symbol, tx.name)}</td>
                             <td>${txTypeTag(tx.transaction_type)}</td>
@@ -669,7 +669,7 @@ function createPageManager() {
                         fees: null,
                         html: `
                         <tr class="tx-cash-row">
-                            <td>${Fmt.date(b.date)}</td>
+                            <td class="pfm-date">${Fmt.date(b.date)}</td>
                             <td><small>${esc(b.portfolio_name || '')}</small></td>
                             <td><i class="bi bi-cash-coin me-1 text-muted"></i><span class="text-muted">Cash ${isDep ? 'in' : 'out'} (broker)</span></td>
                             <td>${pfmTag(sentenceCase(b.action))}</td>

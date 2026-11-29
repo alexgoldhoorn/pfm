@@ -233,8 +233,22 @@ looks as before. The renderers stay pure (`renderBalanceSheetRows`,
 - Card headers are sentence case: "Bank accounts", "Fixed deposits",
   "Monthly cash flow".
 
+## Sign of liabilities and Manage on wide screens (UX round 7, 2026-11-29)
+
+- The balance sheet shows what is owed as negative everywhere: the
+  Liabilities group total and its lines (`renderBalanceSheetRows` negates
+  `key === 'liabilities'`), "Total liabilities" and the KPI tile. The API
+  still sends liability amounts positive.
+- Manage's monthly cash flow figures are compact KPI tiles
+  (`.kpi-card.pfm-kpi-compact`, `.pfm-kpi-row`).
+- From 1800px every Manage card (and the setup checklist) is as wide as its
+  table, so the header's "Add …" toggle sits at the table's right edge.
+- Goals: the add form is behind "Add goal" in the page header
+  (`#goalAddWrap`), opened by `loadGoals` when there is no goal yet.
+
 ## Must-know gotchas before editing
 
 _Area: Net worth, balance sheet, loans, retirement, brokers/portfolios, goals, sync. Kept here from the CLAUDE.md feature table._
 
 Goal figures (status, projection, pace) come only from `services/goals.py` — the router, the `get_goals` chat tool and the Action Items check share it; `PUT /goals/{id}` treats a missing `start_networth_eur`/`notes` as "leave unchanged". `net_worth_eur(db)` is the one total (Goals uses it) and is `build_balance_sheet(db)["totals"]["net_worth_eur"]`. A fresh account valuation (≤ 7 days) replaces the portfolio's positions and cash lines. Ledger cash excludes buys/sells of `asset_type='cash'` assets (their interest/dividends count, net of `tax`); a negative ledger line is shown but not counted. Bank balances come from the latest `spending_transactions.balance`; an account with none is excluded, not zero. `account_type` is create-only. `cash_eur`/`cost_eur` use transaction-date FX from the row's own `t.currency` (not the asset's — EUR buys of USD-based ETFs), `value_eur` the live rate; a ~1–2% gap vs the broker's own EUR figure is expected FX noise. Net-worth history is not backfilled (it starts at the first snapshot); the five stored components must sum to the balance-sheet total to the cent, and the snapshot hook after a price run must never fail the run. Balance-sheet rows carry the `pfm-m-*` cell classes the phone card layout needs: a new column needs a `pfm-m-*` class (or `pfm-m-hide`), and a new header/total row the `pfm-m-sum` class, or the 390px card breaks. The same holds for the Manage tables (`nwItemRowHtml`, `cfItemRowHtml`, loans, valuations, bank accounts, deposits, incomes). Manage forms sit in collapsed `.collapse` wrappers: code that fills or focuses a form must open it with `nwOpenDisclosure()` first, or the focus goes nowhere. Cash is `--viz-neutral` in the retirement chart (`vizTypeColor('cash')`) and in the history Components view (Other assets is `--viz-other`); change the legend swatch in `index.html` with the series.
+- Liability amounts from `/networth/balance-sheet` are positive (owed); the client negates them for display. Do not change the API sign: the totals, the chat tools and the MCP read it.

@@ -48,6 +48,17 @@ left**: `loanTimeLeftText(months_left)` ("23 years 4 months", "8 months",
 "Paid off") with "ends <date>, €x interest to pay" as the sub-line (help
 `loanInterestLeft`). Pure and tested; `loanCards` builds it.
 
+## Phone and wide layout (UX round 7)
+
+- Time left on a phone is the compact "27 y 9 mo"
+  (`loanTimeLeftText(m, {compact: true})`, `valueShort` on the card); the long
+  form shows from 576px.
+- The rate-history form is behind "Add period" in the card header
+  (`#lmPeriodWrap`); a row's Edit opens it. The toggle is disabled with the
+  form when the loan has no recorded balance.
+- From 1800px the rate-history and payments-vs-bank cards are as wide as
+  their tables (`.pfm-fit-card`).
+
 ## Budget link
 
 A budget debt line can point at a loan: see `budgeting.md` (schema v44, `budget_lines.link_type`).

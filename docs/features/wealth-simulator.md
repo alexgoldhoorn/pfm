@@ -223,6 +223,14 @@ to be.
   `signedEurWhole`, `scenarioChatMessage`, `forecastTileTones`,
   `parseEuroAmount`, `formatEuroAmount`.
 
+### Wide screens and labels (UX round 7, 2026-11-29)
+
+From 1800px the five input cards run in two columns (`#fcInputsCol`, 46rem),
+so the inputs end near the sticky chart and results instead of 900px below
+them. The result tiles carry `.pfm-kpi-row` (at most 21rem each). Labels are
+"Net worth" and "Liquid assets" with "mean" in the sub-line. Axis ticks use
+the true minus ("−€1.0M").
+
 ## Chat and Action Items
 
 - Chat tool `get_wealth_scenarios` (`portf_server/chat_tools.py`, no

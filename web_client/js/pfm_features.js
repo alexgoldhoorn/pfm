@@ -232,6 +232,8 @@ async function loadGoals() {
         if (!goals.length) {
             if (summaryEl) summaryEl.innerHTML = '';
             list.innerHTML = '<div class="col-12"><p class="text-muted text-center py-4 mb-0">No goals yet. Add one above to start tracking your progress.</p></div>';
+            // Nothing to list: the add form is the page, so open it.
+            if (typeof nwOpenDisclosure === 'function') nwOpenDisclosure('goalAddWrap');
             return;
         }
         // Net worth breakdown, cash flow (for the strip) and readiness are all
@@ -4036,7 +4038,7 @@ function setupImportExportPage() {
             }
             const rows = bookings.map(b => `
                 <tr>
-                    <td>${Fmt.date(b.date)}</td>
+                    <td class="pfm-date">${Fmt.date(b.date)}</td>
                     <td>${pfmTag(sentenceCase(b.action))}</td>
                     <td class="text-end">${Fmt.money(b.amount, b.currency, 2)}</td>
                     <td>${esc(b.currency)}</td>
@@ -4890,8 +4892,7 @@ function setupForecastPage() {
     // Compact EUR formatter - uses abbreviated thousands/millions for chart labels
     function fmtEur(val) {
         const n = Math.round(val);
-        if (n >= 1000000) return '€' + (n / 1000000).toFixed(2) + 'M';
-        if (n >= 1000)    return '€' + (n / 1000).toFixed(1) + 'k';
+        if (Math.abs(n) >= 1000) return fmtEurShortSigned(n, { m: 2, k: 1 });
         return Fmt.money(n, 'EUR', 0);
     }
 
@@ -5053,7 +5054,7 @@ function setupForecastPage() {
             payoffLine = `
                 <line x1="${px.toFixed(1)}" y1="${PAD.top}" x2="${px.toFixed(1)}" y2="${(PAD.top + innerH).toFixed(1)}"
                       style="stroke:var(--viz-good)" stroke-width="1.5" stroke-dasharray="6 4"/>
-                <text x="${payoffAt.x.toFixed(1)}" y="${(PAD.top + 14).toFixed(1)}" text-anchor="${payoffAt.anchor}" font-size="10" style="fill:var(--viz-good)">${esc(payoffText)}</text>
+                <text x="${payoffAt.x.toFixed(1)}" y="${(PAD.top + 14).toFixed(1)}" text-anchor="${payoffAt.anchor}" font-size="11" style="fill:var(--viz-good)">${esc(payoffText)}</text>
             `;
         }
 
@@ -5077,7 +5078,7 @@ function setupForecastPage() {
             const last = pts[pts.length - 1];
             return `
                 <path d="${d}" fill="none" style="stroke:${color}" stroke-width="1.8" stroke-dasharray="6 3" stroke-linejoin="round"/>
-                <text x="${(xScale(last.year) - 6).toFixed(1)}" y="${(yScale(last.netWorth) - 6).toFixed(1)}" text-anchor="end" font-size="10" style="fill:${color}">${esc(c.name)}</text>`;
+                <text x="${(xScale(last.year) - 6).toFixed(1)}" y="${(yScale(last.netWorth) - 6).toFixed(1)}" text-anchor="end" font-size="11" style="fill:${color}">${esc(c.name)}</text>`;
         }).join('');
         if (compareLegendEl) compareLegendEl.classList.toggle('d-none', compare.length === 0);
 
@@ -5089,7 +5090,7 @@ function setupForecastPage() {
             let marker = `
                 <line x1="${PAD.left}" y1="${gy.toFixed(1)}" x2="${(PAD.left + innerW).toFixed(1)}" y2="${gy.toFixed(1)}"
                       style="stroke:${color}" stroke-width="1.5" stroke-dasharray="2 3"/>
-                <text x="${(PAD.left + innerW - 4).toFixed(1)}" y="${(gy - 4).toFixed(1)}" text-anchor="end" font-size="10" style="fill:${color}">${label}</text>`;
+                <text x="${(PAD.left + innerW - 4).toFixed(1)}" y="${(gy - 4).toFixed(1)}" text-anchor="end" font-size="11" style="fill:${color}">${label}</text>`;
             if (o.onChartYear) {
                 const gx = xScale(o.targetYear);
                 marker += `
@@ -5106,7 +5107,7 @@ function setupForecastPage() {
 
         const confPct = { '0.674': '50%', '1.0': '68%', '1.96': '95%', '2.576': '99%' }[String(confSelect.value)] || '';
         const clipNote = axisCap.clipped
-            ? `<text x="${(PAD.left + innerW - 4).toFixed(1)}" y="${(PAD.top + 12).toFixed(1)}" text-anchor="end" font-size="10" fill="currentColor" fill-opacity="0.6">${confPct} range continues above ${esc(yTickFmt(maxVal))} — hover for its top</text>`
+            ? `<text x="${(PAD.left + innerW - 4).toFixed(1)}" y="${(PAD.top + 12).toFixed(1)}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity="0.6">${confPct} range continues above ${esc(yTickFmt(maxVal))} — hover for its top</text>`
             : '';
         svg.innerHTML = `
             <defs>
@@ -5153,7 +5154,7 @@ function setupForecastPage() {
             <!-- Starting net worth marker -->
             <line x1="${PAD.left}" y1="${startY.toFixed(1)}" x2="${(PAD.left + innerW).toFixed(1)}" y2="${startY.toFixed(1)}"
                   stroke="currentColor" stroke-opacity="0.4" stroke-width="1" stroke-dasharray="6 4"/>
-            <text x="${(PAD.left + 4).toFixed(1)}" y="${(startY - 4).toFixed(1)}" font-size="10" fill="currentColor" fill-opacity="0.65">Current</text>
+            <text x="${(PAD.left + 4).toFixed(1)}" y="${(startY - 4).toFixed(1)}" font-size="11" fill="currentColor" fill-opacity="0.65">Current</text>
 
             <!-- Y-axis labels -->
             ${yTicks.map(t => `
@@ -5280,7 +5281,7 @@ function setupForecastPage() {
         const gains       = finalData.assets - startLiquid - totalContributed;
 
         document.getElementById('fcSumMean').textContent      = fmtEur(finalData.assets);
-        document.getElementById('fcSumYearLabel').textContent  = `at year ${years}`;
+        document.getElementById('fcSumYearLabel').textContent  = `mean at year ${years}`;
         document.getElementById('fcSumNetWorth').textContent   = fmtEur(finalData.netWorth);
         document.getElementById('fcSumInterest').textContent   = fmtEur(proj.totalInterestPaid);
         document.getElementById('fcSumGains').textContent      = (gains >= 0 ? '+' : '') + fmtEur(gains);
@@ -5753,13 +5754,13 @@ function renderDashboardForecastChart(container, data, years) {
         `<line x1="${PAD.left}" y1="${g.y.toFixed(1)}" x2="${(PAD.left + innerW).toFixed(1)}" y2="${g.y.toFixed(1)}" stroke="currentColor" stroke-opacity="0.15" stroke-dasharray="3 3"/>`
     ).join('');
     const yLabels = yGrid.map(g =>
-        `<text x="${(PAD.left - 8).toFixed(1)}" y="${(g.y + 3.5).toFixed(1)}" font-size="10" text-anchor="end" fill="currentColor" fill-opacity="0.6">${esc(_fmtEurCompact(g.v))}</text>`
+        `<text x="${(PAD.left - 8).toFixed(1)}" y="${(g.y + 3.5).toFixed(1)}" font-size="11" text-anchor="end" fill="currentColor" fill-opacity="0.6">${esc(_fmtEurCompact(g.v))}</text>`
     ).join('');
     const xGridLines = xGrid.map(t =>
         `<line x1="${xScale(t).toFixed(1)}" y1="${PAD.top}" x2="${xScale(t).toFixed(1)}" y2="${baseline}" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3 3"/>`
     ).join('');
     const xLabels = xGrid.map(t =>
-        `<text x="${xScale(t).toFixed(1)}" y="${H - 5}" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity="0.6">${t === 0 ? 'Now' : '+' + t + 'y'}</text>`
+        `<text x="${xScale(t).toFixed(1)}" y="${H - 5}" font-size="11" text-anchor="middle" fill="currentColor" fill-opacity="0.6">${t === 0 ? 'Now' : '+' + t + 'y'}</text>`
     ).join('');
 
     const endPoint = data[years];
@@ -7796,12 +7797,12 @@ function setupResearchPage() {
                 ? `<rect x="${(x(i) - 3).toFixed(1)}" y="${(cy(p.tx_price) - 3).toFixed(1)}" width="6" height="6" style="fill:${col}" opacity="0.9" pointer-events="none"/>`
                 : `<circle cx="${x(i).toFixed(1)}" cy="${cy(p.tx_price).toFixed(1)}" r="3.2" style="fill:${col}" opacity="0.9" pointer-events="none"/>`;
         }).join('');
-        const priceLine = price ? `<line x1="${PAD.l}" y1="${y(price).toFixed(1)}" x2="${(PAD.l + iW).toFixed(1)}" y2="${y(price).toFixed(1)}" stroke="currentColor" stroke-opacity="0.6" stroke-width="1.5" stroke-dasharray="4 3"/><text x="${(PAD.l + iW).toFixed(1)}" y="${(y(price) - 4).toFixed(1)}" text-anchor="end" font-size="10" fill="currentColor" fill-opacity="0.8">price ${fmtY(price)}</text>` : '';
+        const priceLine = price ? `<line x1="${PAD.l}" y1="${y(price).toFixed(1)}" x2="${(PAD.l + iW).toFixed(1)}" y2="${y(price).toFixed(1)}" stroke="currentColor" stroke-opacity="0.6" stroke-width="1.5" stroke-dasharray="4 3"/><text x="${(PAD.l + iW).toFixed(1)}" y="${(y(price) - 4).toFixed(1)}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity="0.8">price ${fmtY(price)}</text>` : '';
         // Y-axis ticks (currency) + gridlines
         const yt = [lo + rng * 0.1, lo + rng * 0.5, hi - rng * 0.1];
         const yTicks = yt.map(v => `
             <line x1="${PAD.l}" y1="${y(v).toFixed(1)}" x2="${PAD.l + iW}" y2="${y(v).toFixed(1)}" stroke="currentColor" stroke-opacity="0.12"/>
-            <text x="${PAD.l - 6}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="currentColor" fill-opacity="0.65">${fmtY(v)}</text>`).join('');
+            <text x="${PAD.l - 6}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity="0.65">${fmtY(v)}</text>`).join('');
         // X-axis date ticks (~4)
         const step = Math.max(1, Math.floor((n - 1) / 3));
         const xTicks = [];
@@ -7810,7 +7811,7 @@ function setupResearchPage() {
         const xLabels = xTicks.map(i => {
             const d = new Date(pts[i].date);
             const lbl = isNaN(d) ? pts[i].date : d.toLocaleDateString(Fmt.loc(), { month: 'short', year: '2-digit' });
-            return `<text x="${x(i).toFixed(1)}" y="${(PAD.t + iH + 14).toFixed(1)}" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.65">${esc(lbl)}</text>`;
+            return `<text x="${x(i).toFixed(1)}" y="${(PAD.t + iH + 14).toFixed(1)}" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.65">${esc(lbl)}</text>`;
         }).join('');
         svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
         svg.innerHTML = `${yTicks}
@@ -7820,7 +7821,7 @@ function setupResearchPage() {
             <path d="${path}" fill="none" style="stroke:var(--viz-1)" stroke-width="2"/>
             ${markers}
             <circle cx="${x(n - 1).toFixed(1)}" cy="${y(pts[n - 1].avg_cost).toFixed(1)}" r="3.5" style="fill:var(--viz-1)"/>
-            <text x="${PAD.l}" y="${H - 4}" font-size="10" fill="currentColor" fill-opacity="0.65">avg cost (line) · ● buy · ■ sell · dashed = current price · hover for details</text>`;
+            <text x="${PAD.l}" y="${H - 4}" font-size="11" fill="currentColor" fill-opacity="0.65">avg cost (line) · ● buy · ■ sell · dashed = current price · hover for details</text>`;
         const money2 = v => Fmt.money(v, cur || 'EUR', 2);
         attachLineHover(svg, {
             W, top: PAD.t, bottom: PAD.t + iH, left: PAD.l, right: PAD.l + iW,
@@ -7850,7 +7851,7 @@ function setupResearchPage() {
         if (!txns || !txns.length) { tb.innerHTML = '<tr><td colspan="5" class="text-center text-muted small">No transactions.</td></tr>'; return; }
         tb.innerHTML = txns.map(t => `
             <tr>
-                <td>${Fmt.date(t.date)}</td>
+                <td class="pfm-date">${Fmt.date(t.date)}</td>
                 <td>${txTypeTag(t.type)}</td>
                 <td class="text-end">${Fmt.num(t.quantity, 0, 4)}</td>
                 <td class="text-end">${money(t.price, t.currency || cur)}</td>
@@ -8191,7 +8192,7 @@ function setupResearchPage() {
                     <td class="text-end">${money(r.buy_below, '')}</td>
                     <td class="text-end">${money(r.sell_above, '')}</td>
                     <td class="text-center">${r.conviction ?? '—'}</td>
-                    <td>${Fmt.date(r.updated_at)}</td></tr>`;
+                    <td class="pfm-date">${Fmt.date(r.updated_at)}</td></tr>`;
             }).join('');
             body.querySelectorAll('[data-sym]').forEach(tr => tr.addEventListener('click', () => {
                 page.querySelector('#researchTabs [data-rtab="workbench"]').click();
@@ -9565,7 +9566,7 @@ async function openSpCategoryTransactionsModal(categoryName, days) {
     if (bodyEl) {
         bodyEl.innerHTML = rows.length ? rows.map(r => `
             <tr>
-                <td>${Fmt.date(r.date)}</td>
+                <td class="pfm-date">${Fmt.date(r.date)}</td>
                 <td>${esc(r.description)}</td>
                 <td class="text-end ${spAmountClass(r.amount)}">${Fmt.money(r.amount, r.currency, 2)}</td>
             </tr>`).join('') : '<tr><td colspan="3" class="text-center text-muted py-2">No transactions in this period.</td></tr>';
@@ -9794,7 +9795,7 @@ async function _fetchAndRenderSpendingTable() {
         tbody.innerHTML = rows.length ? rows.map(r => `
             <tr>
                 <td class="ps-3 pfm-m-c1"><label class="pfm-check-hit"><input type="checkbox" class="form-check-input sp-row-check" data-id="${r.id}" aria-label="Select transaction"></label></td>
-                <td class="pfm-m-c2 pfm-m-meta">${Fmt.date(r.date)}</td>
+                <td class="pfm-m-c2 pfm-m-meta pfm-date">${Fmt.date(r.date)}</td>
                 <td class="pfm-m-hide">${esc(r.portfolio_name || '')}</td>
                 <td class="pfm-m-c2">${spDescriptionCellHtml(r)}${spOneOffBadgeHtml(r)}</td>
                 <td class="sp-cat-cell pfm-m-c2" data-id="${r.id}" title="Click to change category" style="cursor:pointer;">${spCategoryCellInnerHtml(r)}</td>
@@ -11590,11 +11591,14 @@ function _renderBgBudgetSelect() {
     }
     const activateBtn = document.getElementById('bgActivateBtn');
     const selected = window._bgBudgets.find(b => b.id === window._bgSelectedId);
+    // Active is a status, shown as a chip; a disabled button looked like an
+    // action that was off.
+    const activeChip = document.getElementById('bgActiveChip');
     if (activateBtn && selected) {
-        activateBtn.disabled = !!selected.is_active;
-        activateBtn.innerHTML = selected.is_active
-            ? '<i class="bi bi-star-fill me-1"></i>Active'
-            : '<i class="bi bi-star me-1"></i>Make active';
+        const on = !!selected.is_active;
+        activateBtn.classList.toggle('d-none', on);
+        activateBtn.disabled = false;
+        if (activeChip) activeChip.classList.toggle('d-none', !on);
     }
 }
 
@@ -12991,17 +12995,19 @@ const BUDGET_PCT_CAP = 999;
 
 /**
  * The budget table's variance % for a line (UX round 6): '' when there is
- * none or the plan is under BUDGET_PCT_MIN_PLAN_EUR, ">999%" / "<−999%"
- * beyond the cap, else one decimal ("12.5%"). Pure.
+ * none or the plan is under BUDGET_PCT_MIN_PLAN_EUR, "> 999%" / "< −999%"
+ * beyond the cap (mirrored, a no-break space after the comparison so "<−"
+ * never reads as an arrow, the true minus), else one decimal ("12.5%",
+ * "−4.0%"). Pure.
  */
 function budgetVariancePctText(pct, plan) {
     if (pct === null || pct === undefined || pct === '') return '';
     const v = Number(pct);
     if (!isFinite(v)) return '';
     if (Math.abs(Number(plan) || 0) < BUDGET_PCT_MIN_PLAN_EUR) return '';
-    if (v > BUDGET_PCT_CAP) return `>${BUDGET_PCT_CAP}%`;
-    if (v < -BUDGET_PCT_CAP) return `<−${BUDGET_PCT_CAP}%`;
-    return Fmt.num(v, 1, 1) + '%';
+    if (v > BUDGET_PCT_CAP) return `>\u00a0${BUDGET_PCT_CAP}%`;
+    if (v < -BUDGET_PCT_CAP) return `<\u00a0−${BUDGET_PCT_CAP}%`;
+    return pfmTrueMinus(Fmt.num(v, 1, 1)) + '%';
 }
 window.budgetVariancePctText = budgetVariancePctText;
 

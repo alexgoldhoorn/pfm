@@ -125,8 +125,10 @@ test("taxYearKpiTiles: one row with the year's figures; interest only when there
     const tiles = w.taxYearKpiTiles(est, 2026);
     assert.equal(tiles.length, 5);
     const all = tiles.join("");
-    assert.match(all, /Realised gains 2026/);
-    assert.match(all, /Dividend income 2026/);
+    assert.match(all, />Realised gains </);
+    assert.match(all, /in 2026/);
+    assert.match(all, />Dividend income </);
+    assert.doesNotMatch(all, /kpi-label[^>]*>[^<]*20\d\d/);
     assert.doesNotMatch(all, /Interest income/);
     assert.match(all, /Savings base/);
     assert.match(all, /Estimated IRPF tax/);
@@ -156,8 +158,8 @@ test("budgetVariancePctText: capped, hidden for tiny plans", () => {
     assert.equal(w.budgetVariancePctText(12.345, 100), "12.3%");
     assert.equal(w.budgetVariancePctText(3900, 1), "");
     assert.equal(w.budgetVariancePctText(3900, 9.99), "");
-    assert.equal(w.budgetVariancePctText(3900, 10), ">999%");
-    assert.equal(w.budgetVariancePctText(-1500, 50), "<−999%");
+    assert.equal(w.budgetVariancePctText(3900, 10), ">\u00a0999%");
+    assert.equal(w.budgetVariancePctText(-1500, 50), "<\u00a0−999%");
     assert.equal(w.budgetVariancePctText(999, 50), "999.0%");
 });
 

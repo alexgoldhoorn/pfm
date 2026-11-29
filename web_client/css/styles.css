@@ -2003,10 +2003,8 @@ body.pfm-cmdk-open { overflow: hidden; }
     #forecastPage > .row > .col-lg-4 { flex: 0 0 auto; width: 30rem; }
     #forecastPage > .row > .fc-results-col { flex: 1 1 0; width: auto; }
 
-    /* Dashboard KPI tiles: one short number each, so they pack to the left
-       at a readable width; the lead tile is wider. */
-    .dash-kpis > .col { flex: 1 1 0; width: auto; max-width: 21rem; }
-    .dash-kpis > .col:first-child { flex-grow: 1.4; max-width: 28rem; }
+    /* Dashboard KPI tiles: now the shared .pfm-kpi-row rule ("UX round 7,
+       wide + defects + copy" at the end of this file). */
 
     /* Donut legends stop growing next to the donut: label and value stay
        within 28rem of each other, and the pair is centred in its card. */
@@ -2094,6 +2092,7 @@ div.small[data-bs-toggle="tooltip"][tabindex]:is(:hover, :focus-visible) {
 /* Attribution: the "priced" marker when most rows are valued at cost. */
 .pfm-attr-priced { font-size: 0.75rem; margin-left: 0.25rem; }
 
+/* ==========================================================================
    UX round 6, hierarchy + copy (2026-11-29)
    ========================================================================== */
 /* Net Worth: a stale balance-sheet line is not tinted; the "Show them" link
@@ -2103,6 +2102,7 @@ div.small[data-bs-toggle="tooltip"][tabindex]:is(:hover, :focus-visible) {
 #nwStaleNote .bi-info-circle[tabindex],
 #anPaneTax h2 .bi-info-circle[tabindex] { display: inline-block; min-width: 24px; min-height: 24px; line-height: 24px; text-align: center; }
 
+/* ==========================================================================
    UX round 6, robust (2026-11-29): Undo toast, startup states, Wealth
    Simulator on a phone.
    ========================================================================== */
@@ -2143,3 +2143,75 @@ div.small[data-bs-toggle="tooltip"][tabindex]:is(:hover, :focus-visible) {
 .fc-sticky-sum[hidden] { display: none; }
 .fc-sticky-sum .fc-sticky-text { flex: 1 1 auto; min-width: 0; line-height: 1.3; }
 .fc-sticky-sum .fc-sticky-text strong { font-variant-numeric: tabular-nums; }
+
+/* ==========================================================================
+   UX round 7, wide + defects + copy (2026-11-29)
+   One KPI row rule, cards as wide as their table, the Historical replay
+   side panel, risk tiles 3x3, dates that never wrap. Below 1800px only the
+   date rule and the hidden side panel apply. See docs/features/web-client.md,
+   "Wide screens, defects and copy (UX round 7)".
+   ========================================================================== */
+/* A date in a table cell stays on one line (td.pfm-date, set by the
+   renderers; Spending's date cell wrapped to two lines at 1920). */
+td.pfm-date { white-space: nowrap; }
+/* Goals summary: the planned-vs-cash-flow chip is a sentence; it wraps
+   instead of running 28px past a 390px screen. */
+#goalsSummary .badge { white-space: normal; text-align: start; max-width: 100%; }
+/* Historical replay: the "By asset type" panel is a wide-screen extra. */
+.pfm-stress-side { display: none; }
+
+@media (min-width: 1800px) {
+    /* The KPI row rule (DESIGN.md, KPI tile): every row of .kpi-card tiles
+       carries .pfm-kpi-row and packs to the left with tiles of at most
+       21rem. A row laid out with row-cols-* keeps its count per line (so
+       4 + 3 or 3 + 3 wraps the same way): the row is capped at n tiles of
+       21rem plus their gutters, n being the largest row-cols count that
+       applies here. A one-line row (explicit col-* classes, or a row with a
+       lead tile: Dashboard, Net Worth) shares its line: tiles at most 21rem,
+       the lead 1.4x and at most 28rem. Columns that hold no tile (a caption
+       line) keep their width. */
+    .pfm-kpi-row.row-cols-2 { --pfm-kpi-n: 2; }
+    .pfm-kpi-row.row-cols-sm-3,
+    .pfm-kpi-row.row-cols-md-3 { --pfm-kpi-n: 3; }
+    .pfm-kpi-row.row-cols-md-4,
+    .pfm-kpi-row.row-cols-lg-4,
+    .pfm-kpi-row.row-cols-xl-4 { --pfm-kpi-n: 4; }
+    .pfm-kpi-row.row-cols-xl-5 { --pfm-kpi-n: 5; }
+    .pfm-kpi-row.row-cols-xl-6 { --pfm-kpi-n: 6; }
+    .pfm-kpi-row[class*="row-cols-"]:not(:has(> * > .kpi-card-lead)) {
+        max-width: calc(var(--pfm-kpi-n, 4) * (21rem + var(--bs-gutter-x)));
+    }
+    .pfm-kpi-row:is(:not([class*="row-cols-"]), :has(> * > .kpi-card-lead)) > :has(> .kpi-card) {
+        flex: 1 1 0; width: auto; max-width: 21rem;
+    }
+    .pfm-kpi-row:has(> * > .kpi-card-lead) > :has(> .kpi-card-lead) { flex-grow: 1.4; max-width: 28rem; }
+
+    /* Cards around a content-sized table are as wide as the table, so the
+       header's "Add …" toggle sits at the table's right edge instead of
+       600-1200px away (Net Worth › Manage, Loans rate history and bank
+       payments, Assets). Prose inside is already capped at 80ch. */
+    .pfm-fit-card,
+    #nwChecklistWrap > .col-12 > .card,
+    .nw-manage > .col-12 > .card { width: fit-content; max-width: 100%; min-width: min(100%, 40rem); }
+    /* Assets filters pack left by content, so Refresh and Find tickers sit
+       next to the checkbox above the (content-sized) table. */
+    .pfm-assets-filters > .col-sm { flex: 0 0 auto; width: auto; }
+
+    /* Historical replay: the holdings table and the "By asset type" panel
+       side by side; the panel stays in view along the 50-row table. */
+    .pfm-stress-split {
+        display: grid; grid-template-columns: minmax(0, max-content) minmax(0, max-content);
+        column-gap: 2.5rem; align-items: start;
+    }
+    .pfm-stress-side { display: block; position: sticky; top: 1rem; }
+
+    /* Risk: nine rated tiles in rows of three, each at most 21rem (the KPI
+       tile width): the row is capped, the three columns share it. */
+    .pfm-metric-row { max-width: calc(3 * (21rem + var(--bs-gutter-x))); }
+
+    /* Wealth Simulator: the five input cards in two columns (46rem), so the
+       inputs end about where the sticky chart and results do instead of
+       running 900px further down (1700px against 800px at 1920). */
+    #forecastPage > .row > #fcInputsCol { width: 46rem; columns: 2; column-gap: 1rem; }
+    #fcInputsCol > .card { break-inside: avoid; }
+}

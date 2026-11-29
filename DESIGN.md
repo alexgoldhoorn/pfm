@@ -364,6 +364,19 @@ ring, the current page. `--viz-1` means "this is data": the default series,
 weight bars, the ETF slice. Never draw a chart mark in the primary, and never
 use `--viz-1` for a control, a focus ring or a selection state.
 
+**The One Minus Rule.** A negative amount uses the true minus "−" (U+2212)
+in front of the currency, everywhere: "−€1,234", "−€35k", "−€1.0M" on an
+axis, never "-€", "€-1.0M" or "€ −5". `Fmt.money` applies it (through
+`pfmTrueMinus`), the compact figures use `fmtEurShortSigned`, and a sign
+written by hand is `'−'` or `'+'`, never a hyphen. A negative percentage in
+a figure takes the same minus.
+
+**One sign for what is owed.** Liabilities are shown negative wherever they
+appear as amounts: the Net Worth KPI tile, the Liabilities group of the
+balance sheet and its lines, and "Total liabilities". The label still says
+what it is ("Liabilities", "What you owe"); the minus says it is subtracted.
+The API keeps sending them as positive amounts owed.
+
 **The Red Is For Problems Rule.** On Budget and Spending, red means past plan
 or a real problem, amber means a pace heading past its limit, and green is used
 only where it adds information (income, money in). An ordinary expense keeps
@@ -461,7 +474,7 @@ sit behind a "Show N more sections" fold. The saved order is never reflowed.
 | under 576px | Phone. Card-row tables, title on its own line, chat fills the screen, donut 150px, legend full width, result stats two per row |
 | under 768px | Tab bars scroll sideways on one line instead of wrapping; the chat thread list becomes a drawer |
 | under 992px | Sidebar becomes top bar plus offcanvas; content padding 1rem |
-| 1800px and up | Dashboard two-column grid (column gap 1.5rem, the halves of a row stretch to one height, a tall half can span two rows); KPI tiles pack left; donut legends stop at 28rem; list-page tables size to content with a `64rem` floor; inputs take widths by content; Action Items two per row; some Analytics, Loans and Net Worth panels sit side by side |
+| 1800px and up | Dashboard two-column grid (column gap 1.5rem, the halves of a row stretch to one height, a tall half can span two rows); every KPI row packs left (The KPI Row Rule); donut legends stop at 28rem; list-page tables size to content with a `64rem` floor, and a card around such a table is as wide as the table (`.pfm-fit-card`: Net Worth › Manage, Assets, Loans rate history and bank payments, Historical replay) so its header actions sit at the table's edge; inputs take widths by content; Action Items two per row; some Analytics, Loans and Net Worth panels sit side by side; Historical replay shows a "By asset type" panel beside its table; the Wealth Simulator's inputs run in two columns |
 
 Between 992px and 1800px the layout is a single column of full-width cards.
 
@@ -475,6 +488,13 @@ text in a cell gets `text-break`.
 side by side; it never just makes one thing wider. Prose stops at 80
 characters, tables size to their content, and a half-width Dashboard block left
 alone on its row is widened so the grid has no holes.
+
+**The Two Stress Tests.** "Instant shock" (Analytics › Risk) answers "what
+if a preset drop by asset type hit today, and what does it do to my
+retirement?" (funds looked through). "Historical replay" (the Stress Test
+tab) answers "what did a past crash do to each holding I have now?". Both
+stay because they answer different questions; each card's title names its
+method and its first line links to the other.
 
 **The Charts Keep Their Shape Rule.** A chart is never given a fixed pixel
 height. A Chart.js canvas sits in the chart wrapper (width divided by an aspect
@@ -596,8 +616,17 @@ border, no shadow.
   Budget, Loans, Spending, and (as `.pfm-kpi-compact`, value 1.15rem) the
   tiles inside a card on Tax, Stress and the Wealth Simulator. Labels are
   always the uppercase `.kpi-label`, short; a period or qualifier goes in the
-  subline ("last 30 days", "6 months"), never in brackets in the label. A
-  definition goes in the label's tooltip (`tabindex="0"`, hover focus click).
+  subline ("last 30 days", "6 months", "in 2026", "mean at year 30"),
+  never in brackets and never a year in the label. A definition goes in the
+  label's tooltip (`tabindex="0"`, hover focus click).
+- **The KPI Row Rule:** every row of KPI tiles carries `.pfm-kpi-row`. Below
+  1800px the Bootstrap columns decide. From 1800px the tiles pack left at
+  most 21rem wide: a `row-cols-*` row keeps its count per line (a 4 + 3 or
+  3 + 3 row wraps the same way; the row is capped at n tiles of 21rem plus
+  gutters), and a one-line row (explicit `col-*` columns, or a row with a
+  lead tile: Dashboard, Net Worth) shares its line, the lead 1.4x and at
+  most 28rem. No KPI row
+  stretches a tile to 500-750px. A new row of tiles gets the class.
 - **Definitions are reachable by keyboard:** every element that carries a
   definition tooltip is a Tab stop that opens it on focus, with a name (its
   text, or the definition itself on an icon) and a 24px hit area.
@@ -653,6 +682,8 @@ pairs separated by dashed hairlines, then collapsible lists capped at 220px.
   good, bad or a caution, and always with the word in sentence case. A
   saturated `bg-*` / `text-bg-*` badge is not used for status. An asset type
   is a tier-style tag: its chart colour as a dot plus `vizTypeLabel()`.
+  A state is never a disabled button: Budget's "Active" is a chip beside
+  the "Make active" button, which only shows while the budget is not active.
 - **Helpers:** `pfmTag(text, tone)` / `pfmTagClass(tone)` build a tag
   (tone `good`, `bad`, `warn`, or Bootstrap's `success`, `danger`, `warning`;
   anything else is neutral); `sentenceCase()` turns a code into a label;
@@ -723,6 +754,9 @@ the Asset and Type cells.
   dims the others to 0.3 opacity. Legend rows are keyboard focusable. The tail
   folds into "Other"; values that cannot be an arc (an overdrawn account) are
   listed under the legend.
+- **Text size:** chart text is at least 11px on screen: SVG labels are drawn
+  at `font-size="11"` at the measured width (never a viewBox squashed into a
+  fixed-height box), Chart.js text is 12px (`applyChartJsDefaults`).
 - **Line charts:** hand-drawn SVG with a crosshair, dots and the shared
   tooltip; focusable, with arrow keys, Home, End and Escape. A single series is
   always slot 1; an up or down change is shown by the figure above the chart,
@@ -806,7 +840,9 @@ soft glow was under 3:1 against the page).
 the list first; its add form waits behind a small outline "Add …" toggle in
 the card header (a Bootstrap collapse, opened from code with
 `nwOpenDisclosure()` when a row's Edit fills it). Only an open form shows its
-one filled primary. Net Worth › Manage is the reference.
+one filled primary. Net Worth › Manage is the reference; Goals ("Add goal" in
+the page header, opened by itself when there is no goal yet) and the Loans
+rate history ("Add period", opened by a row's Edit) follow it.
 
 **Widths by content.** From 1800px an input is as wide as what it holds, not
 as wide as its grid column: amount 13rem (`.pfm-w-amount`), date 11rem

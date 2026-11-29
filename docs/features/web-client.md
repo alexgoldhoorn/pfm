@@ -1081,6 +1081,89 @@ unchanged apart from the hit areas.
   Network errors and 5xx never sign out. `showLoginModal` uses
   `getOrCreateInstance`, so two callers cannot stack two modals.
 
+## Wide screens, defects and copy (UX round 7, 2026-11-29)
+
+CSS is the "UX round 7, wide + defects + copy" block at the end of
+`styles.css`; tests in `js/tests/ux7_wide.test.mjs`. Below 1800px the layout
+is unchanged apart from the phone Time left tile, the date cells and the
+moved/collapsed forms listed here.
+
+- **One KPI row rule.** Every row of `.kpi-card` tiles carries `.pfm-kpi-row`
+  (Dashboard, Assets, Net Worth, Loans, Budget, Spending, Tax, Tax report,
+  Tax optimizer, Historical replay, Wealth Simulator results, Net Worth ›
+  Manage cash flow). From 1800px a `row-cols-*` row is capped at
+  `--pfm-kpi-n` tiles of 21rem plus gutters (n from its largest row-cols
+  class), so it wraps as before with 21rem tiles; a one-line row (explicit
+  `col-*`, or one with a `.kpi-card-lead`) is a flex line, tiles at most
+  21rem, the lead 1.4x and at most 28rem. The Dashboard-only
+  `.dash-kpis > .col` rules are gone. Measured tile widths at 2560 (before → after): Dashboard 432/320
+  (unchanged), Assets 753 → 336, Net Worth 561 → 432/320, Loans and Budget
+  561 → 336 (Loans still 4 + 3), Tax 369 → 336, Spending 561/561/1138 → 320
+  each, Historical replay 553 → 259 (inside its table-wide card). 1440 and
+  390 unchanged.
+- **Cards as wide as their table** from 1800px (`.pfm-fit-card`, and every
+  card in `.nw-manage` and `#nwChecklistWrap`): `width: fit-content;
+  max-width: 100%; min-width: min(100%, 40rem)`. Used by Net Worth ›
+  Manage, Assets (whose filter row also packs left: `.pfm-assets-filters`,
+  `.pfm-w-select` / `.pfm-w-search` on its columns), Loans rate history and
+  payments vs bank, and Historical replay. Header "Add …" toggles sat
+  1060-1160px right of their table at 2560; now at its right edge.
+- **Historical replay** (Stress Test tab): `stressResultsHtml` wraps the
+  holdings table and `stressByTypePanelHtml(assets)` (pure, from
+  `stressByTypeRows`: holdings summed per asset type, largest loss first) in
+  `.pfm-stress-split`. From 1800px they sit side by side and the panel is
+  sticky; below that the panel is hidden.
+- **Two stress tests, named for their question:** the Risk card is "Instant
+  shock" (preset drop by asset type, retirement verdict after it) and the
+  Stress Test tab's card is "Historical replay" (past crash per holding).
+  Each starts with a line linking to the other (`pfmShowTab`).
+- **Risk tiles:** nine rated tiles in rows of three from md
+  (`riskTileColClass(i, n)`: on a phone the first tile takes the row when
+  the count is odd, so no row has a hole); from 1800px the row is capped at
+  three 21rem tiles (`.pfm-metric-row`). Was 5 + 4. "Volatility (ann.)" is "Volatility" with "Annualised"
+  as its sub-line.
+- **Wealth Simulator** from 1800px: the five input cards run in two columns
+  (`#fcInputsCol`, 46rem, `columns: 2`), so the inputs end near the sticky
+  chart and results (at 1920 inputs ended at 1711px against the results'
+  814px; now 1050px against 793px). Labels: "Net worth" / "Liquid assets" with "mean" in
+  the sub-line.
+- **Dates never wrap:** every table cell that holds only `Fmt.date(…)`
+  carries `pfm-date` (`td.pfm-date { white-space: nowrap }`). Spending had
+  50 of 50 date cells on two lines at 1920, the Tax report 16 of 38.
+- **Time left on a phone:** `loanTimeLeftText(m, {compact: true})` → "27 y
+  9 mo"; `loanCards()` passes it as `valueShort` and `loanKpiTileHtml`
+  shows it below 576px (`d-sm-none`), the long form above. The long value was
+  clipped by 51px in a 137px tile at 390.
+- **Chart text at least 11px:** every SVG `font-size` of 9 or 10 is 11,
+  `svgLabelPlace` estimates at 11, `Chart.defaults.font.size = 12`. The
+  Net Worth retirement chart sets its SVG `height` to the height it draws
+  (`chartHeightFor`); the fixed `height="260"` squashed a 1620x400 drawing
+  at 1920, so its labels showed at 7.2px.
+- **One minus:** `Fmt.money` returns the true minus before the currency
+  (`pfmTrueMinus`, pure: also turns nl-NL's "€ -5" into "−€ 5");
+  `fmtEurShortSigned(v, {m, k, kFrom})` (pure) is the compact form behind
+  `_fmtEurShort`, `_fmtEurCompact`, `fmtEurTick` and the Wealth Simulator's
+  label formatter ("−€1.0M", was "€-1.0M"). Budget's capped variance is
+  "> 999%" / "< −999%" (no-break space after the comparison).
+- **Balance sheet sign:** `renderBalanceSheetRows` shows the Liabilities
+  group and its lines negative, like "Total liabilities" and the KPI tile.
+- **Net Worth › Manage cash flow:** the seven figures are
+  `.kpi-card.pfm-kpi-compact` tiles (were shadowed plain cards).
+- **List First:** Goals' add form is behind an "Add goal" outline toggle in
+  the page header (`#goalAddWrap`; opened when there is no goal); Loans'
+  rate-history form is behind "Add period" in its card header
+  (`#lmPeriodWrap`; Edit opens it with `nwOpenDisclosure`).
+- **Budget "Active"** is a chip (`#bgActiveChip`); "Make active" shows only
+  for a budget that is not active.
+- **Assets Value column** shows the EUR value it sorts by
+  (`assetValueCellHtml(row)`, pure), the own-currency value muted under it.
+- **Copy:** Tax KPI labels lose their year and "(EUR)" (the year is the
+  sub-line); "Payments vs bank · last 12 months".
+- **CSS fix:** two section headers at the end of `styles.css` had lost their
+  `/*` opener, so the text joined the next selector and the browser dropped
+  `#nwBalanceSheetBody tr.nw-stale-line:focus` and `.pfm-toast-action`. A
+  test now fails on header text outside a comment.
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this
@@ -1160,7 +1243,12 @@ Full reference (dashboard layout, chart helpers, page-by-page wiring):
   the row's name in their accessible name.
 - Wide screens (from 1800px): inputs take a width by content
   (`.pfm-w-amount`/`-date`/`-pct`/`-select`/`-search`), cards and tables size
-  to their content or sit side by side; nothing just stretches.
+  to their content (`.pfm-fit-card`) or sit side by side; nothing just
+  stretches. A row of KPI tiles carries `.pfm-kpi-row`.
+- Money signs: a negative amount is "−€…" (true minus, before the
+  currency) — `Fmt.money` does it; compact figures use `fmtEurShortSigned`.
+  Never write a hyphen as a sign.
+- A table cell holding only a date gets `class="pfm-date"` (no wrap).
 - Every page has an address (`?page=<name>[&tab=<pane id>]`): navigate with
   `navigationManager.showPage(name)` so history and Back work; never strip
   `?page=` from the address. Page titles are the page's one `h1`; headings in

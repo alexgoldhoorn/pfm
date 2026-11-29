@@ -54,7 +54,7 @@ test("taxCandidateRowHtml: no tax saved stays neutral, not green", () => {
 test("taxHarvestPointerHtml: count and total, links to the optimizer instead of a second list", () => {
     const html = win.taxHarvestPointerHtml([{ symbol: "AAA", unrealised_loss_eur: -100 }, { symbol: "BBB", unrealised_loss_eur: -50 }]);
     assert.match(html, /2 positions are at a loss/);
-    assert.match(html, /-€150\.00/);
+    assert.match(html, /−€150\.00/);
     assert.match(html, /href="#anTaxOptimizerCard"/);
     assert.ok(!html.includes("<table"));
     assert.match(win.taxHarvestPointerHtml([]), /No positions are currently at a loss/);

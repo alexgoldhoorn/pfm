@@ -21,10 +21,10 @@ const sheet = () => ({
     groups: [
         { key: "cash", label: "Cash", total_eur: 1000, lines: [line({})] },
         {
-            key: "liabilities", label: "Liabilities", total_eur: -2000,
+            key: "liabilities", label: "Liabilities", total_eur: 2000,
             lines: [line({
                 id: "l2", label: "Example Loan", group: "liabilities",
-                amount_eur: -2000, source: "loan_schedule",
+                amount_eur: 2000, source: "loan_schedule",
                 edit: { kind: "loan", id: 3 },
             })],
         },
@@ -38,6 +38,10 @@ test("renders group subtotals and totals footer", () => {
     assert.match(rows, /Example Loan/);
     assert.match(rows, /editLoan\(3\)/);
     assert.match(rows, /editManualAssetFromSheet\(7\)/);
+    // The API sends what is owed as a positive amount; the sheet shows it
+    // negative, like Total liabilities and the KPI tile.
+    assert.match(rows, /−€2,000/);
+    assert.doesNotMatch(rows, /[^−]€2,000/);
     const foot = win.renderBalanceSheetTotals(sheet().totals);
     assert.match(foot, /Financial assets/);
     assert.match(foot, /Net worth/);

@@ -266,7 +266,7 @@ function _renderBankAccounts(accounts) {
                 <td class="ps-3 pfm-m-c1">${esc(a.name)}</td>
                 <td class="text-end pfm-m-c2 pfm-m-meta">${Fmt.money(a.balance, a.currency, 2)}</td>
                 <td class="text-end pfm-m-c2 pfm-m-r1">${Fmt.amt(Fmt.money(a.balance_eur, 'EUR', 0))}</td>
-                <td class="text-muted small pfm-m-c1" data-m-label="As of">${Fmt.date(a.as_of)}</td>
+                <td class="text-muted small pfm-m-c1 pfm-date" data-m-label="As of">${Fmt.date(a.as_of)}</td>
             </tr>`;
     }).join('');
 }
@@ -467,10 +467,7 @@ window.loadDashboardNetworthHistory = loadDashboardNetworthHistory;
 
 // Compact, dashboard-scale axis formatter — €180k / €1.2M, no decimals below 1k.
 function _fmtEurCompact(v) {
-    const abs = Math.abs(v);
-    if (abs >= 1000000) return '€' + (v / 1000000).toFixed(1) + 'M';
-    if (abs >= 1000) return '€' + (v / 1000).toFixed(0) + 'k';
-    return '€' + v.toFixed(0);
+    return fmtEurShortSigned(v, { m: 1, k: 0 });
 }
 
 // "Nice" axis ticks (1/2/2.5/5 × 10^k steps) covering [min, max], so gridlines
@@ -664,8 +661,13 @@ function renderBalanceSheetRows(sheet) {
     if (!groups.length) {
         return '<tr><td colspan="5" class="text-center text-muted py-4">Nothing to show yet.</td></tr>';
     }
-    const money = v => Fmt.money(v, 'EUR', 0);
     return groups.map(g => {
+        // One sign convention (DESIGN.md): what you owe is shown negative
+        // everywhere, the Liabilities group and its lines as well as the
+        // "Total liabilities" row and the KPI tile. The API sends them
+        // positive (an amount owed).
+        const sign = g.key === 'liabilities' ? -1 : 1;
+        const money = v => Fmt.money(v ? sign * v : 0, 'EUR', 0);
         // Group header: on a phone (.pfm-cardtable) a full-width row, name left
         // and total right, tinted edge to edge.
         const head = `<tr class="table-light pfm-m-sum"><th class="ps-3 pfm-m-c1" colspan="3">${esc(g.label)}</th><th class="text-end pfm-m-c2 text-nowrap">${money(g.total_eur)}</th><th class="pfm-m-hide"></th></tr>`;
@@ -730,7 +732,7 @@ function nwKpiRowHtml(totals, asOf) {
     const liab = Number(t.liabilities_eur) || 0;
     return tile('Net worth', NW_KPI_HELP.net_worth, money(t.net_worth_eur), nwBasisLabel('live', asOf), true)
         + tile('Assets', NW_KPI_HELP.assets, money(t.assets_eur), 'What you own')
-        + tile('Liabilities', NW_KPI_HELP.liabilities, liab ? `−${money(liab)}` : money(0), 'What you owe')
+        + tile('Liabilities', NW_KPI_HELP.liabilities, money(liab ? -liab : 0), 'What you owe')
         + tile('Financial assets', help.nw_financial_assets || '', money(t.financial_assets_eur), 'Cash, deposits and investments');
 }
 window.nwKpiRowHtml = nwKpiRowHtml;
@@ -946,6 +948,9 @@ function renderRetirementChart(readiness) {
     const step = Math.max(1, Math.ceil((a1 - a0) / (W < 480 ? 4 : 8)));
     const xTicks = [];
     for (let a = Math.ceil(a0 / step) * step; a <= a1; a += step) xTicks.push(a);
+    // The drawn height is the SVG's height: a fixed 260px box squashed the
+    // 1620x400 drawing at 1920px wide, so its 11px labels showed at ~7px.
+    svg.setAttribute('height', String(H));
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.innerHTML = `
         ${nt.ticks.map(v => `<line x1="${PAD.left}" y1="${yScale(v).toFixed(1)}" x2="${(PAD.left + innerW).toFixed(1)}" y2="${yScale(v).toFixed(1)}" ${SVG_GRID}/>`).join('')}
@@ -1235,7 +1240,7 @@ function _renderLoans(loans) {
         <td class="text-end pfm-m-c2">${Fmt.money(l.balance_eur, 'EUR', 0)}</td>
         <td class="text-end pfm-m-c2" data-m-label="Monthly">${Fmt.money(l.monthly_payment_eur, 'EUR', 0)}</td>
         <td class="text-end pfm-m-c1" data-m-label="Rate">${Fmt.num(l.annual_rate_pct, 2, 2)}%</td>
-        <td class="pfm-m-c1" data-m-label="Ends">${esc(Fmt.date(l.end_date))}</td>
+        <td class="pfm-m-c1 pfm-date" data-m-label="Ends">${esc(Fmt.date(l.end_date))}</td>
         <td class="pe-3 text-end text-nowrap pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-secondary me-1" title="Edit" aria-label="Edit loan" onclick="window.editLoan(${Number(l.id)})"><i class="bi bi-pencil-square"></i></button><button class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete loan" onclick="window.confirmDeleteLoan(${Number(l.id)}, this)"><i class="bi bi-trash"></i></button></td>
     </tr>`).join('');
 }
@@ -1365,7 +1370,7 @@ function _renderValuations(rows, portfolios) {
         <td class="pfm-m-c1 pfm-m-meta">${esc(v.provider)}</td>
         <td class="text-end pfm-m-c2">${Fmt.money(v.value, v.currency || 'EUR', 0)}</td>
         <td class="text-end pfm-m-c2" data-m-label="Cash">${v.cash == null ? '—' : Fmt.money(v.cash, v.currency || 'EUR', 0)}</td>
-        <td class="pfm-m-c1" data-m-label="As of">${v.as_of ? esc(Fmt.date(v.as_of)) : '—'}</td>
+        <td class="pfm-m-c1 pfm-date" data-m-label="As of">${v.as_of ? esc(Fmt.date(v.as_of)) : '—'}</td>
         <td class="small text-danger pfm-m-full">${esc(v.last_error || '')}</td>
         <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete valuation" onclick="window.confirmDeleteValuation(${Number(v.portfolio_id)}, this)"><i class="bi bi-trash"></i></button></td>
     </tr>`).join('');
@@ -1585,7 +1590,7 @@ function _renderDeposits(deposits) {
             <td class="pfm-m-c1" data-m-label="Broker">${d.portfolio_id ? escapeForAttr(String(d.portfolio_id)) : '<span class="text-muted">—</span>'}</td>
             <td class="text-end pfm-m-c2">${Fmt.money(d.principal, d.currency, 2)}</td>
             <td class="text-end pfm-m-c2" data-m-label="Rate">${Fmt.num(d.interest_rate, 2, 2)}%</td>
-            <td class="pfm-m-c1" data-m-label="Matures">${Fmt.date(d.maturity_date)}</td>
+            <td class="pfm-m-c1 pfm-date" data-m-label="Matures">${Fmt.date(d.maturity_date)}</td>
             <td class="text-end pfm-m-c2" data-m-label="Interest">${Fmt.money(d.projected_interest, d.currency, 2)}</td>
             <td class="pfm-m-c1">${statusBadge}</td>
             <td class="pe-3 text-end text-nowrap pfm-m-c3 pfm-m-span2">${matureBtn}<button class="btn btn-sm btn-outline-danger" title="Delete deposit" aria-label="Delete deposit" onclick="confirmDeleteDeposit(${d.id}, this)"><i class="bi bi-trash"></i></button></td>
@@ -2596,11 +2601,10 @@ const SVG_LABEL = 'fill="currentColor" fill-opacity="0.65"';
 
 // Compact € tick label with just enough decimals for the tick step, so
 // adjacent ticks never print the same text (€152.5k vs €153k).
+// A negative tick reads "−€1.0M" (true minus before the currency), never
+// "€-1.0M".
 function fmtEurTick(v, step) {
-    const abs = Math.abs(v);
-    if (abs >= 1e6) return '€' + (v / 1e6).toFixed(step % 1e5 ? 2 : 1) + 'M';
-    if (abs >= 1e3) return '€' + (v / 1e3).toFixed(step % 1e3 ? 1 : 0) + 'k';
-    return '€' + v.toFixed(0);
+    return fmtEurShortSigned(v, { m: step % 1e5 ? 2 : 1, k: step % 1e3 ? 1 : 0 });
 }
 window.fmtEurTick = fmtEurTick;
 
@@ -2856,7 +2860,7 @@ function renderDividendBars(months, byMonth) {
                 <rect x="${(PAD.left + i * slot).toFixed(1)}" y="${PAD.top}" width="${slot.toFixed(1)}" height="${innerH}" fill="transparent"/>
                 <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" style="fill:var(--viz-3)" rx="2"/>
             </g>
-            <text x="${(x + barW / 2).toFixed(1)}" y="${(baseline + 14).toFixed(1)}" text-anchor="middle" font-size="9" ${SVG_LABEL}>${esc(shortMonth(m))}</text>`;
+            <text x="${(x + barW / 2).toFixed(1)}" y="${(baseline + 14).toFixed(1)}" text-anchor="middle" font-size="11" ${SVG_LABEL}>${esc(shortMonth(m))}</text>`;
     }).join('');
     const avgY = yScale(avg);
 
@@ -2864,11 +2868,11 @@ function renderDividendBars(months, byMonth) {
         <svg viewBox="0 0 ${W} ${H}" width="100%" style="overflow:visible;" role="img" aria-label="Monthly dividend income">
             ${nt.ticks.map(v => `
                 <line x1="${PAD.left}" y1="${yScale(v).toFixed(1)}" x2="${(PAD.left + innerW).toFixed(1)}" y2="${yScale(v).toFixed(1)}" ${SVG_GRID}/>
-                <text x="${(PAD.left - 6).toFixed(1)}" y="${(yScale(v) + 4).toFixed(1)}" text-anchor="end" font-size="10" ${SVG_LABEL}>${fmtEurTick(v, nt.step)}</text>
+                <text x="${(PAD.left - 6).toFixed(1)}" y="${(yScale(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" ${SVG_LABEL}>${fmtEurTick(v, nt.step)}</text>
             `).join('')}
             ${bars}
             <line x1="${PAD.left}" y1="${avgY.toFixed(1)}" x2="${(PAD.left + innerW).toFixed(1)}" y2="${avgY.toFixed(1)}" stroke="currentColor" stroke-opacity="0.5" stroke-dasharray="4 3" pointer-events="none"/>
-            <text x="${(PAD.left + innerW).toFixed(1)}" y="${(avgY - 4).toFixed(1)}" text-anchor="end" font-size="10" ${SVG_LABEL} pointer-events="none">avg ${fmtEurWhole(avg)}/mo</text>
+            <text x="${(PAD.left + innerW).toFixed(1)}" y="${(avgY - 4).toFixed(1)}" text-anchor="end" font-size="11" ${SVG_LABEL} pointer-events="none">avg ${fmtEurWhole(avg)}/mo</text>
             <line x1="${PAD.left}" y1="${baseline.toFixed(1)}" x2="${(PAD.left + innerW).toFixed(1)}" y2="${baseline.toFixed(1)}" ${SVG_AXIS}/>
         </svg>`;
 }
@@ -2934,15 +2938,16 @@ function taxYearKpiTiles(d, year) {
     const help = window.METRIC_HELP || {};
     const unreal = parseFloat(d.unrealised_gain_eur || 0);
     return [
-        anKpiTile({ label: `Realised gains ${year}`, value: anFmtEur2(d.realised_gain_eur), tone: anSignTone(d.realised_gain_eur),
+        // The year is the tile's sub-line, not part of its label (DESIGN.md).
+        anKpiTile({ label: 'Realised gains', sub: `in ${year}`, value: anFmtEur2(d.realised_gain_eur), tone: anSignTone(d.realised_gain_eur),
             help: `Net realised capital gains and losses on shares sold in ${year}, computed FIFO (first-in, first-out) across all brokers. Negative when losses outweigh gains.` }),
-        anKpiTile({ label: `Dividend income ${year}`, value: anFmtEur2(d.dividend_income_eur),
+        anKpiTile({ label: 'Dividend income', sub: `in ${year}, gross`, value: anFmtEur2(d.dividend_income_eur),
             help: `Cash dividends received in ${year}, gross (before withholding at source).` }),
-        (d.interest_income_eur || 0) ? anKpiTile({ label: `Interest income ${year}`, value: anFmtEur2(d.interest_income_eur),
+        (d.interest_income_eur || 0) ? anKpiTile({ label: 'Interest income', sub: `in ${year}`, value: anFmtEur2(d.interest_income_eur),
             help: `P2P / savings interest received in ${year} (e.g. Mintos). Taxed in the savings base like dividends.` }) : '',
-        anKpiTile({ label: 'Savings base', value: anFmtEur2(d.savings_base_eur), help: help.savingsBase || '' }),
-        anKpiTile({ label: 'Estimated IRPF tax', value: anFmtEur2(d.estimated_tax_eur), help: help.taxEstimate || '' }),
-        anKpiTile({ label: 'Unrealised gain / loss', value: anFmtEur2(unreal), tone: anSignTone(unreal), help: help.unrealisedGain || '' }),
+        anKpiTile({ label: 'Savings base', sub: `${year}`, value: anFmtEur2(d.savings_base_eur), help: help.savingsBase || '' }),
+        anKpiTile({ label: 'Estimated IRPF tax', sub: `on ${year}`, value: anFmtEur2(d.estimated_tax_eur), help: help.taxEstimate || '' }),
+        anKpiTile({ label: 'Unrealised gain / loss', sub: 'held today', value: anFmtEur2(unreal), tone: anSignTone(unreal), help: help.unrealisedGain || '' }),
     ].filter(Boolean);
 }
 window.taxYearKpiTiles = taxYearKpiTiles;
@@ -3170,7 +3175,7 @@ async function loadAnalyticsTaxReport() {
             // under it. The currency is already in the native figures.
             return `<tr>
                 <td class="pfm-m-c1">${anHoldingHtml(l.name, l.symbol, true)}</td>
-                <td class="pfm-m-c1" data-m-label="Sold">${Fmt.date(l.sell_date)}</td>
+                <td class="pfm-m-c1 pfm-date" data-m-label="Sold">${Fmt.date(l.sell_date)}</td>
                 <td class="text-end pfm-m-c1" data-m-label="Qty">${Fmt.num(l.quantity, 0, 4)}</td>
                 ${hasNonEur ? `<td class="text-center pfm-m-hide"><span class="badge pfm-chip pfm-tag">${esc(l.currency || 'EUR')}</span></td>` : ''}
                 <td class="text-end pfm-m-c2" data-m-label="Proceeds">${isEur ? anFmtEur2(l.proceeds) : `<span class="small">${fmtNative(l.proceeds, l.currency)}</span><div class="small text-muted">${anFmtEur2(l.proceeds_eur)}</div>`}</td>
@@ -3182,9 +3187,9 @@ async function loadAnalyticsTaxReport() {
 
         body.innerHTML = `
             <p class="small text-muted mb-2">Every sale lot behind the realised gains at the top of the tab, for your IRPF filing. The CSV and PDF also carry the totals and the gross dividends.</p>
-            <div class="row g-3 mb-3 row-cols-2 row-cols-md-4">
+            <div class="row g-3 mb-3 row-cols-2 row-cols-md-4 pfm-kpi-row">
                 <div class="col">${anKpiTile({ label: 'Lots sold', value: esc(String(d.lot_count ?? 0)) })}</div>
-                <div class="col">${anKpiTile({ label: 'Withholding paid (EUR)', value: anFmtEur2((d.dividend_withholding_eur || 0) + (d.interest_withholding_eur || 0)),
+                <div class="col">${anKpiTile({ label: 'Withholding paid', sub: `dividends and interest, ${year}`, value: anFmtEur2((d.dividend_withholding_eur || 0) + (d.interest_withholding_eur || 0)),
                     help: 'Tax already withheld at source on dividends and interest this year, in EUR.' })}</div>
             </div>
             <div class="table-responsive"><table class="table table-sm table-hover mb-2 pfm-tax-table pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto;">
@@ -3365,7 +3370,7 @@ function taxCandidateRowHtml(c, blockedMap) {
         <td class="pfm-m-c1">${anHoldingHtml(c.name, c.symbol, true)}</td>
         <td class="text-end text-danger pfm-m-c2">${anFmtEur2(c.unrealised_loss_eur)}</td>
         <td class="text-end pfm-m-c2 ${blocked || c.wash_sale_risk || !(parseFloat(c.tax_saved_eur) > 0) ? '' : 'text-success'}"><span class="d-sm-none text-muted small">saves </span>${c.tax_saved_eur != null ? anFmtEur2(c.tax_saved_eur) : '—'}</td>
-        <td class="pfm-m-c1 pfm-m-meta"><span class="d-sm-none">Last buy </span>${c.last_buy ? esc(Fmt.date(c.last_buy)) : '—'}</td>
+        <td class="pfm-m-c1 pfm-m-meta pfm-date"><span class="d-sm-none">Last buy </span>${c.last_buy ? esc(Fmt.date(c.last_buy)) : '—'}</td>
         <td class="pfm-m-c1">${status}</td></tr>`;
 }
 window.taxCandidateRowHtml = taxCandidateRowHtml;
@@ -3386,7 +3391,7 @@ async function loadTaxOptimizer() {
             : '<tr><td colspan="5" class="text-center text-muted small">No positions at a loss to harvest.</td></tr>';
         body.innerHTML = `
             <p class="small text-muted mb-2">Starts from the realised gains, dividends and interest at the top of the tab.</p>
-            <div class="row g-3 mb-3 row-cols-2">
+            <div class="row g-3 mb-3 row-cols-2 pfm-kpi-row">
                 <div class="col">${anKpiTile({ label: 'Harvestable losses', value: anFmtEur2(d.harvestable_loss_eur), tone: anSignTone(d.harvestable_loss_eur) ? 'neg' : '',
                     help: 'Sum of losses you can still harvest this year (excludes positions bought in the last 60 days).' })}</div>
                 <div class="col">${anKpiTile({ label: 'Est. tax saved', value: anFmtEur2(saved), tone: saved > 0.005 ? 'pos' : '',
@@ -4122,6 +4127,15 @@ async function loadAnalyticsProgress() {
 }
 window.loadAnalyticsProgress = loadAnalyticsProgress;
 
+// Pure: the column class for risk tile i of n. Three a row from md (nine
+// tiles fill 3x3; five a row left a 5+4 hole); two a row on a phone, where
+// an odd count lets the first tile (the benchmark, with the longest
+// sub-line) take the whole row so the last row is full too.
+function riskTileColClass(i, n) {
+    return i === 0 && n % 2 === 1 ? 'col col-12 col-md-4' : 'col';
+}
+window.riskTileColClass = riskTileColClass;
+
 // f) Risk section
 async function loadAnalyticsRisk() {
     const body = document.getElementById('anRiskBody');
@@ -4154,8 +4168,9 @@ async function loadAnalyticsRisk() {
               text: fmtSignedPct(d.current_drawdown_pct, 1), help: METRIC_HELP.currentDrawdown },
             { key: 'maxDrawdown', label: 'Max drawdown', value: d.max_drawdown_pct,
               text: fmtSignedPct(d.max_drawdown_pct, 1), help: METRIC_HELP.maxDrawdown },
-            { key: 'volatility', label: 'Volatility (ann.)', value: d.volatility_pct,
-              text: d.volatility_pct == null ? '—' : Number(d.volatility_pct).toFixed(1) + '%', help: METRIC_HELP.volatility },
+            { key: 'volatility', label: 'Volatility', value: d.volatility_pct,
+              text: d.volatility_pct == null ? '—' : Number(d.volatility_pct).toFixed(1) + '%', help: METRIC_HELP.volatility,
+              sub: 'Annualised' },
             { key: 'sharpe', label: 'Sharpe ratio', value: d.sharpe_ratio,
               text: d.sharpe_ratio == null ? '—' : Number(d.sharpe_ratio).toFixed(2), help: METRIC_HELP.sharpe },
             { key: 'sortino', label: 'Sortino ratio', value: d.sortino_ratio,
@@ -4174,8 +4189,8 @@ async function loadAnalyticsRisk() {
             ? ` · <span class="text-warning-emphasis">only ${months} months of history — ratings greyed out until there's about a year</span>`
             : '';
         body.innerHTML = `
-            <div class="row g-3 row-cols-2 row-cols-md-3 row-cols-xl-5">
-                ${tiles.map(t => `<div class="col">${metricTile({ ...t, lowConfidence, months })}</div>`).join('')}
+            <div class="row g-3 row-cols-2 row-cols-md-3 pfm-metric-row">
+                ${tiles.map((t, i) => `<div class="${riskTileColClass(i, tiles.length)}">${metricTile({ ...t, lowConfidence, months })}</div>`).join('')}
             </div>
             <div class="small text-muted mt-3" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.riskReturns)}">
                 <i class="bi bi-info-circle me-1"></i>${esc(range)} · ${d.snapshots_used ?? '—'} daily snapshots · flow-adjusted returns · ${esc(fmtRiskFree(d))}${confNote}
@@ -4533,6 +4548,7 @@ async function loadAnalyticsStress(scenario, fromDate, toDate) {
                 This is the loss at the crash bottom — not the recovery, and not what you actually held at the time.
                 <a href="#" class="ms-1" onclick="event.preventDefault();showPageHelp('stressTest')">Full methodology</a>
             </p>
+            <p class="small text-muted mb-3">For one sudden drop by asset type and what it does to your retirement, see <a href="?page=analytics&amp;tab=anPaneRisk" onclick="event.preventDefault();pfmShowTab('analytics','anPaneRisk')">Instant shock</a> on the Risk &amp; Diversification tab.</p>
             <div class="mb-3">
                 <div class="d-flex flex-wrap gap-1" id="stressScenarioBtns">
                     ${scenarioDefs.map(s =>
@@ -4594,7 +4610,28 @@ function _renderStressResults(resultsDiv, d) {
     initTooltips();
 }
 
+// Pure: the historical replay's holdings summed by asset type, largest loss
+// first: [{asset_type, value, stressed, loss, pct}] (pct of that type's value).
+function stressByTypeRows(assets) {
+    const by = new Map();
+    (assets || []).forEach(a => {
+        const t = a.asset_type || 'other';
+        const r = by.get(t) || { asset_type: t, value: 0, stressed: 0, loss: 0 };
+        r.value += parseFloat(a.current_value_eur) || 0;
+        r.stressed += parseFloat(a.stressed_value_eur) || 0;
+        r.loss += parseFloat(a.loss_eur) || 0;
+        by.set(t, r);
+    });
+    return [...by.values()]
+        .map(r => ({ ...r, pct: r.value ? (r.loss / r.value) * 100 : 0 }))
+        .sort((x, y) => x.loss - y.loss);
+}
+window.stressByTypeRows = stressByTypeRows;
+
 // Pure: the historical stress test's result (tiles and per-holding table).
+// From 1800px the table and a "By asset type" panel sit side by side
+// (.pfm-stress-split); below that the panel is hidden and the page is as
+// before.
 function stressResultsHtml(d) {
     d = d || {};
     const assets = d.assets || [];
@@ -4606,22 +4643,22 @@ function stressResultsHtml(d) {
         return `<tr>
             <td class="pfm-m-c1"><span class="pfm-trunc" title="${esc(a.name || a.symbol || '')}">${anHoldingHtml(a.name, a.symbol)}</span></td>
             <td class="text-end pfm-m-hide">${anFmtEur(a.current_value_eur)}</td>
-            <td class="text-end pfm-m-c1 pfm-m-meta ${toneCls(pct)}"><span class="d-sm-none">Scenario drop </span>${signStr(pct)}${esc(pct.toFixed(1))}%${a.data_source === 'fallback' ? '<sup>*</sup>' : ''}</td>
+            <td class="text-end pfm-m-c1 pfm-m-meta ${toneCls(pct)}"><span class="d-sm-none">Scenario drop </span>${signStr(pct)}${esc(pfmTrueMinus(pct.toFixed(1)))}%${a.data_source === 'fallback' ? '<sup>*</sup>' : ''}</td>
             <td class="text-end pfm-m-hide">${anFmtEur(a.stressed_value_eur)}</td>
             <td class="text-end fw-semibold pfm-m-c2 ${toneCls(a.loss_eur)}">${signStr(a.loss_eur)}${anFmtEur(a.loss_eur)}</td>
         </tr>`;
     }).join('');
     const lossPct = parseFloat(d.total_loss_pct) || 0;
     return `
-        <div class="row g-3 mb-4 row-cols-2 row-cols-md-4">
+        <div class="row g-3 mb-4 row-cols-2 row-cols-md-4 pfm-kpi-row">
             <div class="col">${anKpiTile({ label: 'Current value', value: anFmtEur(d.portfolio_current_value_eur) })}</div>
             <div class="col">${anKpiTile({ label: 'Stressed value', value: anFmtEur(d.portfolio_stressed_value_eur) })}</div>
             <div class="col">${anKpiTile({ label: 'Estimated loss', value: `${signStr(d.total_loss_eur)}${anFmtEur(d.total_loss_eur)}`, tone: anSignTone(d.total_loss_eur) })}</div>
-            <div class="col">${anKpiTile({ label: 'Loss %', value: `${signStr(lossPct)}${esc(lossPct.toFixed(1))}%`, tone: anSignTone(lossPct) })}</div>
+            <div class="col">${anKpiTile({ label: 'Loss %', value: `${signStr(lossPct)}${esc(pfmTrueMinus(lossPct.toFixed(1)))}%`, tone: anSignTone(lossPct) })}</div>
         </div>
         ${assets.length === 0
             ? '<p class="text-muted small">No priced positions found.</p>'
-            : `<div class="table-responsive">
+            : `<div class="pfm-stress-split"><div class="pfm-stress-main"><div class="table-responsive">
                 <table class="table table-sm table-hover mb-1 pfm-stress-table pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto;">
                     <thead>
                         <tr>
@@ -4635,9 +4672,26 @@ function stressResultsHtml(d) {
                     <tbody>${rows}</tbody>
                 </table>
                </div>
-               ${hasFallback ? '<p class="text-muted small mb-0">* Estimated: no historical market data for this asset, so the asset-type average is used.</p>' : ''}`
+               ${hasFallback ? '<p class="text-muted small mb-0">* Estimated: no historical market data for this asset, so the asset-type average is used.</p>' : ''}
+               </div>${stressByTypePanelHtml(assets)}</div>`
         }`;
 }
+
+// Pure: the "By asset type" side panel of the historical replay.
+function stressByTypePanelHtml(assets) {
+    const rows = stressByTypeRows(assets);
+    if (!rows.length) return '';
+    const toneCls = (v) => ({ pos: 'text-success', neg: 'text-danger' }[anSignTone(v)] || '');
+    const signStr = (v) => (parseFloat(v) > 0 ? '+' : '');
+    return `<aside class="pfm-stress-side" aria-label="Loss by asset type"><h2 class="h6 dash-section-label">By asset type</h2>
+        <table class="table table-sm mb-0 w-auto"><thead><tr><th>Type</th><th class="text-end">Value</th><th class="text-end">Loss</th><th class="text-end">%</th></tr></thead>
+        <tbody>${rows.map(r => `<tr>
+            <td><span class="pfm-tier-tag"><span class="pfm-swatch" style="background:${vizTypeColor(r.asset_type)};" aria-hidden="true"></span>${esc(vizTypeLabel(r.asset_type))}</span></td>
+            <td class="text-end">${anFmtEur(r.value)}</td>
+            <td class="text-end ${toneCls(r.loss)}">${signStr(r.loss)}${anFmtEur(r.loss)}</td>
+            <td class="text-end text-muted">${esc(pfmTrueMinus(Fmt.num(r.pct, 1, 1)))}%</td></tr>`).join('')}</tbody></table></aside>`;
+}
+window.stressByTypePanelHtml = stressByTypePanelHtml;
 window.stressResultsHtml = stressResultsHtml;
 
 // ---------------------------------------------------------------------------
@@ -4974,15 +5028,23 @@ window.loanWhatIfHtml = loanWhatIfHtml;
 
 /**
  * A loan's remaining term in words from its months left: "8 months",
- * "1 year", "23 years 4 months"; "Paid off" at 0, "—" when unknown. Pure.
+ * "1 year", "23 years 4 months"; "Paid off" at 0, "—" when unknown.
+ * opts.compact gives the short form a phone tile fits ("23 y 4 mo",
+ * "8 mo", "1 y"): the long one needs ~190px at the KPI size. Pure.
  */
-function loanTimeLeftText(monthsLeft) {
+function loanTimeLeftText(monthsLeft, opts) {
     if (monthsLeft === null || monthsLeft === undefined || monthsLeft === '') return '—';
     const m = Math.max(0, Math.round(Number(monthsLeft)));
     if (!isFinite(m)) return '—';
     if (m === 0) return 'Paid off';
     const years = Math.floor(m / 12);
     const months = m % 12;
+    if (opts && opts.compact) {
+        const parts = [];
+        if (years) parts.push(`${years} y`);
+        if (months || !years) parts.push(`${months} mo`);
+        return parts.join(' ');
+    }
     if (!years) return pluralize(months, 'month');
     return months ? `${pluralize(years, 'year')} ${pluralize(months, 'month')}` : pluralize(years, 'year');
 }
@@ -5006,7 +5068,10 @@ function loanCards(overview) {
         { label: 'Monthly payment', value: fmtEurCents(s.monthly_payment_eur),
           sub: `this year so far: ${fmtEurWhole(s.principal_paid_this_year_eur)} principal, ${fmtEurWhole(s.interest_paid_this_year_eur)} interest` },
         // The headline is the time left; the end date is the sub-line.
+        // valueShort: the phone form ("27 y 9 mo"); the long one is clipped
+        // in a 137px tile at 390px.
         { label: 'Time left', value: loanTimeLeftText(s.months_left),
+          valueShort: loanTimeLeftText(s.months_left, { compact: true }),
           sub: `ends ${Fmt.date(s.end_date)}, ${fmtEurWhole(s.interest_remaining_eur)} interest to pay`, help: 'loanInterestLeft' },
     );
     const paid = s.paid_to_date;
@@ -5039,7 +5104,9 @@ function loanKpiTileHtml(c) {
         ? `<div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" tabindex="0" title="${escapeForAttr(help)}">${esc(c.label)} <i class="bi bi-info-circle" aria-hidden="true"></i></div>`
         : `<div class="kpi-label mb-1">${esc(c.label)}</div>`;
     return `<div class="col"><div class="card kpi-card h-100"><div class="card-body py-3">${label}`
-        + `<div class="kpi-value">${esc(c.value)}</div>`
+        + (c.valueShort && c.valueShort !== c.value
+            ? `<div class="kpi-value"><span class="d-none d-sm-inline">${esc(c.value)}</span><span class="d-sm-none">${esc(c.valueShort)}</span></div>`
+            : `<div class="kpi-value">${esc(c.value)}</div>`)
         + `<div class="kpi-sub">${esc(c.sub).replace(/\d{4}-\d{2}-\d{2}/g, '<span class="text-nowrap">$&</span>')}</div></div></div></div>`;
 }
 window.loanKpiTileHtml = loanKpiTileHtml;
@@ -5064,8 +5131,8 @@ function _lmChartFrame(W, H, PAD, hi, ticks, step, years, xOf) {
     const every = Math.max(1, Math.ceil(years.length / (W < 480 ? 6 : 10)));
     return {
         yOf,
-        axes: `${ticks.map(v => `<line x1="${PAD.left}" y1="${yOf(v).toFixed(1)}" x2="${W - PAD.right}" y2="${yOf(v).toFixed(1)}" ${SVG_GRID}/><text x="${PAD.left - 6}" y="${(yOf(v) + 4).toFixed(1)}" text-anchor="end" font-size="10" ${SVG_LABEL}>${fmtEurTick(v, step)}</text>`).join('')}
-            ${years.map((y, i) => (i % every === 0 ? `<text x="${xOf(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" ${SVG_LABEL}>${y}</text>` : '')).join('')}
+        axes: `${ticks.map(v => `<line x1="${PAD.left}" y1="${yOf(v).toFixed(1)}" x2="${W - PAD.right}" y2="${yOf(v).toFixed(1)}" ${SVG_GRID}/><text x="${PAD.left - 6}" y="${(yOf(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" ${SVG_LABEL}>${fmtEurTick(v, step)}</text>`).join('')}
+            ${years.map((y, i) => (i % every === 0 ? `<text x="${xOf(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="11" ${SVG_LABEL}>${y}</text>` : '')).join('')}
             <line x1="${PAD.left}" y1="${yOf(0).toFixed(1)}" x2="${W - PAD.right}" y2="${yOf(0).toFixed(1)}" ${SVG_AXIS}/>`,
     };
 }
@@ -5247,7 +5314,7 @@ function loanPeriodsHtml(periods) {
     }
     // Phone (.pfm-cardtable): date and note left, rate and balance right, the
     // two buttons in their own column so the note never squeezes them.
-    return periods.map(p => `<tr><td class="pfm-m-c1">${esc(Fmt.date(p.from_date))}</td><td class="text-end pfm-m-c2">${esc(Fmt.num(p.annual_rate_pct, 3, 3))}%</td>
+    return periods.map(p => `<tr><td class="pfm-m-c1 pfm-date">${esc(Fmt.date(p.from_date))}</td><td class="text-end pfm-m-c2">${esc(Fmt.num(p.annual_rate_pct, 3, 3))}%</td>
         <td class="text-end pfm-m-c2" data-m-label="Balance then">${p.balance_eur === null || p.balance_eur === undefined ? '—' : fmtEurWhole(p.balance_eur)}</td>
         <td class="small text-muted pfm-m-c1">${esc(p.note || '')}</td>
         <td class="text-end text-nowrap pfm-m-c3 pfm-m-span2"><button type="button" class="btn btn-sm btn-outline-secondary me-1" title="Edit" aria-label="Edit period" data-period-edit="${Number(p.id)}"><i class="bi bi-pencil"></i></button><button type="button" class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete period" data-period-delete="${Number(p.id)}"><i class="bi bi-trash"></i></button></td></tr>`).join('');
@@ -5446,6 +5513,7 @@ function _lmRenderPeriods(ov) {
     // periods describe the time before the recorded balance, so they need one
     const anchored = !!ov.summary.anchored;
     $('lmPeriodForm').querySelectorAll('input,button').forEach(el => { el.disabled = !anchored; });
+    if ($('lmPeriodToggle')) $('lmPeriodToggle').disabled = !anchored;
     $('lmPeriodStatus').textContent = '';
 }
 
@@ -5466,7 +5534,8 @@ function _lmEditPeriod(id) {
     $('lmPeriodBalance').value = p.balance_eur === null || p.balance_eur === undefined ? '' : p.balance_eur;
     $('lmPeriodNote').value = p.note || '';
     $('lmPeriodSubmit').textContent = 'Save period';
-    $('lmPeriodFrom').focus();
+    // The form is behind the "Add period" toggle: Edit opens it.
+    nwOpenDisclosure('lmPeriodWrap', () => $('lmPeriodFrom').focus());
 }
 
 async function _lmSavePeriod(e) {

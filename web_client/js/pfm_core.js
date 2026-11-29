@@ -39,6 +39,30 @@ if (!window.PREFS.benchmarkV2) {
     try { savePrefs(); } catch (e) { /* storage unavailable: keep in memory */ }
 }
 
+// Pure: a formatted amount with its sign as the true minus "−" (U+2212)
+// in front of the currency: "-€5" and the "€ -5,00" some locales (nl-NL)
+// give both become "−€5" / "−€ 5,00". Only the sign is touched, never a
+// hyphen after the first digit.
+function pfmTrueMinus(s) {
+    return String(s).replace(/^([^\d\-−‐‑﹣－]*)[\-‐‑﹣－]/, '−$1');
+}
+window.pfmTrueMinus = pfmTrueMinus;
+
+// Pure: a compact euro figure for axes, donut centres and chart labels
+// ("€180k", "€1.2M", "−€35k"): the sign comes first, as a true minus, the
+// same as Fmt.money. digits: {m, k} decimals for millions and thousands;
+// below `kFrom` the plain euros are shown.
+function fmtEurShortSigned(v, digits) {
+    const o = Object.assign({ m: 1, k: 0, kFrom: 1000 }, digits || {});
+    const n = Number(v) || 0;
+    const abs = Math.abs(n);
+    const sign = n < 0 && abs >= 0.5 ? '−' : '';
+    if (abs >= 1e6) return `${sign}€${(abs / 1e6).toFixed(o.m)}M`;
+    if (abs >= o.kFrom) return `${sign}€${(abs / 1e3).toFixed(o.k)}k`;
+    return `${sign}€${abs.toFixed(0)}`;
+}
+window.fmtEurShortSigned = fmtEurShortSigned;
+
 const Fmt = {
     loc() { return window.PREFS.numberLocale || undefined; },
     num(v, min, max) {
@@ -55,6 +79,9 @@ const Fmt = {
     // Codes Intl doesn't know (crypto tickers, GBX) fall back to "12.00 XYZ".
     // decimals: fixed digits (default 2). Returns plain text; wrap in
     // Fmt.amt() for privacy blur, but never inside an HTML attribute.
+    // A negative amount carries the true minus "−" (U+2212) before the
+    // currency ("−€1,234.50"), the same glyph as the tiles and axes
+    // (The One Minus Rule, DESIGN.md).
     money(v, currency, decimals) {
         if (v === null || v === undefined || v === '' || isNaN(parseFloat(v))) return '—';
         const n = parseFloat(v);
@@ -62,12 +89,12 @@ const Fmt = {
         const cur = String(currency || 'EUR').toUpperCase();
         if (/^[A-Z]{3}$/.test(cur) && cur !== 'GBX') {
             try {
-                return n.toLocaleString(this.loc(), { style: 'currency', currency: cur, minimumFractionDigits: d, maximumFractionDigits: d });
+                return pfmTrueMinus(n.toLocaleString(this.loc(), { style: 'currency', currency: cur, minimumFractionDigits: d, maximumFractionDigits: d }));
             } catch (e) { /* unknown code: fall through */ }
         }
         // Codes come from imported data: escape before they reach innerHTML.
         const safe = cur.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        return `${this.num(n, d, d)} ${safe}`;
+        return pfmTrueMinus(`${this.num(n, d, d)} ${safe}`);
     },
     date(s) {
         if (!s) return '';
@@ -833,11 +860,13 @@ function renderDonut(container, items, opts) {
                 <span class="pfm-legend-pct">${pct.toFixed(1)}%</span>
             </div>`;
     }).join('');
+    // The donut draws in a 160-unit box shown at 150px on a phone, so its
+    // centre label is 12 units: never under 11px on screen.
     container.innerHTML = `
         <div class="pfm-donut">
             <svg viewBox="0 0 160 160" class="pfm-donut-svg" role="img" aria-label="${esc(o.centerLabel || 'Breakdown')}">
                 ${arcs}
-                <text x="${CX}" y="${CY - 6}" text-anchor="middle" font-size="11" class="pfm-donut-center-label">${esc(o.centerLabel || 'Total')}</text>
+                <text x="${CX}" y="${CY - 6}" text-anchor="middle" font-size="12" class="pfm-donut-center-label">${esc(o.centerLabel || 'Total')}</text>
                 <text x="${CX}" y="${CY + 14}" text-anchor="middle" font-size="17" font-weight="700" class="pfm-donut-center-value pfm-amt">${esc(o.centerValue || _fmtEurShort(total))}</text>
             </svg>
             <div class="pfm-legend" role="list">${legend}${o.footerHtml || ''}</div>
@@ -888,12 +917,9 @@ function renderDonut(container, items, opts) {
 }
 
 // €214k / €1.2M for a donut centre — fits the hole at any magnitude.
+// A negative centre (an overdrawn total) leads with the true minus.
 function _fmtEurShort(v) {
-    const abs = Math.abs(v);
-    if (abs >= 1e6) return '€' + (v / 1e6).toFixed(2) + 'M';
-    if (abs >= 1e4) return '€' + (v / 1e3).toFixed(0) + 'k';
-    if (abs >= 1e3) return '€' + (v / 1e3).toFixed(1) + 'k';
-    return '€' + v.toFixed(0);
+    return fmtEurShortSigned(v, { m: 2, k: Math.abs(v) >= 1e4 ? 0 : 1 });
 }
 
 // Chart.js defaults for every Chart.js chart in the app: tooltips show all
@@ -940,6 +966,9 @@ function applyChartJsDefaults() {
     // as the page fills in) left the points at their pre-resize positions,
     // e.g. the Dashboard net-worth line squeezed into the left of its chart.
     Chart.defaults.animation = false;
+    // Axis, legend and tooltip text: 12px, never under 11px (no chart sets
+    // its own smaller tick font).
+    Chart.defaults.font.size = 12;
 }
 
 /**
@@ -967,7 +996,8 @@ function chartHeightFor(width, opts) {
 function svgLabelPlace(x, text, right, opts) {
     const o = opts || {};
     const gap = o.gap === undefined ? 4 : o.gap;
-    const fontSize = o.fontSize || 10;
+    // 11px: the smallest chart text (axis labels are never under 11px).
+    const fontSize = o.fontSize || 11;
     const w = String(text || '').length * fontSize * 0.6;
     if (x + gap + w > right) return { x: x - gap, anchor: 'end' };
     return { x: x + gap, anchor: 'start' };
@@ -2190,7 +2220,7 @@ async function loadDataQualityTab(force = false) {
                     return `<tr${op}>
                         <td>${badge}</td>
                         <td><code>${esc(i.asset)}</code><div class="small text-muted">${esc(i.asset_name)}</div></td>
-                        <td class="small">${Fmt.date(i.date)}</td>
+                        <td class="small pfm-date">${Fmt.date(i.date)}</td>
                         <td class="small">${esc(i.type)}</td>
                         <td class="small">${esc(i.description)}${ack && ack.note ? `<div class="text-muted"><i class="bi bi-chat-left-text me-1"></i>${esc(ack.note)}</div>` : ''}</td>
                         <td class="text-nowrap"><div class="btn-group btn-group-sm">${_dqActionButtons(idOf(i), status, ack, extra)}</div></td>
@@ -2521,6 +2551,23 @@ function assetListingText(exchange, currency) {
     return [ex && ex.toUpperCase() !== 'N/A' ? ex : '', cur].filter(Boolean).join(' · ');
 }
 window.assetListingText = assetListingText;
+
+// Pure: the Assets table's Value cell. The column sorts by the EUR value
+// (total_value_eur), so it shows the EUR value too; a position held in
+// another currency carries its own-currency value on a muted line under it
+// ("$1,234.00"), never a $ and a € figure mixed in one sorted column.
+function assetValueCellHtml(row) {
+    const r = row || {};
+    const cur = String(r.currency || 'EUR').toUpperCase();
+    const eur = r.total_value_eur ?? (cur === 'EUR' ? r.total_value : null);
+    if (eur === null || eur === undefined || eur === '') {
+        return `<span class="fw-bold">${Fmt.amt(esc(Fmt.money(r.total_value, cur, 2)))}</span>`;
+    }
+    const native = cur !== 'EUR' && r.total_value !== null && r.total_value !== undefined
+        ? `<div class="small text-muted fw-normal">${Fmt.amt(esc(Fmt.money(r.total_value, cur, 2)))}</div>` : '';
+    return `<span class="fw-bold">${Fmt.amt(esc(Fmt.money(eur, 'EUR', 2)))}</span>${native}`;
+}
+window.assetValueCellHtml = assetValueCellHtml;
 
 // One compact row menu for an asset: Research, then the outside links that
 // used to be two icons in their own column. The menu is positioned "fixed"
@@ -4954,8 +5001,8 @@ function _buildPreviewTable(transactions, bookings, deposits) {
             <td>${esc(dep.name || '')}${dep.is_duplicate ? dupBadge : ''}</td>
             <td class="text-end">${Fmt.money(dep.principal || 0, dep.currency, 2)}</td>
             <td class="text-end">${parseFloat(dep.interest_rate || 0).toFixed(3)}%</td>
-            <td>${Fmt.date(dep.start_date)}</td>
-            <td>${Fmt.date(dep.maturity_date)}</td>
+            <td class="pfm-date">${Fmt.date(dep.start_date)}</td>
+            <td class="pfm-date">${Fmt.date(dep.maturity_date)}</td>
             <td>${esc(dep.broker || '')}</td>
         </tr>
     `).join('');
@@ -5200,7 +5247,7 @@ function setupLlmImportModal() {
         const rows = transactions.map((tx, i) => `
             <tr>
                 <td><input class="form-check-input tx-select" type="checkbox" checked data-idx="${i}"></td>
-                <td>${Fmt.date(tx.date)}</td>
+                <td class="pfm-date">${Fmt.date(tx.date)}</td>
                 <td><strong>${esc(tx.symbol || '')}</strong><br><small class="text-muted">${esc(tx.asset_name || '')}</small></td>
                 <td>${txTypeTag(tx.tx_type)}</td>
                 <td class="text-end">${parseFloat(tx.quantity || 0).toLocaleString(Fmt.loc(), {maximumFractionDigits: 4})}</td>

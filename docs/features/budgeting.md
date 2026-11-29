@@ -377,6 +377,14 @@ is unchanged. Budget type tags, "Active" and the seed "Suggested: yearly" /
   and capped at **±999%** (`BUDGET_PCT_CAP`, shown as ">999%" / "<−999%").
   The euro variance is always shown; only the % display changes.
 
+## Active chip and the % cap (UX round 7, 2026-11-29)
+
+- The active budget shows a neutral "Active" chip (`#bgActiveChip`);
+  "Make active" is shown only for another budget (it used to be a disabled
+  outline button reading "Active").
+- The capped variance reads "> 999%" / "< −999%" with a no-break space, so
+  "<−" is never read as an arrow; other negative % use the true minus.
+
 ## Must-know gotchas before editing
 
 Variance % text comes only from `budgetVariancePctText` (threshold and cap above).

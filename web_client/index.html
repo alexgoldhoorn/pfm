@@ -323,7 +323,7 @@
                     </div>
 
                     <!-- Row 1: KPI tiles -->
-                    <div class="row g-3 mb-3 row-cols-2 row-cols-md-3 row-cols-xl-5 dash-kpis">
+                    <div class="row g-3 mb-3 row-cols-2 row-cols-md-3 row-cols-xl-5 dash-kpis pfm-kpi-row">
                         <div class="col">
                             <div class="card kpi-card kpi-card-lead h-100">
                                 <div class="card-body py-3">
@@ -886,7 +886,7 @@
                     <!-- Summary tiles. Same names as the Dashboard: "Invested" is the
                          cost basis; "Positions value" leaves out cash, which the
                          Dashboard's "Total value" adds. -->
-                    <div class="row g-3 mb-4 row-cols-2 row-cols-sm-3">
+                    <div class="row g-3 mb-4 row-cols-2 row-cols-sm-3 pfm-kpi-row">
                         <div class="col">
                             <div class="card kpi-card h-100">
                                 <div class="card-body py-3">
@@ -923,9 +923,10 @@
                         </div>
                     </div>
 
-                    <!-- Filters -->
-                    <div class="row g-2 mb-3 align-items-center">
-                        <div class="col-6 col-sm-2">
+                    <!-- Filters (from 1800px each takes its width by content and the
+                         row packs left, next to the content-sized table) -->
+                    <div class="row g-2 mb-3 align-items-center pfm-assets-filters">
+                        <div class="col-6 col-sm-2 pfm-w-select">
                             <select class="form-select form-select-sm" id="assetTypeFilter">
                                 <option value="">All Asset Types</option>
                                 <option value="stock">Stock</option>
@@ -938,12 +939,12 @@
                                 <option value="cash">Cash</option>
                             </select>
                         </div>
-                        <div class="col-6 col-sm-2">
+                        <div class="col-6 col-sm-2 pfm-w-select">
                             <select class="form-select form-select-sm" id="assetPortfolioFilter">
                                 <option value="">All Brokers</option>
                             </select>
                         </div>
-                        <div class="col-12 col-sm-3 position-relative">
+                        <div class="col-12 col-sm-3 position-relative pfm-w-search">
                             <input type="text" class="form-control form-control-sm" id="assetSearchInput" autocomplete="off" placeholder="Search by name, ticker or alias…">
                             <div id="assetSuggest" class="list-group position-absolute w-100 shadow-sm" style="z-index:1050; display:none; max-height:260px; overflow-y:auto;"></div>
                         </div>
@@ -963,8 +964,8 @@
                         </div>
                     </div>
 
-                    <!-- Assets Table -->
-                    <div class="card">
+                    <!-- Assets Table (as wide as the table from 1800px) -->
+                    <div class="card pfm-fit-card">
                         <div class="card-body p-0">
                             <div class="table-responsive">
                                 <table class="table table-hover mb-0 pfm-cardtable" id="assetsTable" style="--pfm-m-cols: minmax(0, 1fr) auto;">
@@ -1506,7 +1507,7 @@
                             <select class="form-select form-select-sm" id="anTaxYear" style="width:auto;"></select>
                         </div>
                     </div>
-                    <div class="row g-3 mb-4 row-cols-2 row-cols-md-3 row-cols-xl-6 pfm-tax-kpis" id="anTaxKpis">
+                    <div class="row g-3 mb-4 row-cols-2 row-cols-md-3 row-cols-xl-6 pfm-tax-kpis pfm-kpi-row" id="anTaxKpis">
                         <div class="col-12 w-100 text-center text-muted py-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>
                     </div>
                     <!-- Estimate and the year-end optimizer side by side from 1800px;
@@ -1592,14 +1593,21 @@
                         </div>
                     </div>
 
-                    <!-- g) Stress test -->
+                    <!-- g) Stress test, instant shock. Two stress tests answer two
+                         questions: this one "what if a preset drop hit today, and
+                         what does it do to retirement" (fund look-through, by asset
+                         type); the Stress Test tab's "Historical replay" applies
+                         what past crashes did to each holding. Each names the other. -->
                     <div class="card mb-4">
                         <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span><i class="bi bi-lightning-charge me-2 text-secondary"></i>Stress test <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="anShockHelp"></i></span>
-                            <select class="form-select form-select-sm" id="anShockSelect" style="width:auto;max-width:100%;" aria-label="Stress scenario"></select>
+                            <span><i class="bi bi-lightning-charge me-2 text-secondary"></i>Instant shock <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="anShockHelp"></i></span>
+                            <select class="form-select form-select-sm" id="anShockSelect" style="width:auto;max-width:100%;" aria-label="Shock scenario"></select>
                         </div>
-                        <div class="card-body" id="anShockBody">
-                            <div class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…</div>
+                        <div class="card-body">
+                            <p class="small text-muted mb-3">A sudden drop by asset type applied to what you hold today, with your retirement verdict after it. To see what past crashes did to each holding, open <a href="?page=analytics&amp;tab=anPaneStress" onclick="event.preventDefault();pfmShowTab('analytics','anPaneStress')">Historical replay</a>.</p>
+                            <div id="anShockBody">
+                                <div class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…</div>
+                            </div>
                         </div>
                     </div>
 
@@ -1630,10 +1638,11 @@
                     </div>
                     </div><!-- /#anPaneProgress -->
                     <div class="tab-pane fade" id="anPaneStress">
-                    <!-- h) Stress Test -->
-                    <div class="card mb-4">
+                    <!-- h) Stress Test: Historical replay (as wide as its table and
+                         side panel from 1800px) -->
+                    <div class="card mb-4 pfm-fit-card">
                         <div class="card-header fw-semibold d-flex align-items-center justify-content-between">
-                            <span><i class="bi bi-lightning-charge me-2 text-secondary"></i>Historical stress test</span>
+                            <span><i class="bi bi-lightning-charge me-2 text-secondary"></i>Historical replay</span>
                             <button class="btn btn-sm btn-link p-0 ms-2" onclick="showPageHelp('stressTest')" title="How does this work?"><i class="bi bi-question-circle"></i></button>
                         </div>
                         <div class="card-body" id="anStressBody">
@@ -1743,18 +1752,24 @@
                             <h1 class="h4 mb-0"><i class="bi bi-bullseye me-2 text-primary"></i>Goals<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('goals')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Set financial targets and track whether your total net worth (investments + off-brokerage assets − liabilities, from the Net Worth page) and monthly contributions keep you on course.</p>
                         </div>
-                        <button class="btn btn-sm btn-outline-secondary" id="refreshGoals" title="Refresh goals">
-                            <i class="bi bi-arrow-clockwise me-1"></i>Refresh
-                        </button>
+                        <div class="d-flex gap-2 flex-wrap justify-content-end">
+                            <!-- List First Rule: the add form waits behind this toggle. -->
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="goalAddToggle" data-bs-toggle="collapse" data-bs-target="#goalAddWrap" aria-expanded="false" aria-controls="goalAddWrap"><i class="bi bi-plus-lg me-1"></i>Add goal</button>
+                            <button class="btn btn-sm btn-outline-secondary" id="refreshGoals" title="Refresh goals">
+                                <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Summary strip: counts per status, planned vs cash flow -->
                     <div id="goalsSummary" class="mb-3"></div>
 
-                    <!-- Add goal -->
+                    <!-- Add goal: closed until "Add goal" is pressed (opened by code
+                         when there is no goal yet). -->
+                    <div class="collapse" id="goalAddWrap">
                     <div class="card mb-4">
                         <div class="card-header fw-semibold">
-                            <i class="bi bi-plus-lg me-2"></i>Add goal
+                            <i class="bi bi-plus-lg me-2"></i>New goal
                         </div>
                         <div class="card-body">
                             <form id="addGoalForm" class="row g-2 align-items-end">
@@ -1790,6 +1805,7 @@
                             <div class="form-text">Today's net worth is stored as the goal's baseline, so the page can show how much of the gap has closed since.</div>
                             <div id="goalFormStatus" class="small mt-2"></div>
                         </div>
+                    </div>
                     </div>
 
                     <!-- Goals list -->
@@ -1910,7 +1926,7 @@
                     </div>
 
                     <div id="lmContent" style="display:none;">
-                        <div class="row g-3 mb-3 row-cols-2 row-cols-md-3 row-cols-xl-4" id="lmCards"></div>
+                        <div class="row g-3 mb-3 row-cols-2 row-cols-md-3 row-cols-xl-4 pfm-kpi-row" id="lmCards"></div>
                         <p id="lmAnchorNote" class="small text-muted mb-3" style="display:none;"></p>
 
                         <div class="card mb-3">
@@ -1949,8 +1965,13 @@
                             </div>
                         </div>
 
-                        <div class="card mb-3">
-                            <div class="card-header fw-semibold"><i class="bi bi-clock-history me-2"></i>Rate history <i class="bi bi-info-circle ms-1" id="lmRateHistoryHelp" data-bs-toggle="tooltip" title=""></i></div>
+                        <div class="card mb-3 pfm-fit-card">
+                            <div class="card-header fw-semibold d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                <span><i class="bi bi-clock-history me-2"></i>Rate history <i class="bi bi-info-circle ms-1" id="lmRateHistoryHelp" data-bs-toggle="tooltip" title=""></i></span>
+                                <!-- List First Rule: the period form waits behind this toggle;
+                                     Edit on a row opens it (nwOpenDisclosure). -->
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="lmPeriodToggle" data-bs-toggle="collapse" data-bs-target="#lmPeriodWrap" aria-expanded="false" aria-controls="lmPeriodWrap"><i class="bi bi-plus-lg me-1"></i>Add period</button>
+                            </div>
                             <div class="card-body">
                                 <div id="lmPaidToDate" class="small mb-2"></div>
                                 <div class="table-responsive">
@@ -1959,6 +1980,7 @@
                                         <tbody id="lmPeriodsBody"></tbody>
                                     </table>
                                 </div>
+                                <div class="collapse" id="lmPeriodWrap">
                                 <form id="lmPeriodForm" class="row g-2 align-items-end">
                                     <input type="hidden" id="lmPeriodId">
                                     <div class="col-6 col-md-3 pfm-w-date"><label class="form-label small mb-0" for="lmPeriodFrom">Applies from</label><input type="date" class="form-control form-control-sm" id="lmPeriodFrom" required></div>
@@ -1971,13 +1993,14 @@
                                         <span class="small align-self-center" id="lmPeriodStatus"></span>
                                     </div>
                                 </form>
+                                </div>
                                 <div class="text-muted small mt-2">The first period also covers any time before it. Each period recalculates the payment over the remaining term, as a bank does when it revises the rate.</div>
                             </div>
                         </div>
 
-                        <div class="card mb-3">
+                        <div class="card mb-3 pfm-fit-card">
                             <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                <span><i class="bi bi-bank me-2"></i>Payments vs bank <span class="text-muted fw-normal small">(last 12 months)</span></span>
+                                <span><i class="bi bi-bank me-2"></i>Payments vs bank <span class="text-muted fw-normal small">· last 12 months</span></span>
                                 <span class="d-flex align-items-center gap-1">
                                     <label class="small text-muted fw-normal mb-0" for="lmCategory">Bank category</label>
                                     <input type="text" class="form-control form-control-sm" id="lmCategory" list="lmCategoryList" style="width:10rem;" placeholder="automatic">
@@ -2800,13 +2823,13 @@
                             <!-- Results: the range first (mean, pessimistic, optimistic net
                                  worth), then what makes it up. Neutral tiles; JS sets
                                  data-tone only on a signed figure (gains, a negative net worth). -->
-                            <div class="row g-3 row-cols-2 row-cols-md-3" id="fcSummaryRow" style="display:none !important;">
+                            <div class="row g-3 row-cols-2 row-cols-md-3 pfm-kpi-row" id="fcSummaryRow" style="display:none !important;">
                                 <div class="col">
                                     <div class="card kpi-card pfm-kpi-compact h-100" id="fcSumNetWorthCard">
                                         <div class="card-body">
-                                            <div class="kpi-label mb-1">Net worth (mean)</div>
+                                            <div class="kpi-label mb-1">Net worth</div>
                                             <div class="kpi-value" id="fcSumNetWorth">—</div>
-                                            <div class="kpi-sub">assets − mortgage</div>
+                                            <div class="kpi-sub">mean · assets − mortgage</div>
                                         </div>
                                     </div>
                                 </div>
@@ -2831,7 +2854,7 @@
                                 <div class="col">
                                     <div class="card kpi-card pfm-kpi-compact h-100">
                                         <div class="card-body">
-                                            <div class="kpi-label mb-1">Liquid assets (mean)</div>
+                                            <div class="kpi-label mb-1">Liquid assets</div>
                                             <div class="kpi-value" id="fcSumMean">—</div>
                                             <div class="kpi-sub" id="fcSumYearLabel">at year N</div>
                                         </div>
@@ -3546,7 +3569,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
 
 <!-- Summary tiles (kpi-card). Income is money in, so it keeps the gain
                          tone (The Red Is For Problems Rule); the rest stay neutral. -->
-                    <div class="row g-3 mb-3">
+                    <div class="row g-3 mb-3 pfm-kpi-row">
                         <div class="col-6 col-md-3">
                             <div class="card kpi-card h-100">
                                 <div class="card-body py-3">
@@ -4173,7 +4196,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
 
                     <!-- Headline figures (UX round 6): the balance-sheet totals as
                          KPI tiles, net worth leading; filled by nwKpiRowHtml(). -->
-                    <div class="row g-3 mb-3 row-cols-2 row-cols-lg-4 nw-kpis" id="nwKpis">
+                    <div class="row g-3 mb-3 row-cols-2 row-cols-lg-4 nw-kpis pfm-kpi-row" id="nwKpis">
                         <div class="col"><div class="card kpi-card kpi-card-lead h-100"><div class="card-body py-3"><div class="kpi-label mb-1">Net worth</div><div class="kpi-value">—</div></div></div></div>
                         <div class="col"><div class="card kpi-card h-100"><div class="card-body py-3"><div class="kpi-label mb-1">Assets</div><div class="kpi-value">—</div></div></div></div>
                         <div class="col"><div class="card kpi-card h-100"><div class="card-body py-3"><div class="kpi-label mb-1">Liabilities</div><div class="kpi-value">—</div></div></div></div>
@@ -4230,7 +4253,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <div class="card-body">
                             <div id="nwRetirementBody"><span class="text-muted"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading retirement…</span></div>
                             <div id="nwRetirementChartWrap" class="mt-3" style="display:none;">
-                                <svg id="nwRetirementChart" width="100%" height="260" style="display:block;overflow:visible;"></svg>
+                                <svg id="nwRetirementChart" width="100%" style="display:block;overflow:visible;" role="img" aria-label="Retirement projection by age"></svg>
                                 <div class="small text-muted mt-1">
                                     <span class="pfm-swatch" style="background:var(--viz-1);" aria-hidden="true"></span> Investments
                                     <span class="pfm-swatch ms-2" style="background:var(--viz-neutral);" aria-hidden="true"></span> Cash
@@ -4505,75 +4528,76 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                     </span>
                                     <button type="button" class="btn btn-sm btn-outline-secondary" id="cfToggle" data-bs-toggle="collapse" data-bs-target="#cfFormWrap" aria-expanded="false" aria-controls="cfFormWrap"><i class="bi bi-plus-lg me-1"></i>Add income or expense</button>
                                 </div>
-                                <!-- Summary: figures in body colour; the label says which way the money goes, Net carries the tone. -->
+                                <!-- Summary: compact KPI tiles (DESIGN.md), figures in body colour;
+                                     the label says which way the money goes, Net carries the tone. -->
                                 <div class="card-body pb-0">
-                                    <div class="row g-2 mb-3">
+                                    <div class="row g-2 mb-3 pfm-kpi-row">
                                         <div class="col-6 col-md-2">
-                                            <div class="card h-100">
-                                                <div class="card-body py-2">
-                                                    <div class="small text-muted mb-1">Monthly income</div>
-                                                    <div class="fs-6 fw-bold" id="cfIncome">—</div>
+                                            <div class="card kpi-card pfm-kpi-compact h-100">
+                                                <div class="card-body">
+                                                    <div class="kpi-label mb-1">Monthly income</div>
+                                                    <div class="kpi-value" id="cfIncome">—</div>
                                                 </div>
                                             </div>
                                         </div>
                                         <div class="col-6 col-md-2">
-                                            <div class="card h-100">
-                                                <div class="card-body py-2">
-                                                    <div class="small text-muted mb-1">Mortgage</div>
-                                                    <div class="fs-6 fw-bold" id="cfMortgage">—</div>
+                                            <div class="card kpi-card pfm-kpi-compact h-100">
+                                                <div class="card-body">
+                                                    <div class="kpi-label mb-1">Mortgage</div>
+                                                    <div class="kpi-value" id="cfMortgage">—</div>
                                                 </div>
                                             </div>
                                         </div>
                                         <div class="col-6 col-md-2">
-                                            <div class="card h-100">
-                                                <div class="card-body py-2">
-                                                    <div class="small text-muted mb-1">Loan</div>
-                                                    <div class="fs-6 fw-bold" id="cfLoan">—</div>
+                                            <div class="card kpi-card pfm-kpi-compact h-100">
+                                                <div class="card-body">
+                                                    <div class="kpi-label mb-1">Loan</div>
+                                                    <div class="kpi-value" id="cfLoan">—</div>
                                                 </div>
                                             </div>
                                         </div>
                                         <div class="col-6 col-md-2">
-                                            <div class="card h-100">
-                                                <div class="card-body py-2">
-                                                    <div class="small text-muted mb-1">Other expenses</div>
-                                                    <div class="fs-6 fw-bold" id="cfRest">—</div>
+                                            <div class="card kpi-card pfm-kpi-compact h-100">
+                                                <div class="card-body">
+                                                    <div class="kpi-label mb-1">Other expenses</div>
+                                                    <div class="kpi-value" id="cfRest">—</div>
                                                 </div>
                                             </div>
                                         </div>
                                         <div class="col-12 col-md-4">
-                                            <div class="card kpi-card h-100" id="cfNetCard">
-                                                <div class="card-body py-2">
-                                                    <div class="small opacity-75 mb-1">Net / month</div>
-                                                    <div class="fs-6 fw-bold" id="cfNet">—</div>
+                                            <div class="card kpi-card pfm-kpi-compact h-100" id="cfNetCard">
+                                                <div class="card-body">
+                                                    <div class="kpi-label mb-1">Net / month</div>
+                                                    <div class="kpi-value" id="cfNet">—</div>
                                                 </div>
                                             </div>
                                         </div>
                                     </div>
-                                    <div class="row g-2 mb-2" id="cfActualRow" style="display:none;">
+                                    <div class="row g-2 mb-2 pfm-kpi-row" id="cfActualRow" style="display:none;">
                                         <div class="col-12">
-                                            <div class="small text-muted mb-1">Actual (last 30 days, from imported spending) <span class="ms-1" style="cursor:help" title="Computed from categorized bank imports on the Spending page. Comparison only — does not affect the figures above or Goals/Forecast projections."><i class="bi bi-info-circle"></i></span></div>
+                                            <div class="small text-muted mb-1">Actual, last 30 days, from imported spending <span class="ms-1" style="cursor:help" title="Computed from categorized bank imports on the Spending page. Comparison only — does not affect the figures above or Goals/Forecast projections."><i class="bi bi-info-circle"></i></span></div>
                                         </div>
                                         <div class="col-6 col-md-3">
-                                            <div class="card h-100">
-                                                <div class="card-body py-2">
-                                                    <div class="small text-muted mb-1">Actual income</div>
-                                                    <div class="fs-6 fw-bold" id="cfActualIncome">—</div>
+                                            <div class="card kpi-card pfm-kpi-compact h-100">
+                                                <div class="card-body">
+                                                    <div class="kpi-label mb-1">Actual income</div>
+                                                    <div class="kpi-value" id="cfActualIncome">—</div>
                                                 </div>
                                             </div>
                                         </div>
                                         <div class="col-6 col-md-3">
-                                            <div class="card h-100">
-                                                <div class="card-body py-2">
-                                                    <div class="small text-muted mb-1">Actual spending</div>
-                                                    <div class="fs-6 fw-bold" id="cfActualSpent">—</div>
+                                            <div class="card kpi-card pfm-kpi-compact h-100">
+                                                <div class="card-body">
+                                                    <div class="kpi-label mb-1">Actual spending</div>
+                                                    <div class="kpi-value" id="cfActualSpent">—</div>
                                                 </div>
                                             </div>
                                         </div>
                                         <div class="col-12 col-md-6">
-                                            <div class="card h-100">
-                                                <div class="card-body py-2">
-                                                    <div class="small text-muted mb-1">Moved to other accounts</div>
-                                                    <div class="fs-6 fw-bold" id="cfActualTransferred">—</div>
+                                            <div class="card kpi-card pfm-kpi-compact h-100">
+                                                <div class="card-body">
+                                                    <div class="kpi-label mb-1">Moved to other accounts</div>
+                                                    <div class="kpi-value" id="cfActualTransferred">—</div>
                                                 </div>
                                             </div>
                                         </div>
@@ -4703,6 +4727,9 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                     <option value="12">Last 12 months</option>
                                 </select>
                             </div>
+                            <!-- The active budget shows a status chip; the button is only
+                                 there while the selected budget is not active. -->
+                            <span class="badge pfm-chip pfm-tag align-self-center d-none" id="bgActiveChip" title="The active budget: the one the Dashboard and Action Items use"><i class="bi bi-star-fill me-1" aria-hidden="true"></i>Active</span>
                             <button class="btn btn-sm btn-outline-primary" id="bgActivateBtn" title="Make this the active budget — the one the Dashboard and Action Items use"><i class="bi bi-star me-1"></i>Make active</button>
                         </div>
                     </div>
@@ -4741,7 +4768,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <div class="tab-pane fade show active" id="bgPaneOverview">
                             <!-- Budget KPI tiles: the design system's kpi-card. JS sets data-tone on
                                  the variance tile only; Net cash flow stays neutral (words carry it). -->
-                            <div class="row g-3 mb-3 row-cols-2 row-cols-lg-4">
+                            <div class="row g-3 mb-3 row-cols-2 row-cols-lg-4 pfm-kpi-row">
                                 <div class="col">
                                     <div class="card kpi-card h-100">
                                         <div class="card-body py-3">
