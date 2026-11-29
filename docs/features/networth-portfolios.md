@@ -268,9 +268,56 @@ looks as before. The renderers stay pure (`renderBalanceSheetRows`,
 - Goals: the add form is behind "Add goal" in the page header
   (`#goalAddWrap`), opened by `loadGoals` when there is no goal yet.
 
+## Dashboard summary (UX round 8, 2026-11-29)
+
+`GET /api/v1/dashboard/summary` (`portf_server/routers/dashboard.py`, plain
+`def`, `@reuses_connection`) is the Dashboard's first screen in one call. Every
+part is computed by the function its own endpoint uses and is wrapped as
+`{"ok", "error", "data"}` (`run_part`): one failing part is logged with its
+trace and answers `ok: false` with a plain reason (an `HTTPException` detail,
+else "the server hit an internal error (<Type>)"); the others still answer.
+
+| Part | Source (same as) |
+|---|---|
+| `holdings` | `GET /portfolios/holdings` summary + `open_positions` + `by_type` (counts per asset type) |
+| `portfolio_values` | `GET /portfolios/values`: `total_cash_eur`, `invested_brokers`, `cash_brokers` |
+| `networth` | `GET /networth/` (whole answer) |
+| `cashflow` | `GET /networth/cashflow` (the strip's Net Worth checklist reads it) |
+| `price_targets` | `compute_price_target_alerts(record=False)`, as `GET /research/alerts/check` but **without the web push** (the price-alert cron sends those) |
+| `freshness` | `compute_data_freshness(db, 4)` (`GET /analytics/data-freshness`) |
+| `next_euro` | `allocator.next_euro` (`GET /allocate/next-euro`) |
+| `action_items` | `action_items_report(status="open", grouped=True)` (`GET /action-items/?grouped=true`), run in a second thread with its own connection: it is most of the time |
+
+`kpis` (`compose_kpis`, pure): `total_value` = positions value + brokerage cash
++ bank balances, `cash` = brokerage cash + bank balances, `invested` = cost
+basis, each `{value, complete, missing}`; a figure with a failed part is
+`value: null, complete: false` with the failed parts' labels in `missing`
+("holdings", "brokerage cash", "bank balances"), never the smaller sum. The
+single-source figures (`positions_value`, `brokerage_cash_eur`,
+`bank_cash_eur`, `pnl_eur`, `pnl_pct`, `open_positions`, `by_type`,
+`invested_brokers`, `cash_accounts`) are null when their part failed.
+`bridge` (`bridge_parts`): the balance-sheet terms of the Total value to net
+worth line (`net_worth_eur`, `deposits_eur`, `manual_assets_eur`, `loans_eur`,
+`manual_liabilities_eur`, `bank_accounts_eur`, `broker_cash_eur`), null when
+net worth failed; the client's `dashNetWorthBridge` adds them up.
+
+Timing on a copy of the real DB: about 1.15 s (action items about 0.8 s of it;
+the other seven parts about 0.35 s). The web client sends it first and starts
+the other blocks once it is in (see web-client.md, "Dashboard: five answers").
+Not exposed over MCP (the existing tools already cover each part). Tests:
+`tests/unit/test_dashboard_summary.py`.
+
+The stored Dashboard layout (`GET/PUT /api/v1/system/dashboard-layout`) also
+takes `lead`: `total_value` (default, left out of the answer), `net_worth` or
+`positions_value`, the figure on the lead KPI tile.
+
 ## Must-know gotchas before editing
 
 _Area: Net worth, balance sheet, loans, retirement, brokers/portfolios, goals, sync. Kept here from the CLAUDE.md feature table._
 
 Goal figures (status, projection, pace) come only from `services/goals.py` — the router, the `get_goals` chat tool and the Action Items check share it; `PUT /goals/{id}` treats a missing `start_networth_eur`/`notes` as "leave unchanged". `net_worth_eur(db)` is the one total (Goals uses it) and is `build_balance_sheet(db)["totals"]["net_worth_eur"]`. A fresh account valuation (≤ 7 days) replaces the portfolio's positions and cash lines. Ledger cash excludes buys/sells of `asset_type='cash'` assets (their interest/dividends count, net of `tax`); a negative ledger line is shown but not counted. Bank balances come from the latest `spending_transactions.balance`; an account with none is excluded, not zero. `account_type` is create-only. `cash_eur`/`cost_eur` use transaction-date FX from the row's own `t.currency` (not the asset's — EUR buys of USD-based ETFs), `value_eur` the live rate; a ~1–2% gap vs the broker's own EUR figure is expected FX noise. Net-worth history is not backfilled (it starts at the first snapshot); the five stored components must sum to the balance-sheet total to the cent, and the snapshot hook after a price run must never fail the run. Balance-sheet rows carry the `pfm-m-*` cell classes the phone card layout needs: a new column needs a `pfm-m-*` class (or `pfm-m-hide`), and a new header/total row the `pfm-m-sum` class, or the 390px card breaks. The same holds for the Manage tables (`nwItemRowHtml`, `cfItemRowHtml`, loans, valuations, bank accounts, deposits, incomes). Manage forms sit in collapsed `.collapse` wrappers: code that fills or focuses a form must open it with `nwOpenDisclosure()` first, or the focus goes nowhere. Cash is `--viz-neutral` in the retirement chart (`vizTypeColor('cash')`) and in the history Components view (Other assets is `--viz-other`); change the legend swatch in `index.html` with the series.
 - Liability amounts from `/networth/balance-sheet` are positive (owed); the client negates them for display. Do not change the API sign: the totals, the chat tools and the MCP read it.
+- `GET /dashboard/summary` reuses each part's own function: change a part's
+  shape there and the summary (and `renderDashKpis`, the strip loaders) change
+  with it. A new part needs `run_part` so it fails on its own. It never sends
+  web push; `/research/alerts/check` still does.

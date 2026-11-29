@@ -271,10 +271,45 @@ function _renderBankAccounts(accounts) {
     }).join('');
 }
 
+// Up to this many bank accounts read better as rows than as a donut (a
+// donut of one or two slices says little and costs a 150-200px circle).
+const DASH_BANK_ROWS_MAX = 3;
+
+/**
+ * Bank accounts as compact rows (pure): name with its as-of date (and the
+ * balance in its own currency when not EUR) and the EUR balance; a total
+ * line under two or more balances. An account without an imported balance
+ * says so instead of showing 0.
+ */
+function dashBankRowsHtml(accounts) {
+    const list = Array.isArray(accounts) ? accounts : [];
+    const has = a => a.balance !== null && a.balance !== undefined;
+    const rows = list.map(a => {
+        const bits = [];
+        if (has(a) && a.currency && a.currency !== 'EUR') bits.push(Fmt.money(a.balance, a.currency, 2));
+        if (a.as_of) bits.push(`as of ${Fmt.date(a.as_of)}`);
+        const value = has(a)
+            ? Fmt.amt(esc(fmtEurWhole(parseFloat(a.balance_eur) || 0)))
+            : '<span class="text-muted small">no balance imported yet</span>';
+        return `<li class="dash-bank-row">
+            <div class="dash-bank-name"><div class="fw-semibold text-truncate">${esc(a.name || '')}</div>${bits.length ? `<div class="small text-muted">${esc(bits.join(' · '))}</div>` : ''}</div>
+            <div class="dash-bank-value text-end">${value}</div>
+        </li>`;
+    }).join('');
+    const withBal = list.filter(has);
+    const total = withBal.reduce((t, a) => t + (parseFloat(a.balance_eur) || 0), 0);
+    const totalRow = withBal.length >= 2
+        ? `<li class="dash-bank-row dash-bank-total"><div class="dash-bank-name text-muted small">Total</div><div class="dash-bank-value text-end fw-semibold">${Fmt.amt(esc(fmtEurWhole(total)))}</div></li>`
+        : '';
+    return `<ul class="list-unstyled mb-0 dash-bank-rows">${rows}${totalRow}</ul>`;
+}
+window.dashBankRowsHtml = dashBankRowsHtml;
+
 // Dashboard-only: same bank_accounts source as the Net Worth page's card
-// above, rendered as a donut + value legend (same component as Allocation
-// by Type). Accounts without an imported balance, or with a negative one
-// (an overdrawn account can't be an arc), are listed under the legend.
+// above. Up to three accounts are compact rows (dashBankRowsHtml); more are
+// a donut + value legend (same component as Allocation by Type), with
+// accounts without an imported balance, or with a negative one (an
+// overdrawn account can't be an arc), listed under the legend.
 function renderDashboardBankAccounts(accounts) {
     const area = document.getElementById('dashBankArea');
     if (!area) return;
@@ -283,6 +318,10 @@ function renderDashboardBankAccounts(accounts) {
             No bank accounts yet — add one on the
             <a href="#" onclick="window.navigationManager.showPage('portfolios'); return false;">Brokers</a> page and import a statement on the Spending page.
         </p>`;
+        return;
+    }
+    if (accounts.length <= DASH_BANK_ROWS_MAX) {
+        area.innerHTML = dashBankRowsHtml(accounts);
         return;
     }
     const withBal = accounts.filter(a => a.balance !== null && a.balance !== undefined);
@@ -2089,7 +2128,8 @@ async function loadDashboardReturn(period) {
             return;
         }
         const n = parseFloat(pct);
-        el.textContent = (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
+        // TODO(ux8 merge): Fmt.pct / Fmt.signed from feat/ux8-polish; until then pfmTrueMinus writes the true minus.
+        el.textContent = pfmTrueMinus((n >= 0 ? '+' : '') + n.toFixed(2) + '%');
         if (card && n !== 0) card.dataset.tone = n > 0 ? 'pos' : 'neg';
         el.title = (period && period !== 'all')
             ? 'Change over the selected period (from daily snapshots)'
@@ -2105,7 +2145,7 @@ async function loadDashboardReturn(period) {
                 irrEl.title = METRIC_HELP.periodReturn;
             } else if (d.money_weighted_irr_pct != null) {
                 const irrN = parseFloat(d.money_weighted_irr_pct);
-                irrEl.innerHTML = 'IRR <span class="fw-semibold">' + (irrN >= 0 ? '+' : '') + irrN.toFixed(1) + '% a year</span>';
+                irrEl.innerHTML = 'IRR <span class="fw-semibold">' + pfmTrueMinus((irrN >= 0 ? '+' : '') + irrN.toFixed(1)) + '% a year</span>';
                 irrEl.title = METRIC_HELP.irr;
             } else {
                 irrEl.textContent = '';
@@ -3904,7 +3944,7 @@ async function loadDashboardRisk() {
             { key: 'volatility', label: 'Volatility', value: d.volatility_pct,
               text: d.volatility_pct == null ? '—' : Number(d.volatility_pct).toFixed(1) + '%', help: METRIC_HELP.volatility },
             { key: 'sharpe', label: 'Sharpe', value: d.sharpe_ratio,
-              text: d.sharpe_ratio == null ? '—' : Number(d.sharpe_ratio).toFixed(2), help: METRIC_HELP.sharpe,
+              text: d.sharpe_ratio == null ? '—' : pfmTrueMinus(Number(d.sharpe_ratio).toFixed(2)), help: METRIC_HELP.sharpe,
               sub: d.sortino_ratio != null ? `Sortino ${Number(d.sortino_ratio).toFixed(2)}` : '' },
         ];
         tilesEl.innerHTML = tiles

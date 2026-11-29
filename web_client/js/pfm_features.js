@@ -891,19 +891,45 @@ function actionItemsChipText(n) {
 }
 window.actionItemsChipText = actionItemsChipText;
 
+/**
+ * What the attention strip shows of the open action items (pure): the high
+ * entries (listed), the medium ones (a count only) and the low count (not
+ * in the strip; named in the detail as on the page). `show` is false when
+ * nothing is high or medium: routine housekeeping stays on Action Items.
+ */
+function dashAttnActionModel(items) {
+    const list = items || [];
+    const high = list.filter(i => i.severity === 'high');
+    const medium = list.filter(i => i.severity === 'medium');
+    const low = list.filter(i => i.severity !== 'high' && i.severity !== 'medium');
+    return {
+        high, medium,
+        highCount: actionItemCount(high),
+        mediumCount: actionItemCount(medium),
+        lowCount: actionItemCount(low),
+        show: high.length + medium.length > 0,
+    };
+}
+window.dashAttnActionModel = dashAttnActionModel;
+
 // Dashboard-only: compact summary banner for the same action items the full
 // Action Items page lists in detail — so a stale import or off-track goal is
 // visible without navigating there deliberately. Independent, non-blocking
 // (wired into loadDashboardPage alongside Bank Accounts/Spending).
-async function loadDashboardActionItems() {
+// pre (from the Dashboard summary): {action_items, networth, cashflow}
+// parts; without it (Try again) the three are fetched.
+async function loadDashboardActionItems(pre) {
     if (!document.getElementById('dashActionItems')) return;
     try {
         await migrateLocalDismissals();
-        const [backendData, nwData, cfData] = await Promise.all([
-            window.apiClient.getActionItems('open', { grouped: true }),
-            window.apiClient.getNetworth(),
-            window.apiClient.getCashflow(),
-        ]);
+        const p = pre && typeof pre === 'object' && 'action_items' in pre ? pre : null;
+        const [backendData, nwData, cfData] = await Promise.all(p
+            ? [dashPartPromise(p.action_items), dashPartPromise(p.networth), dashPartPromise(p.cashflow)]
+            : [
+                window.apiClient.getActionItems('open', { grouped: true }),
+                window.apiClient.getNetworth(),
+                window.apiClient.getCashflow(),
+            ]);
         renderDashThisWeek(backendData);
         const nwResult = computeNetWorthChecklist(nwData.items, (cfData && cfData.items) || [], nwData.deposits, nwData.bank_accounts);
         // The server already filtered its own items; the Net Worth checklist
@@ -914,38 +940,39 @@ async function loadDashboardActionItems() {
         // page header. The Alerts chip may name the same triggers.
         const items = mergeActionItems(backendData.items, nwResult, hidden);
         window._dashActionItems = items;
-        if (!items.length) { dashAttentionSet('dashActionItems', null); return; }
+        // The strip only carries what needs action soon (DESIGN.md, "The
+        // attention rule"): high items listed, medium as a count, low not at
+        // all (the Action Items page and This week have every item).
+        const m = dashAttnActionModel(items);
+        if (!m.show) { dashAttentionSet('dashActionItems', null); return; }
 
-        // Dismissal keyed by the item-id set, same "reappear only if the set
-        // changed" behavior as the price-signal group's own dismiss.
-        const sig = hashStr(items.map(i => i.id).join(','));
+        // Dismissal keyed by the high and medium item ids, same "reappear
+        // only if the set changed" behaviour as the price-signal group.
+        const sig = hashStr(m.high.concat(m.medium).map(i => i.id).join(','));
         if (localStorage.getItem('pfmDashActionItemsDismissed') === sig) {
-            dashAttentionSet('dashActionItems', null); return;
+            dashAttentionSet('dashActionItems', null, { dismissed: true }); return;
         }
 
-        const counts = actionItemSeverityCounts(items);
-        const total = actionItemCount(items);
-        const countBadges = ['high', 'medium', 'low']
-            .filter(s => counts[s])
-            .map(s => `<span class="badge ${ACTIONITEMS_SEVERITY_BADGE[s]}">${counts[s]} ${s}</span>`)
-            .join('');
-
+        const chip = (n, sev) => n ? `<span class="badge ${ACTIONITEMS_SEVERITY_BADGE[sev]}">${n} ${sev}</span>` : '';
         const PREVIEW_N = 6;
-        const preview = items.slice(0, PREVIEW_N).map(i =>
-            `<li class="mb-1"><span class="badge ${ACTIONITEMS_SEVERITY_BADGE[i.severity] || 'pfm-chip pfm-tag'} me-2">${esc(actionItemSeverityLabel(i.severity))}</span>${esc(i.title)}</li>`
+        const preview = m.high.slice(0, PREVIEW_N).map(i =>
+            `<li class="mb-1"><span class="badge ${ACTIONITEMS_SEVERITY_BADGE.high} me-2">High</span>${esc(i.title)}</li>`
         ).join('');
-        const moreItems = total - actionItemCount(items.slice(0, PREVIEW_N));
-        const more = moreItems > 0
-            ? `<div class="small text-muted">${moreItems} more open item${moreItems === 1 ? '' : 's'}</div>` : '';
+        const moreHigh = m.highCount - actionItemCount(m.high.slice(0, PREVIEW_N));
+        const lines = [];
+        if (moreHigh > 0) lines.push(`${moreHigh} more high item${moreHigh === 1 ? '' : 's'}`);
+        if (m.mediumCount) lines.push(`${m.mediumCount} medium item${m.mediumCount === 1 ? '' : 's'}`);
+        if (m.lowCount) lines.push(`${m.lowCount} low`);
+        const rest = lines.length ? `<div class="small text-muted mb-1">${esc(lines.join(' · '))} on the Action Items page.</div>` : '';
         const resolved = (backendData.summary && (backendData.summary.checked || 0) + (backendData.summary.snoozed || 0)) || 0;
         const resolvedNote = resolved ? `<span class="small text-muted ms-2">${resolved} checked or snoozed</span>` : '';
 
         dashAttentionSet('dashActionItems', {
-            summaryHtml: `<span>${actionItemsChipText(total)}</span>${countBadges}`,
+            summaryHtml: `<span>Action items</span>${chip(m.highCount, 'high')}${chip(m.mediumCount, 'medium')}`,
             detailHtml: `
                 <div class="fw-semibold mb-1">Action items${resolvedNote}</div>
-                <ul class="list-unstyled mb-1 small">${preview}</ul>
-                ${more}
+                ${preview ? `<ul class="list-unstyled mb-1 small">${preview}</ul>` : ''}
+                ${rest}
                 <a href="#" class="small" data-page="actionitems">Open Action Items <i class="bi bi-arrow-right"></i></a>
                 <a href="#" class="small ms-3" data-ai-dash-chat="1" title="Open a chat thread about these items"><i class="bi bi-robot me-1"></i>Ask AI</a>`,
             onDismiss: () => localStorage.setItem('pfmDashActionItemsDismissed', sig),
@@ -962,19 +989,26 @@ async function loadDashboardActionItems() {
     } catch (e) {
         // Keep the group in the strip: a vanished group reads as "nothing to do".
         dashAttentionSet('dashActionItems', dashAttnFailedPart('Action items', 'action items', e, 'loadDashboardActionItems'));
-        renderDashThisWeek(null);
+        renderDashThisWeek(null, e);
     }
 }
 window.loadDashboardActionItems = loadDashboardActionItems;
 
 // "This week" card: the server's top entries (a folded group is one line).
-// Hidden when there is nothing open or the call failed.
-function renderDashThisWeek(report) {
+// Hidden when there is nothing open; a card error when the call failed
+// (err), since a vanished card reads as "nothing to do this week".
+function renderDashThisWeek(report, err) {
     const card = document.getElementById('dashThisWeek');
     const area = document.getElementById('dashThisWeekArea');
     if (!card || !area) return;
+    if (err) {
+        card.style.display = '';
+        area.innerHTML = cardErrorHtml("this week's action items", err, 'loadDashboardActionItems');
+        dashReserveEnd('dashThisWeek');
+        return;
+    }
     const m = thisWeekModel(report);
-    if (!m.rows.length) { card.style.display = 'none'; return; }
+    if (!m.rows.length) { card.style.display = 'none'; dashReserveEnd('dashThisWeek'); return; }
     card.style.display = '';
     ccApplyHelpTitle('dashThisWeekHelp', 'thisWeek');
     if (window.initTooltips) window.initTooltips();
@@ -988,6 +1022,7 @@ function renderDashThisWeek(report) {
             ${r.page ? `<a href="#" class="small text-nowrap" data-page="${esc(r.page)}">Open <i class="bi bi-arrow-right"></i></a>` : ''}
         </li>`).join('') + '</ul>'
         + (m.more ? `<div class="small text-muted mt-2">${m.more} more open item${m.more === 1 ? '' : 's'} on the Action Items page.</div>` : '');
+    dashReserveEnd('dashThisWeek');
 }
 window.renderDashThisWeek = renderDashThisWeek;
 
@@ -6352,11 +6387,26 @@ async function loadNextEuroCard(opts) {
 window.loadNextEuroCard = loadNextEuroCard;
 
 // Dashboard: one attention group with the headline and the top three lines.
-async function loadDashboardNextEuro() {
+/**
+ * Whether the next-euro proposal belongs in the attention strip (pure): only
+ * when it asks for an action with money: there are lines to place, or the
+ * buffer needs rebuilding, or cash sits idle. A routine top-up or nothing to
+ * place stays on the Assets page.
+ */
+function dashNextEuroNeedsAction(r) {
+    if (!r || r.status === 'insufficient_data' || !r.deployable || r.deployable.deployable_eur == null) return false;
+    const b = r.deployable.buffer || {};
+    if (b.status === 'rebuild' || b.status === 'idle') return true;
+    return r.status === 'ok' && (r.lines || []).length > 0 && Number(r.deployable.deployable_eur) > 0;
+}
+window.dashNextEuroNeedsAction = dashNextEuroNeedsAction;
+
+// pre: the next_euro part of the Dashboard summary (else fetched).
+async function loadDashboardNextEuro(pre) {
     if (!document.getElementById('dashNextEuro')) return;
     try {
-        const r = await window.apiClient.getNextEuro();
-        if (!r || r.status === 'insufficient_data' || !r.deployable || r.deployable.deployable_eur == null) {
+        const r = pre && typeof pre === 'object' && 'ok' in pre ? dashPartData(pre) : await window.apiClient.getNextEuro();
+        if (!dashNextEuroNeedsAction(r)) {
             dashAttentionSet('dashNextEuro', null); return;
         }
         const d = r.deployable, b = d.buffer || {};
@@ -6370,7 +6420,10 @@ async function loadDashboardNextEuro() {
             ? `Set allocation targets first${why ? ': ' + why : ''}.`
             : 'Nothing to place right now.';
         dashAttentionSet('dashNextEuro', {
-            summaryHtml: `<span>Next euro: ${Fmt.amt(_neMoney(d.deployable_eur))} deployable · buffer after tax reserve ${esc(months)} months (${esc(status)})</span>`,
+            // "€0 deployable" says nothing: the buffer is then the reason.
+            summaryHtml: Number(d.deployable_eur) > 0
+                ? `<span>Next euro: ${Fmt.amt(_neMoney(d.deployable_eur))} deployable · buffer after tax reserve ${esc(months)} months (${esc(status)})</span>`
+                : `<span>Next euro: buffer after tax reserve ${esc(months)} months (${esc(status)})</span>`,
             detailHtml: `<div class="fw-semibold mb-1">Next euro</div>
                 ${top ? `<ul class="list-unstyled mb-1 small">${top}</ul>` : `<div class="small text-muted mb-1">${esc(empty)}</div>`}
                 <a href="#" class="small" data-page="assets">Open Assets <i class="bi bi-arrow-right"></i></a>`,
@@ -15289,17 +15342,29 @@ function _wireBgMonthClose() {
 // device shows the same dashboard; localStorage only holds a copy to apply
 // before the server answers, so the page does not jump on load.
 
+// Block ids that were merged into another block: saved layouts still name
+// them. "upcoming" (UX round 8) is now part of "cashflow" ("Coming up").
+const DASH_RETIRED_BLOCKS = { upcoming: 'cashflow' };
+window.DASH_RETIRED_BLOCKS = DASH_RETIRED_BLOCKS;
+
 /**
  * The layout to show: the saved order limited to blocks that exist, with any
  * block the saved layout does not mention placed after its nearest default
  * predecessor (so a block added in a later version lands where it was designed
- * to sit). Unknown and repeated ids are dropped.
+ * to sit). Unknown and repeated ids are dropped. A retired id (`retired`,
+ * old id → the block it was merged into) stands for its successor: the
+ * merged block takes the earlier of the two places, and is hidden only when
+ * every one of its ids the saved layout knows was hidden.
  */
-function dashLayoutResolve(defaults, saved) {
+function dashLayoutResolve(defaults, saved, retired = DASH_RETIRED_BLOCKS) {
     const known = new Set(defaults);
     const s = saved || {};
+    const ret = retired || {};
+    const to = id => (Object.prototype.hasOwnProperty.call(ret, id) ? ret[id] : id);
+    const savedOrder = Array.isArray(s.order) ? s.order : [];
+    const savedHidden = Array.isArray(s.hidden) ? s.hidden : [];
     const order = [];
-    (Array.isArray(s.order) ? s.order : []).forEach(id => {
+    savedOrder.map(to).forEach(id => {
         if (known.has(id) && !order.includes(id)) order.push(id);
     });
     defaults.forEach((id, i) => {
@@ -15311,9 +15376,15 @@ function dashLayoutResolve(defaults, saved) {
         }
         order.splice(at, 0, id);
     });
+    const mentioned = new Set(savedOrder.concat(savedHidden));
+    const hiddenSet = new Set(savedHidden);
     const hidden = [];
-    (Array.isArray(s.hidden) ? s.hidden : []).forEach(id => {
-        if (known.has(id) && !hidden.includes(id)) hidden.push(id);
+    savedHidden.forEach(raw => {
+        const id = to(raw);
+        if (!known.has(id) || hidden.includes(id)) return;
+        const members = [id].concat(Object.keys(ret).filter(k => ret[k] === id))
+            .filter(m => mentioned.has(m));
+        if (members.every(m => hiddenSet.has(m))) hidden.push(id);
     });
     return { order, hidden };
 }
@@ -15332,7 +15403,26 @@ function dashLayoutMove(order, id, delta) {
 window.dashLayoutMove = dashLayoutMove;
 
 const DASH_LAYOUT_CACHE = 'pfmDashLayout';
-const _dashLayout = { defaults: null, current: null, loaded: false, wired: false, sortable: null };
+const _dashLayout = { defaults: null, current: null, loaded: false, wired: false, sortable: null, lead: 'total_value' };
+
+// The lead KPI tile's figure (DASH_LEADS in pfm_pages.js), saved with the layout.
+window.dashLeadCurrent = () => _dashLayout.lead || 'total_value';
+
+// Take the lead from a stored layout (server or cache) and show it.
+function _dashSetLead(value, rerender) {
+    _dashLayout.lead = window.dashLeadResolve ? window.dashLeadResolve(value) : 'total_value';
+    const sel = document.getElementById('dashLeadSelect');
+    if (sel) sel.value = _dashLayout.lead;
+    if (rerender && window._dashLastSummary && window.renderDashKpis) window.renderDashKpis(window._dashLastSummary);
+}
+
+/** The layout as saved: {order, hidden} plus `lead` unless it is the default. Pure. */
+function dashLayoutPayload(layout, lead) {
+    const out = { order: (layout && layout.order) || [], hidden: (layout && layout.hidden) || [] };
+    if (lead && lead !== 'total_value') out.lead = lead;
+    return out;
+}
+window.dashLayoutPayload = dashLayoutPayload;
 
 function _dashBlockEls() {
     const root = document.getElementById('dashBlocks');
@@ -15374,12 +15464,27 @@ function applyDashLayout(saved) {
 window.applyDashLayout = applyDashLayout;
 
 // ── Dashboard fold: the first few sections, the rest one tap away ───────────
-const DASH_FOLD_KEEP = 6;
+// The default first screen answers five questions (DESIGN.md, "Dashboard
+// blocks"): what needs me (strip, This week), what changed (Net worth), what
+// is coming (Coming up) and how am I tracking (Your progress); the KPI row
+// above the blocks answers how much I have. Phones keep one block fewer.
+const DASH_FOLD_KEEP = 5;
+const DASH_FOLD_KEEP_PHONE = 4;
 // The two-column grid (min-width 1800px, see styles.css) shows about twice
 // the blocks in the same height, so more stay above the fold there.
-const DASH_FOLD_KEEP_WIDE = 10;
+const DASH_FOLD_KEEP_WIDE = 8;
 const DASH_WIDE_QUERY = '(min-width: 1800px)';
+const DASH_PHONE_QUERY = '(max-width: 575.98px)';
 const DASH_FOLD_PREF = 'pfmDashShowAll';
+
+/** How many visible blocks stay above the fold at a width (pure). */
+function dashFoldKeep(media) {
+    const m = media || {};
+    if (m.wide) return DASH_FOLD_KEEP_WIDE;
+    if (m.phone) return DASH_FOLD_KEEP_PHONE;
+    return DASH_FOLD_KEEP;
+}
+window.dashFoldKeep = dashFoldKeep;
 
 /** Ids of the visible blocks past the first `keep`, in layout order. */
 function dashFoldedIds(layout, keep) {
@@ -15518,9 +15623,12 @@ function _dashWatchGrid() {
             .forEach(el => ro.observe(el));
         root._gridResize = ro;
     }
-    // Crossing the grid breakpoint changes how many blocks stay above the fold.
-    const mq = window.matchMedia && window.matchMedia(DASH_WIDE_QUERY);
-    if (mq && mq.addEventListener) mq.addEventListener('change', () => _dashApplyFold());
+    // Crossing the grid or phone breakpoint changes how many blocks stay
+    // above the fold.
+    [DASH_WIDE_QUERY, DASH_PHONE_QUERY].forEach(q => {
+        const mq = window.matchMedia && window.matchMedia(q);
+        if (mq && mq.addEventListener) mq.addEventListener('change', () => _dashApplyFold());
+    });
 }
 
 function _dashShowAll() {
@@ -15530,8 +15638,8 @@ function _dashShowAll() {
 function _dashApplyFold() {
     const root = document.getElementById('dashBlocks');
     if (!root || !_dashLayout.current) return;
-    const wide = window.matchMedia && window.matchMedia(DASH_WIDE_QUERY).matches;
-    const extra = dashFoldedIds(_dashLayout.current, wide ? DASH_FOLD_KEEP_WIDE : DASH_FOLD_KEEP);
+    const mm = q => !!(window.matchMedia && window.matchMedia(q).matches);
+    const extra = dashFoldedIds(_dashLayout.current, dashFoldKeep({ wide: mm(DASH_WIDE_QUERY), phone: mm(DASH_PHONE_QUERY) }));
     const showAll = _dashShowAll();
     const folded = new Set(showAll ? [] : extra);
     const els = _dashBlockEls();
@@ -15564,7 +15672,7 @@ function _dashApplyFold() {
 }
 
 async function _dashLayoutSave() {
-    const layout = _dashLayout.current;
+    const layout = dashLayoutPayload(_dashLayout.current, _dashLayout.lead);
     _dashLayoutCacheWrite(layout);
     try {
         await window.apiClient.saveDashboardLayout(layout);
@@ -15632,6 +15740,10 @@ function _dashLayoutWire() {
     document.getElementById('dashCustomizeBtn')?.addEventListener('click', () =>
         setDashEditing(!root.classList.contains('dash-editing')));
     document.getElementById('dashLayoutDone')?.addEventListener('click', () => setDashEditing(false));
+    document.getElementById('dashLeadSelect')?.addEventListener('change', e => {
+        _dashSetLead(e.target.value, true);
+        _dashLayoutSave();
+    });
     document.getElementById('dashLayoutReset')?.addEventListener('click', async () => {
         const ok = await confirmDialog({
             title: 'Reset the dashboard layout?',
@@ -15640,6 +15752,7 @@ function _dashLayoutWire() {
         });
         if (!ok) return;
         applyDashLayout(null);
+        _dashSetLead(null, true);
         _dashLayoutSave();
     });
 }
@@ -15652,15 +15765,21 @@ async function initDashLayout() {
         _dashLayout.wired = true;
         _dashLayoutWire();
         _dashWatchGrid();
-        applyDashLayout(_dashLayoutCacheRead());
+        dashWatchFailures();
+        const cached = _dashLayoutCacheRead();
+        _dashSetLead(cached && cached.lead, false);
+        applyDashLayout(cached);
     }
     if (_dashLayout.loaded) return;
     try {
         const saved = await window.apiClient.getDashboardLayout();
         _dashLayout.loaded = true;
         // Don't move blocks under the user's hands if they already started editing.
-        if (!root.classList.contains('dash-editing')) applyDashLayout(saved);
-        _dashLayoutCacheWrite(_dashLayout.current);
+        if (!root.classList.contains('dash-editing')) {
+            applyDashLayout(saved);
+            _dashSetLead(saved && saved.lead, true);
+        }
+        _dashLayoutCacheWrite(dashLayoutPayload(_dashLayout.current, _dashLayout.lead));
     } catch (err) {
         // The cached (or default) layout stays; the next dashboard load retries.
     }
@@ -15746,6 +15865,88 @@ function dashLoadWhenShown(blockId, ...fns) {
     _dashDeferred.push(pfmLoadWhenShown(el, load, { isEmpty: _dashBlockEmpty }));
 }
 window.dashLoadWhenShown = dashLoadWhenShown;
+
+// ── Dashboard: "N sections didn't load · Retry all" ─────────────────────────
+// Each section fails on its own with its card error; when two or more did,
+// one line above the blocks says how many and retries only those.
+
+/**
+ * The failed Dashboard sections from the error markers on the page
+ * ([{section, retry}]): the number of distinct sections and the retries for
+ * "Retry all", each once. 'pfmReloadDashboard' (the KPI row's retry) reloads
+ * the summary and every shown block, so it then runs alone. Pure.
+ */
+function dashFailurePlan(entries) {
+    const sections = new Set();
+    const retries = [];
+    (entries || []).forEach(e => {
+        if (!e || !e.section) return;
+        sections.add(e.section);
+        if (e.retry && !retries.includes(e.retry)) retries.push(e.retry);
+    });
+    return {
+        count: sections.size,
+        retries: retries.includes('pfmReloadDashboard') ? ['pfmReloadDashboard'] : retries,
+    };
+}
+window.dashFailurePlan = dashFailurePlan;
+
+// Error markers on the Dashboard: card errors (their section is their block,
+// or the KPI row) and strip groups that did not load (data-dash-failed).
+function _dashCollectFailures() {
+    const page = document.getElementById('dashboardPage');
+    if (!page) return [];
+    const out = [];
+    page.querySelectorAll('.pfm-card-error').forEach(el => {
+        if (el.closest('#dashFailLine') || el.closest('#dashAttentionDetail')) return;
+        const block = el.closest('.dash-block');
+        if (block && (block.classList.contains('dash-block-off') || block.classList.contains('dash-block-folded'))) return;
+        const btn = el.querySelector('[data-pfm-retry]');
+        out.push({ section: block ? block.dataset.block : 'kpis', retry: btn ? btn.dataset.pfmRetry : '' });
+    });
+    page.querySelectorAll('[data-dash-failed]').forEach(el => {
+        if (el.style.display === 'none') return;
+        out.push({ section: 'attention', retry: el.dataset.dashFailed });
+    });
+    return out;
+}
+
+function _dashRenderFailLine() {
+    const line = document.getElementById('dashFailLine');
+    if (!line) return;
+    const plan = dashFailurePlan(_dashCollectFailures());
+    const key = plan.count >= 2 ? `${plan.count}|${plan.retries.join(',')}` : '';
+    if (line.dataset.key === key) return;
+    line.dataset.key = key;
+    line._plan = plan;
+    if (!key) { line.hidden = true; line.innerHTML = ''; return; }
+    line.innerHTML = '<i class="bi bi-exclamation-circle pfm-card-error-icon" aria-hidden="true"></i>'
+        + `<span>${plan.count} sections didn't load</span> · `
+        + '<button type="button" class="btn btn-link btn-sm pfm-retry" data-dash-retry-all>Retry all</button>';
+    line.hidden = false;
+}
+
+// Watch the Dashboard for card errors appearing and going (once per frame).
+function dashWatchFailures() {
+    const page = document.getElementById('dashboardPage');
+    const line = document.getElementById('dashFailLine');
+    if (!page || !line || page._failWatch || !window.MutationObserver) return;
+    let queued = false;
+    page._failWatch = new MutationObserver(() => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => { queued = false; _dashRenderFailLine(); });
+    });
+    page._failWatch.observe(page, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-dash-failed', 'class'] });
+    line.addEventListener('click', e => {
+        const btn = e.target.closest('[data-dash-retry-all]');
+        if (!btn || !line._plan) return;
+        btn.disabled = true;
+        btn.textContent = 'Trying again…';
+        line._plan.retries.forEach(id => pfmRunRetry(id));
+    });
+}
+window.dashWatchFailures = dashWatchFailures;
 
 // ── Dashboard: Net worth card ───────────────────────────────────────────────
 
@@ -15904,9 +16105,21 @@ window.dashCashflowModel = dashCashflowModel;
 // the outlook asks for a fresh one on each dashboard load, Upcoming reuses it.
 let _dashFcPromise = null;
 function _dashForecast(fresh) {
-    if (fresh || !_dashFcPromise) _dashFcPromise = window.apiClient.getCashflowForecast(3);
+    if (fresh || !_dashFcPromise) {
+        const p = window.apiClient.getCashflowForecast(3);
+        _dashFcPromise = p;
+        // A failed forecast is asked again next time, not reused.
+        p.catch(() => { if (_dashFcPromise === p) _dashFcPromise = null; });
+    }
     return _dashFcPromise;
 }
+
+// The "Coming up" block: the outlook asks for a fresh forecast, the dated
+// list reuses it. Its Try again runs both.
+function loadDashboardComingUp() {
+    return Promise.all([loadDashboardCashflow(), loadDashboardUpcoming()]);
+}
+window.loadDashboardComingUp = loadDashboardComingUp;
 
 async function loadDashboardCashflow() {
     const area = document.getElementById('dashCfArea');
@@ -15916,7 +16129,7 @@ async function loadDashboardCashflow() {
     try {
         fc = await _dashForecast(true);
     } catch (err) {
-        area.innerHTML = cardErrorHtml('the cash-flow forecast', err, 'loadDashboardCashflow');
+        area.innerHTML = cardErrorHtml('the cash-flow forecast', err, 'loadDashboardComingUp');
         return;
     }
     const m = dashCashflowModel(fc);
@@ -15936,30 +16149,15 @@ async function loadDashboardCashflow() {
         tile('Projected month end', m.monthEnd, m.month ? monthKeyLabel(m.month) : '', neg(m.monthEnd)),
         tile(`Lowest, next ${m.monthsAhead} months`, m.low, m.lowMonth ? `end of ${monthKeyLabel(m.lowMonth)}` : '', neg(m.low)),
     ].join('');
-    const bills = m.bills.length
-        ? `<table class="table table-sm mb-0"><tbody>${m.bills.map(b => `
-            <tr>
-                <td class="ps-0 text-nowrap text-muted">${esc(Fmt.date(b.date))}</td>
-                <td class="text-truncate" style="max-width:0;width:100%;">${esc(b.merchant)}${b.kind === 'savings' ? ` ${pfmTag('Savings')}` : ''}</td>
-                <td class="text-end pe-0 text-nowrap">${Fmt.amt(esc(ccMoney(b.amount, 2)))}</td>
-            </tr>`).join('')}</tbody></table>
-            ${m.moreBills ? `<div class="small text-muted mt-1">and ${m.moreBills} more in the forecast</div>` : ''}`
-        : '<div class="small text-muted">No known bills ahead.</div>';
     const notes = [];
     if (m.belowZero) notes.push(`<div class="small text-danger"><i class="bi bi-exclamation-triangle me-1"></i>The projected balance goes below zero in ${esc(monthKeyLabel(m.belowZero))}.</div>`);
     if (m.staleAccounts.length) notes.push(`<div class="small text-warning"><i class="bi bi-exclamation-triangle me-1"></i>No recent import for ${esc(m.staleAccounts.join(', '))}; the outlook starts from older data.</div>`);
+    // The bills themselves are in the dated list below (loadDashboardUpcoming):
+    // the outlook and that list used to show the same bills twice.
     area.innerHTML = `
-        <div class="row g-3">
-            <div class="col-12 col-lg-7">
-                <div class="row g-3">${tiles}</div>
-                ${notes.length ? `<div class="mt-2">${notes.join('')}</div>` : ''}
-                <div class="small text-muted mt-2">An estimate from past averages and recurring charges; bank accounts only.</div>
-            </div>
-            <div class="col-12 col-lg-5">
-                <div class="small text-muted mb-1">Next bills</div>
-                ${bills}
-            </div>
-        </div>`;
+        <div class="row g-3">${tiles}</div>
+        ${notes.length ? `<div class="mt-2">${notes.join('')}</div>` : ''}
+        <div class="small text-muted mt-2">An estimate from past averages and recurring charges; bank accounts only.</div>`;
 }
 window.loadDashboardCashflow = loadDashboardCashflow;
 
@@ -16021,7 +16219,7 @@ async function loadDashboardUpcoming() {
     ]);
     const m = dashUpcomingModel(fc.v, dec.v, _todayIso());
     const missing = [];
-    if (!fc.ok) missing.push(cardErrorHtml('bills, planned items and tax', fc.e, 'loadDashboardUpcoming'));
+    if (!fc.ok) missing.push(cardErrorHtml('bills, planned items and tax', fc.e, 'loadDashboardComingUp'));
     if (!dec.ok) missing.push(cardErrorHtml('decision reviews', dec.e, 'loadDashboardUpcoming'));
     const notes = missing.length ? `<div class="mt-1">${missing.join('')}</div>` : '';
     // "Nothing dated" is only true when every source answered.
@@ -16280,7 +16478,7 @@ async function loadDashboardMovers() {
             ${list.length ? `<table class="table table-sm mb-0"><tbody>${list.map(r => `
                 <tr>
                     <td class="ps-0 text-truncate" style="max-width:0;width:100%;">${assetIdentityHtml(r.name, r.symbol, { trunc: true })}</td>
-                    <td class="text-end text-nowrap ${cls}">${esc((r.pct > 0 ? '+' : '') + Fmt.num(r.pct, 2, 2))}%</td>
+                    <td class="text-end text-nowrap ${cls}">${esc(pfmTrueMinus((r.pct > 0 ? '+' : '') + Fmt.num(r.pct, 2, 2)))}%</td>
                     <td class="text-end pe-0 text-nowrap ${cls}">${Fmt.amt(esc(ccSignedMoney(r.eur)))}</td>
                 </tr>`).join('')}</tbody></table>` : '<div class="small text-muted">None.</div>'}
         </div>`;
@@ -17012,6 +17210,17 @@ function _cmdkOnKeydown(e) {
     }
 }
 
+// The palette's asset list is fetched in the background, 5 s after the app
+// has started (pfmWhenReady): never during the booting or "Can't reach the
+// server" screen, and not while the first page is still loading.
+function cmdkPrefetchWhenReady(delayMs = 5000) {
+    pfmWhenReady(() => setTimeout(() => {
+        const shell = document.getElementById('appShell');
+        if (shell && shell.style.display !== 'none') _cmdkLoadAssets();
+    }, delayMs));
+}
+window.cmdkPrefetchWhenReady = cmdkPrefetchWhenReady;
+
 if (typeof document !== 'undefined' && document.addEventListener) {
     document.addEventListener('DOMContentLoaded', () => {
         document.addEventListener('keydown', _cmdkOnKeydown);
@@ -17021,9 +17230,6 @@ if (typeof document !== 'undefined' && document.addEventListener) {
             btn.addEventListener('click', e => { e.preventDefault(); openCommandPalette(); });
             btn.setAttribute('aria-keyshortcuts', mac ? 'Meta+K' : 'Control+K');
         });
-        setTimeout(() => {
-            const shell = document.getElementById('appShell');
-            if (shell && shell.style.display !== 'none') _cmdkLoadAssets();
-        }, 5000);
+        cmdkPrefetchWhenReady();
     });
 }

@@ -90,10 +90,13 @@ test("incompleteChipHtml: amber word with the missing parts in its tooltip, neve
 });
 
 // ── Dashboard wiring ──────────────────────────────────────────────────────
-test("Dashboard: KPI sources settle on their own and tiles use composeFigure", () => {
+test("Dashboard: KPI figures come from the summary's per-part figures", () => {
+    // UX round 8: the server composes the figures (GET /dashboard/summary,
+    // kpis.total_value = {value, complete, missing}); the tiles show them.
     const src = read("pfm_pages.js");
-    assert.match(src, /settle\(window\.apiClient\.getHoldings\(\)\)/);
-    assert.match(src, /composeFigure\(\[partPositions, partBrokerCash, partBankCash\]\)/);
+    assert.match(src, /window\.apiClient\.getDashboardSummary\(\)/);
+    assert.match(src, /setKpiFigure\('totalValue', 'dashValueSub', lead\.fig/);
+    assert.match(src, /kpis\.total_value|k\.total_value/);
     assert.match(src, /setKpiFigure\('dashCash'/);
     // The old fallback that turned a failure into zeros is gone.
     assert.doesNotMatch(src, /return \[\{ holdings: \[\], summary: \{\} \}, \[\], null, null\]/);

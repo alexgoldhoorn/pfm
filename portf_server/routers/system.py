@@ -46,10 +46,15 @@ _BLOCK_ID_RE = re.compile(r"^[a-z0-9_-]{1,40}$")
 
 
 class DashboardLayout(BaseModel):
-    """Order and visibility of the dashboard blocks, as block ids."""
+    """Order and visibility of the dashboard blocks, as block ids.
+
+    ``lead`` is the figure on the lead KPI tile; None (left out of the
+    answer) is the default, Total value.
+    """
 
     order: list[str] = Field(default_factory=list, max_length=60)
     hidden: list[str] = Field(default_factory=list, max_length=60)
+    lead: Optional[Literal["total_value", "net_worth", "positions_value"]] = None
 
     @field_validator("order", "hidden")
     @classmethod
@@ -76,7 +81,11 @@ def _stored_dashboard_layout(db: Database) -> DashboardLayout:
         return DashboardLayout()
 
 
-@router.get("/dashboard-layout", response_model=DashboardLayout)
+@router.get(
+    "/dashboard-layout",
+    response_model=DashboardLayout,
+    response_model_exclude_none=True,
+)
 def get_dashboard_layout(db: Database = Depends(get_database)) -> DashboardLayout:
     """The saved dashboard layout; empty lists mean the default layout.
 
@@ -87,12 +96,19 @@ def get_dashboard_layout(db: Database = Depends(get_database)) -> DashboardLayou
     return _stored_dashboard_layout(db)
 
 
-@router.put("/dashboard-layout", response_model=DashboardLayout)
+@router.put(
+    "/dashboard-layout",
+    response_model=DashboardLayout,
+    response_model_exclude_none=True,
+)
 def put_dashboard_layout(
     body: DashboardLayout, db: Database = Depends(get_database)
 ) -> DashboardLayout:
     """Replace the saved dashboard layout; empty lists reset it to the default."""
-    db.set_setting(DASHBOARD_LAYOUT_KEY, json.dumps(body.model_dump(), sort_keys=True))
+    db.set_setting(
+        DASHBOARD_LAYOUT_KEY,
+        json.dumps(body.model_dump(exclude_none=True), sort_keys=True),
+    )
     return body
 
 

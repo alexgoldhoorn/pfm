@@ -323,12 +323,12 @@
                     </div>
 
                     <!-- Row 1: KPI tiles -->
-                    <div class="row g-3 mb-3 row-cols-2 row-cols-md-3 row-cols-xl-5 dash-kpis pfm-kpi-row">
+                    <div class="row g-3 mb-3 row-cols-2 row-cols-md-3 row-cols-xl-5 dash-kpis pfm-kpi-row" id="dashKpis">
                         <div class="col">
                             <div class="card kpi-card kpi-card-lead h-100">
                                 <div class="card-body py-3">
                                     <div class="d-flex justify-content-between align-items-start">
-                                        <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Total value: current value of your invested positions plus all idle cash (brokerage cash and bank account balances), in EUR at live FX rates. Positions value (what the positions are worth now, the line under Invested and the first tile on Assets) plus Cash.">Total value</div>
+                                        <div class="kpi-label mb-1" id="dashLeadLabel" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Total value: current value of your invested positions plus all idle cash (brokerage cash and bank account balances), in EUR at live FX rates. Positions value (what the positions are worth now, the line under Invested and the first tile on Assets) plus Cash.">Total value</div>
                                         <i class="bi bi-graph-up fs-5 opacity-50"></i>
                                     </div>
                                     <div class="kpi-value pfm-amt" id="totalValue">—</div>
@@ -396,31 +396,112 @@
 
                     <!-- How Total value becomes net worth, from the figures above and
                          the net worth summary; hidden while any part is incomplete
-                         (renderDashBridge). -->
-                    <p class="small text-muted pfm-bridge" id="dashBridge" hidden></p>
+                         (renderDashBridge). It starts as a one-line skeleton so the
+                         page does not move when the summary arrives. -->
+                    <p class="small text-muted pfm-bridge" id="dashBridge"><span class="pfm-skel" aria-hidden="true"></span></p>
+
+                    <!-- "N sections didn't load · Retry all" when two or more
+                         Dashboard sections failed (dashWatchFailures). -->
+                    <div class="pfm-dash-fail small" id="dashFailLine" hidden></div>
 
                     <!-- Customize bar (edit mode only) and the movable blocks. Each .dash-block
                          is one unit the user can reorder or hide; see initDashLayout. -->
                     <div id="dashEditBar" class="alert alert-secondary py-2 px-3 mb-3">
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="small flex-grow-1">Drag a block to move it, or use the arrows. The eye hides a block. The KPI tiles stay on top.</span>
+                            <label class="small d-inline-flex align-items-center gap-2 mb-0" for="dashLeadSelect">Lead figure
+                                <select class="form-select form-select-sm w-auto" id="dashLeadSelect">
+                                    <option value="total_value">Total value</option>
+                                    <option value="net_worth">Net worth</option>
+                                    <option value="positions_value">Positions value</option>
+                                </select>
+                            </label>
                             <button type="button" class="btn btn-sm btn-outline-secondary" id="dashLayoutReset">Reset layout</button>
                             <button type="button" class="btn btn-sm btn-primary" id="dashLayoutDone">Done</button>
                         </div>
                     </div>
                     <div id="dashBlocks">
                     <div class="dash-block" data-block="attention" data-block-title="Needs attention">
-                    <!-- Needs-attention strip: one slim line combining price alerts
-                         (BUY/SELL/WATCH/DATA) and action items. Each part expands
-                         in place; hidden entirely when both are empty. -->
-                    <div id="dashAttention" class="mb-4" style="display:none;">
-                        <div class="pfm-attn" id="dashAttentionBar">
+                    <!-- Needs-attention strip: one slim line combining price signals, action
+                         items and the next euro. Each part expands in place. It starts as a
+                         one-line skeleton (#dashAttnState) so nothing jumps when the groups
+                         arrive, and says so when nothing needs attention (dashAttnState). -->
+                    <div id="dashAttention" class="mb-4">
+                        <div class="pfm-attn" id="dashAttentionBar" aria-busy="true">
                             <span class="text-muted small fw-semibold text-uppercase" style="letter-spacing:.06em;"><i class="bi bi-bell me-1"></i>Needs attention</span>
+                            <span id="dashAttnState" class="pfm-attn-state"><span class="pfm-skel" aria-hidden="true"></span><span class="visually-hidden">Loading what needs attention…</span></span>
                             <div id="dashAlerts" style="display:none;"></div>
                             <div id="dashActionItems" style="display:none;"></div>
                             <div id="dashNextEuro" style="display:none;"></div>
                         </div>
                         <div id="dashAttentionDetail" class="pfm-attn-detail" style="display:none;"></div>
+                    </div>
+                    </div>
+
+                    <div class="dash-block" data-block="thisweek" data-block-title="This week">
+                    <!-- This week: the top Action Items (folded groups count as one line),
+                         filled by renderDashThisWeek. Shown while loading (it sits
+                         high up: appearing late would push the page down); hidden
+                         when nothing is open; a card error when it failed. -->
+                    <div class="row g-3 mb-4" id="dashThisWeek">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header d-flex justify-content-between align-items-center">
+                                    <span><i class="bi bi-calendar-check me-2"></i>This week
+                                        <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" id="dashThisWeekHelp"></i></span>
+                                    <a href="#" class="small" data-page="actionitems">All action items <i class="bi bi-arrow-right"></i></a>
+                                </div>
+                                <div class="card-body py-2">
+                                    <div id="dashThisWeekArea"><div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading this week…</div></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    </div>
+
+                    <!-- Net worth: latest stored balance sheet, what changed and a line chart
+                         of the daily snapshots, filled by loadDashboardNetWorth. -->
+                    <div class="dash-block" data-block="networth" data-block-title="Net worth">
+                    <div class="row g-3 mb-4" id="dashNwCard">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header d-flex justify-content-between align-items-center">
+                                    <span><i class="bi bi-graph-up-arrow me-2"></i>Net worth
+                                        <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" id="dashNwHelp"></i></span>
+                                    <a href="#" class="small" data-page="networth">Net Worth <i class="bi bi-arrow-right"></i></a>
+                                </div>
+                                <div class="card-body">
+                                    <div id="dashNwArea"><div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading net worth…</div></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    </div>
+
+                    <!-- Coming up: the cash-flow outlook (bank balance now, projected month end,
+                         the low point ahead; loadDashboardCashflow) and one dated list for the
+                         next 30 days (bills, planned items, tax, decision reviews;
+                         loadDashboardUpcoming). It used to be two blocks that listed the same
+                         bills; the retired "upcoming" id maps here (DASH_RETIRED_BLOCKS). -->
+                    <div class="dash-block" data-block="cashflow" data-block-title="Coming up">
+                    <div class="row g-3 mb-4" id="dashCfCard">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header d-flex justify-content-between align-items-center">
+                                    <span><i class="bi bi-calendar-event me-2"></i>Coming up
+                                        <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" id="dashCfHelp"></i></span>
+                                    <a href="#" class="small" data-page="budget">Forecast <i class="bi bi-arrow-right"></i></a>
+                                </div>
+                                <div class="card-body">
+                                    <div id="dashCfArea"><div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading the cash-flow outlook…</div></div>
+                                    <div class="dash-coming-list" id="dashUpcomingCard">
+                                        <div class="small text-muted mb-1">Dated, next 30 days
+                                            <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" id="dashUpcomingHelp"></i></div>
+                                        <div id="dashUpcomingArea"><div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading upcoming items…</div></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     </div>
 
@@ -450,19 +531,22 @@
                     </div>
                     </div>
 
-                    <!-- Net worth: latest stored balance sheet, what changed and a line chart
-                         of the daily snapshots, filled by loadDashboardNetWorth. -->
-                    <div class="dash-block" data-block="networth" data-block-title="Net worth">
-                    <div class="row g-3 mb-4" id="dashNwCard">
+                    <div class="dash-block" data-block="goals" data-block-title="Goals">
+                    <!-- Goals (hidden until a goal exists) -->
+                    <div class="row g-3 mb-4" id="dashGoalsCard" style="display:none;">
                         <div class="col-12">
                             <div class="card">
                                 <div class="card-header d-flex justify-content-between align-items-center">
-                                    <span><i class="bi bi-graph-up-arrow me-2"></i>Net worth
-                                        <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" id="dashNwHelp"></i></span>
-                                    <a href="#" class="small" data-page="networth">Net Worth <i class="bi bi-arrow-right"></i></a>
+                                    <span><i class="bi bi-bullseye me-2"></i>Goals</span>
+                                    <span class="d-flex align-items-center gap-3">
+                                        <span class="text-muted small" id="dashGoalsSummary"></span>
+                                        <a href="#" class="small" data-page="goals">Open goals <i class="bi bi-arrow-right"></i></a>
+                                    </span>
                                 </div>
                                 <div class="card-body">
-                                    <div id="dashNwArea"><div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading net worth…</div></div>
+                                    <div id="dashGoalsArea">
+                                        <div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading goals…</div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -630,43 +714,6 @@
                     </div>
                     </div>
 
-                    <!-- Cash-flow outlook: bank balance now, projected month end, the low point
-                         ahead and the next bills, filled by loadDashboardCashflow. -->
-                    <div class="dash-block" data-block="cashflow" data-block-title="Cash-flow outlook">
-                    <div class="row g-3 mb-4" id="dashCfCard">
-                        <div class="col-12">
-                            <div class="card">
-                                <div class="card-header d-flex justify-content-between align-items-center">
-                                    <span><i class="bi bi-water me-2"></i>Cash-flow outlook
-                                        <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" id="dashCfHelp"></i></span>
-                                    <a href="#" class="small" data-page="budget">Forecast <i class="bi bi-arrow-right"></i></a>
-                                </div>
-                                <div class="card-body">
-                                    <div id="dashCfArea"><div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading cash-flow outlook…</div></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    </div>
-
-                    <!-- Upcoming: bills, planned items, tax and decision reviews for the next 30 days, filled by loadDashboardUpcoming. -->
-                    <div class="dash-block" data-block="upcoming" data-block-title="Upcoming">
-                    <div class="row g-3 mb-4" id="dashUpcomingCard">
-                        <div class="col-12">
-                            <div class="card">
-                                <div class="card-header d-flex justify-content-between align-items-center">
-                                    <span><i class="bi bi-calendar-event me-2"></i>Upcoming
-                                        <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" id="dashUpcomingHelp"></i></span>
-                                    <a href="#" class="small" data-page="budget">Forecast <i class="bi bi-arrow-right"></i></a>
-                                </div>
-                                <div class="card-body">
-                                    <div id="dashUpcomingArea"><div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading upcoming items…</div></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    </div>
-
                     <div class="dash-block" data-block="cash" data-block-title="Cash &amp; spending">
                     <!-- Cash & spending -->
                     <div class="dash-section-label">Cash &amp; spending</div>
@@ -718,18 +765,22 @@
                     </div>
                     </div>
 
-                    <!-- Subscriptions: recurring charges by yearly cost, filled by loadDashboardSubscriptions. -->
-                    <div class="dash-block" data-block="subscriptions" data-block-title="Subscriptions">
-                    <div class="row g-3 mb-4" id="dashSubsCard">
+                    <div class="dash-block" data-block="budget" data-block-title="Budget this month">
+                    <!-- Budget (hidden until an active budget exists) -->
+                    <div class="row g-3 mb-4" id="dashBudgetCard" style="display:none;">
                         <div class="col-12">
                             <div class="card">
                                 <div class="card-header d-flex justify-content-between align-items-center">
-                                    <span><i class="bi bi-arrow-repeat me-2"></i>Subscriptions
-                                        <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" id="dashSubsHelp"></i></span>
-                                    <a href="#" class="small" data-page="spending">Spending <i class="bi bi-arrow-right"></i></a>
+                                    <span><i class="bi bi-clipboard-data me-2"></i>Budget this month</span>
+                                    <span class="d-flex align-items-center gap-3">
+                                        <span class="text-muted small" id="dashBudgetName"></span>
+                                        <a href="#" class="small" data-page="budget">Open budget <i class="bi bi-arrow-right"></i></a>
+                                    </span>
                                 </div>
                                 <div class="card-body">
-                                    <div id="dashSubsArea"><div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading subscriptions…</div></div>
+                                    <div id="dashBudgetArea">
+                                        <div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading budget…</div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -754,81 +805,18 @@
                     </div>
                     </div>
 
-                    <div class="dash-block" data-block="goals" data-block-title="Goals">
-                    <!-- Goals (hidden until a goal exists) -->
-                    <div class="row g-3 mb-4" id="dashGoalsCard" style="display:none;">
+                    <!-- Subscriptions: recurring charges by yearly cost, filled by loadDashboardSubscriptions. -->
+                    <div class="dash-block" data-block="subscriptions" data-block-title="Subscriptions">
+                    <div class="row g-3 mb-4" id="dashSubsCard">
                         <div class="col-12">
                             <div class="card">
                                 <div class="card-header d-flex justify-content-between align-items-center">
-                                    <span><i class="bi bi-bullseye me-2"></i>Goals</span>
-                                    <span class="d-flex align-items-center gap-3">
-                                        <span class="text-muted small" id="dashGoalsSummary"></span>
-                                        <a href="#" class="small" data-page="goals">Open goals <i class="bi bi-arrow-right"></i></a>
-                                    </span>
+                                    <span><i class="bi bi-arrow-repeat me-2"></i>Subscriptions
+                                        <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" id="dashSubsHelp"></i></span>
+                                    <a href="#" class="small" data-page="spending">Spending <i class="bi bi-arrow-right"></i></a>
                                 </div>
                                 <div class="card-body">
-                                    <div id="dashGoalsArea">
-                                        <div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading goals…</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    </div>
-
-                    <div class="dash-block" data-block="budget" data-block-title="Budget this month">
-                    <!-- Budget (hidden until an active budget exists) -->
-                    <div class="row g-3 mb-4" id="dashBudgetCard" style="display:none;">
-                        <div class="col-12">
-                            <div class="card">
-                                <div class="card-header d-flex justify-content-between align-items-center">
-                                    <span><i class="bi bi-clipboard-data me-2"></i>Budget this month</span>
-                                    <span class="d-flex align-items-center gap-3">
-                                        <span class="text-muted small" id="dashBudgetName"></span>
-                                        <a href="#" class="small" data-page="budget">Open budget <i class="bi bi-arrow-right"></i></a>
-                                    </span>
-                                </div>
-                                <div class="card-body">
-                                    <div id="dashBudgetArea">
-                                        <div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading budget…</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    </div>
-
-                    <!-- Month close: last month's checklist and figures, filled by loadDashboardMonthClose. -->
-                    <div class="dash-block" data-block="monthclose" data-block-title="Month close">
-                    <div class="row g-3 mb-4" id="dashMcCard">
-                        <div class="col-12">
-                            <div class="card">
-                                <div class="card-header d-flex justify-content-between align-items-center">
-                                    <span><i class="bi bi-calendar2-check me-2"></i>Month close
-                                        <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" id="dashMcHelp"></i></span>
-                                    <a href="#" class="small" data-page="budget">Budget <i class="bi bi-arrow-right"></i></a>
-                                </div>
-                                <div class="card-body">
-                                    <div id="dashMcArea"><div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading month close…</div></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    </div>
-
-                    <div class="dash-block" data-block="thisweek" data-block-title="This week">
-                    <!-- This week: the top Action Items (folded groups count as one line),
-                         filled by renderDashThisWeek. Hidden when nothing is open. -->
-                    <div class="row g-3 mb-4" id="dashThisWeek" style="display:none;">
-                        <div class="col-12">
-                            <div class="card">
-                                <div class="card-header d-flex justify-content-between align-items-center">
-                                    <span><i class="bi bi-calendar-check me-2"></i>This week
-                                        <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" id="dashThisWeekHelp"></i></span>
-                                    <a href="#" class="small" data-page="actionitems">All action items <i class="bi bi-arrow-right"></i></a>
-                                </div>
-                                <div class="card-body py-2">
-                                    <div id="dashThisWeekArea"><div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading this week…</div></div>
+                                    <div id="dashSubsArea"><div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading subscriptions…</div></div>
                                 </div>
                             </div>
                         </div>
@@ -847,7 +835,7 @@
                                 </div>
                                 <div class="card-body p-0">
                                     <div class="table-responsive">
-                                        <table class="table table-hover table-sm mb-0" id="recentTransactionsTable">
+                                        <table class="table table-hover table-sm mb-0 pfm-cardtable pfm-m-c2-end" id="recentTransactionsTable" style="--pfm-m-cols: minmax(0, 1fr) auto;">
                                             <thead>
                                                 <tr>
                                                     <th class="ps-3">Date</th>
@@ -868,6 +856,24 @@
                                             </tbody>
                                         </table>
                                     </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    </div>
+
+                    <!-- Month close: last month's checklist and figures, filled by loadDashboardMonthClose. -->
+                    <div class="dash-block" data-block="monthclose" data-block-title="Month close">
+                    <div class="row g-3 mb-4" id="dashMcCard">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header d-flex justify-content-between align-items-center">
+                                    <span><i class="bi bi-calendar2-check me-2"></i>Month close
+                                        <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" id="dashMcHelp"></i></span>
+                                    <a href="#" class="small" data-page="budget">Budget <i class="bi bi-arrow-right"></i></a>
+                                </div>
+                                <div class="card-body">
+                                    <div id="dashMcArea"><div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading month close…</div></div>
                                 </div>
                             </div>
                         </div>

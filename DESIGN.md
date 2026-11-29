@@ -462,10 +462,11 @@ and under 576px the title block takes its own line. Content is Bootstrap rows
 and cards; gutters are Bootstrap's `g-2`, `g-3` and `g-4`.
 
 **Dashboard.** A row of five KPI tiles (two per row on a phone, three from
-`md`, five from `xl`), then movable blocks. Each block is a wrapper the owner
-can reorder or hide in Customize mode, where every block collapses to a bar
-with a grip, arrows and an eye. Blocks past the first 6 (10 on the wide grid)
-sit behind a "Show N more sections" fold. The saved order is never reflowed.
+`md`, five from `xl`), the line that adds them up to net worth, then movable
+blocks. Each block is a wrapper the owner can reorder or hide in Customize
+mode, where every block collapses to a bar with a grip, arrows and an eye.
+Blocks past the first 5 (4 on a phone, 8 on the wide grid) sit behind a
+"Show N more sections" fold. The saved order is never reflowed.
 
 **Breakpoints in use.**
 
@@ -479,6 +480,15 @@ sit behind a "Show N more sections" fold. The saved order is never reflowed.
 Between 992px and 1800px the layout is a single column of full-width cards.
 
 ### Named Rules
+
+**The Five Answers Rule.** The Dashboard's first screen answers five
+questions, in this order: how much do I have (the KPI row and the bridge),
+what needs me (the attention strip, then This week), what changed (Net
+worth), what is coming (Coming up) and how am I tracking (Your progress).
+Everything else is one tap away under the fold, and the page ends on
+something that closes a loop (Month close), never on a raw table. A block
+that repeats another (the old Cash-flow outlook and Upcoming listed the same
+bills) is merged, keeping one block id and retiring the other.
 
 **The 390 Rule.** Every new page is checked at 390px for horizontal overflow.
 A wide table becomes card rows; it does not scroll sideways. Unbreakable bank
@@ -775,25 +785,44 @@ the Asset and Type cells.
   muted grey: at least 6:1 on every step.
 - **Weight bar:** a 48px by 5px track with a slot-1 fill beside a percentage.
 - **Budget bar:** a 6px track, neutral fill up to plan, and a coloured segment
-  only past it.
+  only past it. Overspending is a warning (owner decision): on the Budget page
+  and the Dashboard's budget block the part past plan, the variance and an
+  "Over" pace stay in the bad colour, "At risk" in the warning colour; they
+  are never neutralised.
 
 ### Attention strip (signature)
 
 One slim line under the Dashboard KPI tiles that replaces stacked alert
 banners. Tinted background, 1px border, 0.5rem radius, 0.85rem text. It holds
-groups (price signals, to-dos, next euro) separated by hairline dividers; each
-group is a toggle with count chips. Opening a group attaches a detail panel
-below, and the strip squares its bottom corners. Hidden when there is nothing
-to act on.
+groups (price signals, action items, next euro) separated by hairline
+dividers; each group is a toggle with count chips. Opening a group attaches a
+detail panel below, and the strip squares its bottom corners. It starts as a
+one-line skeleton and keeps its line when nothing needs attention ("Nothing
+needs your attention."), so the page never moves when it fills.
+
+**The attention rule.** A group belongs in the strip only when it needs an
+action soon, with money, a deadline or a risk: price targets crossed and
+watchlist buy zones; action items, high ones listed and medium ones as a
+count chip only ("39 medium"), low ones never; the next euro only when there
+is money to place, a buffer to rebuild or idle cash. Routine housekeeping
+(stale imports, data checks, stale prices) lives on Action Items, This week
+and the header's price-freshness chip. Severity chips keep their colour
+(high bad, medium warn): colour that carries meaning is welcome, as long as
+the figures stay readable.
 
 ### Dashboard blocks, fold and grid (signature)
 
 Every section under the KPI tiles is a block with a stable id. Customize mode
 shows blocks as dashed bars that can be dragged, moved with arrows, or hidden;
-a hidden block's handle is at 0.45 opacity. Normal mode shows the first 6
-visible blocks (10 on the wide grid) and a centred "Show N more sections"
-control. From 1800px blocks sit two to a row; blocks that already contain two
-columns span the row.
+a hidden block's handle is at 0.45 opacity, and a "Lead figure" select picks
+the first tile's figure (Total value by default, Net worth or Positions
+value; another lead keeps Total value as the tile's sub line). Normal mode
+shows the first 5 visible blocks (4 on a phone, 8 on the wide grid) and a
+centred "Show N more sections" control. From 1800px blocks sit two to a row;
+blocks that already contain two columns span the row. A block id is never
+renamed: a merged block keeps one id and the other is retired (it maps to the
+survivor when a saved layout names it). When two or more sections failed, one
+line above the blocks says "N sections didn't load · Retry all".
 
 ### Navigation
 
@@ -893,8 +922,10 @@ edge, avatars are hidden and the composer is one row. The chat has its own
   <thing>…" in muted text inside the card or table that is waiting
   (`.pfm-loading` for a plain line). A row that arrives late above other
   content reserves its final height with static skeleton tiles (the Dashboard
-  Progress and Risk rows); nothing else uses skeletons. The page fades in over
-  0.3s.
+  Progress and Risk rows) or a skeleton line (the Dashboard bridge and
+  attention strip; the KPI tiles reserve their sub lines); the Dashboard also
+  reserves the height these had on the last visit. Nothing else uses
+  skeletons. The page fades in over 0.3s.
 - **Empty:** one muted, centred sentence in the card or table body that says
   what is missing and, where there is one, what to do ("No balance imported
   yet", "Not enough history yet"). Blocks with nothing to say hide themselves.

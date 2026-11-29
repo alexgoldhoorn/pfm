@@ -2273,3 +2273,59 @@ span.pfm-card-error { font-size: inherit; }
 /* Wealth Simulator: the inline range message under an input group. */
 .fc-input-error { display: block; width: 100%; margin-top: .25rem; font-size: .8rem; color: var(--pfm-neg); }
 .fc-input-error[hidden] { display: none; }
+
+/* === UX round 8, Dashboard: five answers, nothing jumps ==================
+   The first screen fills from one call (GET /dashboard/summary). Every
+   late value lands in a place that already has its size: the KPI tiles
+   reserve their sub lines, the bridge and the attention strip start as a
+   one-line skeleton, and the strip keeps its line when nothing needs
+   attention ("Nothing needs your attention."). Plus: "Retry all" when two
+   or more sections failed, the merged "Coming up" block, bank accounts as
+   rows (up to three), and 24px targets for the small links. */
+.dash-kpis .kpi-sub { min-height: 1.35em; }
+.pfm-bridge { min-height: 1.5em; }
+.pfm-bridge .pfm-skel,
+.pfm-attn-state .pfm-skel { display: inline-block; vertical-align: middle; height: .75em; }
+.pfm-bridge .pfm-skel { width: min(34rem, 85%); }
+.pfm-attn-state { display: inline-flex; align-items: center; min-height: 24px; }
+.pfm-attn-state:empty { display: none; }
+.pfm-attn-state .pfm-skel { width: min(22rem, 45vw); }
+.pfm-attn .pfm-attn-dismiss {
+    flex: 0 0 auto; width: 1em; height: 1em; padding: .5rem;
+    font-size: .65rem; box-sizing: content-box;
+}
+.pfm-dash-fail { margin: -.25rem 0 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.pfm-dash-fail[hidden] { display: none; }
+.pfm-dash-fail .pfm-card-error-icon { color: var(--pfm-neg); }
+.pfm-dash-fail .pfm-retry { padding: 0 .25rem; min-height: 24px; font-size: inherit; }
+/* Small links in Dashboard headers ("details", "Net Worth", "All
+   transactions"): a 24px hit area without changing the text size. */
+#dashboardPage .dash-section-label a,
+#dashboardPage .dash-block .card-header a.small {
+    display: inline-flex; align-items: center; min-height: 24px;
+}
+/* Coming up: the outlook's figures, then the dated list under a hairline. */
+.dash-coming-list { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--bs-border-color-translucent); }
+/* Bank accounts as rows (three or fewer accounts). */
+.dash-bank-row {
+    display: flex; justify-content: space-between; align-items: baseline; gap: .75rem;
+    padding: .45rem 0; border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+.dash-bank-row:last-child { border-bottom: 0; }
+.dash-bank-name { min-width: 0; }
+.dash-bank-value { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.dash-bank-total { border-top: 1px solid var(--bs-border-color); }
+#dashThisWeekArea a[data-page] { display: inline-flex; align-items: center; min-height: 24px; }
+.pfm-attn-toggle { text-align: left; }
+/* Phones: KPI sub lines often wrap to two lines in a half-width tile, the
+   bridge runs to three lines and the strip's groups stack. A first visit
+   reserves that much; later visits reserve what the page had last time
+   (dashReserveStart). */
+@media (max-width: 575.98px) {
+    .dash-kpis .kpi-sub { min-height: 2.7em; }
+    .pfm-bridge:has(> .pfm-skel) { min-height: 4.5em; }
+    .pfm-attn[aria-busy="true"] { min-height: 5.5rem; align-content: flex-start; }
+}
+/* Goal names and "readiness" in the Dashboard Goals card: a 24px hit area
+   from padding on the inline link, so the line does not grow. */
+#dashGoalsArea a { padding-block: .3rem; }

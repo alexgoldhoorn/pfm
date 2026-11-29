@@ -204,13 +204,16 @@ test("pfmLoadWhenShown: cancel stops a block that has not loaded", () => {
     assert.equal(h.done(), true);
 });
 
-test("Dashboard: blocks start before the holdings arrive and load when shown", () => {
+test("Dashboard: the summary goes first, then the blocks load when shown", () => {
+    // UX round 8: run alongside the summary the block calls slowed the first
+    // figure from about 1.2 s to 4 s, so they start once it is in.
     const src = read("pfm_pages.js");
     const start = src.indexOf("loadDashboardPage: async function");
-    const holdings = src.indexOf("window.apiClient.getHoldings()", start);
+    const holdings = src.indexOf("await summaryP", start);
     const shown = src.indexOf("whenShown('progress', loadDashboardProgress)", start);
-    assert.ok(shown > start && shown < holdings, "block loads start before the holdings wait");
-    for (const id of ["risk", "networth", "investments", "movers", "cashflow", "upcoming", "cash", "subscriptions", "loans", "goals", "budget", "monthclose"]) {
+    assert.ok(holdings > start && shown > holdings, "block loads start after the summary");
+    // "upcoming" is part of "cashflow" (Coming up) since UX round 8.
+    for (const id of ["risk", "networth", "investments", "movers", "cashflow", "cash", "subscriptions", "loans", "goals", "budget", "monthclose", "activity"]) {
         assert.match(src, new RegExp(`whenShown\\('${id}'`), id);
     }
     // Each block's loader is called once per load, from whenShown only.

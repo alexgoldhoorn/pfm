@@ -37,9 +37,10 @@ function renderDashTopPositions() {
         const pnlAmt = parseFloat(h.pnl_amount || 0);
         const metric = isTotal ? pnlAmt : pnlPct;
         const cls = metric >= 0 ? 'text-success' : 'text-danger';
-        const txt = isTotal
+        // TODO(ux8 merge): Fmt.pct / Fmt.signed from feat/ux8-polish; until then pfmTrueMinus writes the true minus.
+        const txt = pfmTrueMinus(isTotal
             ? (metric >= 0 ? '+' : '') + metric.toLocaleString(Fmt.loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-            : (metric >= 0 ? '+' : '') + metric.toLocaleString(Fmt.loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
+            : (metric >= 0 ? '+' : '') + metric.toLocaleString(Fmt.loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%');
         const name = h.name || h.symbol || '';
         return `
         <tr>
@@ -111,17 +112,307 @@ window.dashNetWorthBridgeText = dashNetWorthBridgeText;
 function renderDashBridge(br) {
     const node = document.getElementById('dashBridge');
     if (!node) return;
-    if (!br) { node.hidden = true; node.innerHTML = ''; return; }
+    if (!br) { node.hidden = true; node.innerHTML = ''; dashReserveEnd('dashBridge'); return; }
     // Money goes through Fmt.amt so privacy mode blurs it.
     const parts = [];
     const html = dashNetWorthBridgeText(br, v => { parts.push(v); return `\u0000${parts.length - 1}\u0000`; });
     node.innerHTML = esc(html).replace(/\u0000(\d+)\u0000/g, (m, i) => Fmt.amt(esc(fmtEurWhole(parts[+i]))));
     node.hidden = false;
+    dashReserveEnd('dashBridge');
 }
 window.renderDashBridge = renderDashBridge;
 
 // Try again on a Dashboard tile or table: reload the whole page's figures.
 window.pfmReloadDashboard = () => window.pageManager && window.pageManager.loadDashboardPage();
+
+/**
+ * One part of the Dashboard summary as {ok, error, data}. When the whole
+ * call failed (`s` is {ok: false, e}) every part carries that reason, so
+ * each group shows "didn't load" rather than "nothing to show". Pure.
+ */
+function dashSummaryPart(s, name) {
+    if (!s || !s.ok) return { ok: false, error: errText(s && s.e), data: null };
+    const p = s.v && s.v.parts ? s.v.parts[name] : null;
+    return p && typeof p === 'object' ? p : { ok: false, error: 'missing from the dashboard summary', data: null };
+}
+window.dashSummaryPart = dashSummaryPart;
+
+/**
+ * The words under the KPI tiles from the summary's kpis (pure): Invested's
+ * "Worth €X now · N brokers" (money already formatted by fmt), Cash's
+ * "N accounts · P% of total" and Open positions' "3 stock · 2 etf".
+ */
+function dashKpiSublines(k, fmt) {
+    const f = fmt || (v => String(v));
+    const kp = k || {};
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const invested = [];
+    if (kp.positions_value !== null && kp.positions_value !== undefined && kp.open_positions) {
+        invested.push(`Worth ${f(kp.positions_value)} now`);
+    }
+    if (kp.invested_brokers > 0) invested.push(plural(kp.invested_brokers, 'broker'));
+    let cash = '';
+    const cashFig = kp.cash || {};
+    const totalFig = kp.total_value || {};
+    if (cashFig.complete && kp.cash_accounts > 0) {
+        const share = totalFig.complete && totalFig.value > 0
+            ? ` · ${(cashFig.value / totalFig.value * 100).toFixed(0)}% of total` : '';
+        cash = plural(kp.cash_accounts, 'account') + share;
+    }
+    let positions = '';
+    if (kp.by_type && typeof kp.by_type === 'object') {
+        const parts = Object.entries(kp.by_type).sort((a, b) => b[1] - a[1])
+            .map(([t, n]) => `${n} ${vizTypeLabel(t).toLowerCase()}`);
+        const n = kp.open_positions || 0;
+        positions = parts.length ? parts.join(' · ') : (n === 1 ? '1 position' : n + ' positions');
+    }
+    return { invested, cash, positions };
+}
+window.dashKpiSublines = dashKpiSublines;
+
+// The lead KPI tile's figure, chosen in Customize (stored with the layout,
+// `lead`): Total value (the default), Net worth or Positions value.
+const DASH_LEADS = {
+    total_value: {
+        label: 'Total value',
+        help: 'Total value: current value of your invested positions plus all idle cash (brokerage cash and bank account balances), in EUR at live FX rates. Positions value (what the positions are worth now, the line under Invested and the first tile on Assets) plus Cash.',
+    },
+    net_worth: {
+        label: 'Net worth',
+        help: 'Net worth: everything you own (positions, cash, deposits, property and other assets) minus loans and other debts, the same figure as the Net Worth page. The line under the bridge shows how Total value becomes net worth.',
+    },
+    positions_value: {
+        label: 'Positions value',
+        help: 'Positions value: what the positions you hold are worth now, in EUR at live FX rates, without cash. The same figure as the first tile on Assets.',
+    },
+};
+window.DASH_LEADS = DASH_LEADS;
+
+/** A stored lead choice, or 'total_value' when unset or unknown. Pure. */
+function dashLeadResolve(value) {
+    return Object.prototype.hasOwnProperty.call(DASH_LEADS, value) ? value : 'total_value';
+}
+window.dashLeadResolve = dashLeadResolve;
+
+/**
+ * The lead tile's figure from the summary (`v` of GET /dashboard/summary):
+ * {key, label, help, fig}, fig as {value, complete, missing}. Net worth
+ * needs the net worth part, Positions value the holdings. Pure.
+ */
+function dashLeadFigure(lead, v) {
+    const key = dashLeadResolve(lead);
+    const kp = (v && v.kpis) || {};
+    const parts = (v && v.parts) || {};
+    const ok = name => !!(parts[name] && parts[name].ok);
+    let fig;
+    if (key === 'net_worth') {
+        const nw = v && v.bridge ? parseFloat(v.bridge.net_worth_eur) : NaN;
+        fig = ok('networth') && Number.isFinite(nw)
+            ? { value: nw, complete: true, missing: [] }
+            : { value: null, complete: false, missing: ['net worth'] };
+    } else if (key === 'positions_value') {
+        fig = ok('holdings') && kp.positions_value !== null && kp.positions_value !== undefined
+            ? { value: kp.positions_value, complete: true, missing: [] }
+            : { value: null, complete: false, missing: ['holdings'] };
+    } else {
+        fig = kp.total_value || { value: null, complete: false, missing: [] };
+    }
+    return { key, label: DASH_LEADS[key].label, help: DASH_LEADS[key].help, fig };
+}
+window.dashLeadFigure = dashLeadFigure;
+
+// Name the lead tile (label and its definition tooltip).
+function _dashSetLeadLabel(lead) {
+    const label = document.getElementById('dashLeadLabel');
+    if (!label || label.dataset.lead === lead.key) return;
+    label.dataset.lead = lead.key;
+    label.textContent = lead.label;
+    const tip = window.bootstrap && window.bootstrap.Tooltip && window.bootstrap.Tooltip.getInstance
+        ? window.bootstrap.Tooltip.getInstance(label) : null;
+    if (tip) tip.dispose();
+    label.setAttribute('title', lead.help);
+    label.removeAttribute('data-bs-original-title');
+    if (window.initTooltips) window.initTooltips();
+}
+
+// The KPI tiles and the bridge from the Dashboard summary (s: {ok, v} or
+// {ok: false, e}). A figure with a failed part shows a dash, a muted tile
+// and the "incomplete" chip naming the part (DESIGN.md, "Missing figure");
+// when the whole call failed the first tile carries the card error.
+function renderDashKpis(s) {
+    const el = id => document.getElementById(id);
+    window._dashLastSummary = s;
+    const k = s && s.ok && s.v ? (s.v.kpis || {}) : null;
+    const none = { value: null, complete: false, missing: [] };
+    const setKpiFigure = (id, subId, fig, what) => {
+        const node = el(id);
+        if (!node) return;
+        const f = fig || none;
+        const card = node.closest('.kpi-card');
+        if (card) {
+            card.classList.toggle('pfm-kpi-incomplete', !f.complete);
+            if (!f.complete) delete card.dataset.tone;
+        }
+        if (f.complete) {
+            node.textContent = fmtEurWhole(f.value);
+            node.title = fmtEurCents(f.value);
+            if (subId && el(subId)) el(subId).textContent = '';
+        } else {
+            node.textContent = '—';
+            node.title = '';
+            if (subId && el(subId) && k) el(subId).innerHTML = incompleteChipHtml(f.missing, what);
+        }
+    };
+    if (!k) {
+        ['totalValue', 'dashTotalCost', 'dashCash'].forEach(id => setKpiFigure(id, null, none));
+        if (el('dashValueSub')) el('dashValueSub').innerHTML = cardErrorHtml('the key figures', s && s.e, 'pfmReloadDashboard', { tag: 'span' });
+        ['dashInvestedBrokers', 'dashCashAccounts', 'totalTransactions'].forEach(id => { if (el(id)) el(id).textContent = ''; });
+        if (el('totalGainLoss')) { el('totalGainLoss').textContent = 'P&L —'; el('totalGainLoss').title = ''; }
+        if (el('dashPnlPct')) el('dashPnlPct').textContent = '';
+        if (el('totalAssets')) el('totalAssets').textContent = '—';
+        renderDashBridge(null);
+        return;
+    }
+    const holdingsOk = !!(s.v.parts && s.v.parts.holdings && s.v.parts.holdings.ok);
+    const lead = dashLeadFigure(window.dashLeadCurrent ? window.dashLeadCurrent() : 'total_value', s.v);
+    _dashSetLeadLabel(lead);
+    setKpiFigure('totalValue', 'dashValueSub', lead.fig, lead.label);
+    // Another lead keeps Total value one line down, so it is never lost.
+    if (lead.key !== 'total_value' && lead.fig.complete && el('dashValueSub')) {
+        el('dashValueSub').innerHTML = k.total_value && k.total_value.complete
+            ? `Total value ${Fmt.amt(esc(fmtEurWhole(k.total_value.value)))}`
+            : `Total value ${incompleteChipHtml(k.total_value ? k.total_value.missing : [], 'Total value')}`;
+    }
+    setKpiFigure('dashTotalCost', null, k.invested, 'Invested');
+    setKpiFigure('dashCash', 'dashCashAccounts', k.cash, 'Cash');
+    // Money goes through Fmt.amt so privacy mode blurs it.
+    const subs = dashKpiSublines(k, v => `\u0000${v}\u0000`);
+    const money = txt => esc(txt).replace(/\u0000([^\u0000]*)\u0000/g, (m, v) => Fmt.amt(esc(fmtEurWhole(parseFloat(v)))));
+    if (el('dashInvestedBrokers')) {
+        el('dashInvestedBrokers').innerHTML = holdingsOk ? subs.invested.map(money).join(' · ') : incompleteChipHtml(['holdings'], 'Invested');
+    }
+    if (el('dashCashAccounts') && k.cash && k.cash.complete) el('dashCashAccounts').textContent = subs.cash;
+    renderDashBridge(k.total_value && k.total_value.complete && s.v.bridge ? dashNetWorthBridge({
+        positions: k.positions_value, cash: k.cash.value, networth: s.v.bridge,
+    }) : null);
+
+    // Unrealised P&L on open positions — labelled, since its % differs
+    // from the Return figure above (which includes realised gains).
+    const pnl = k.pnl_eur;
+    const hasPnl = pnl !== null && pnl !== undefined;
+    if (el('totalGainLoss')) {
+        el('totalGainLoss').textContent = hasPnl ? 'P&L ' + pfmTrueMinus((pnl >= 0 ? '+' : '') + fmtEurWhole(pnl)) : 'P&L —';
+        el('totalGainLoss').title = hasPnl ? 'Unrealised P&L on open positions: ' + fmtEurCents(pnl) : 'Holdings did not load';
+    }
+    if (el('dashPnlPct')) {
+        const n = parseFloat(k.pnl_pct) || 0;
+        // TODO(ux8 merge): Fmt.pct / Fmt.signed from feat/ux8-polish; until then pfmTrueMinus writes the true minus.
+        el('dashPnlPct').textContent = hasPnl
+            ? '(' + pfmTrueMinus((n >= 0 ? '+' : '') + n.toLocaleString(Fmt.loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + '%)' : '';
+    }
+    // The tile's tone follows its Return value, set by loadDashboardReturn
+    // once that value exists (never on a dash).
+    if (el('totalAssets')) el('totalAssets').textContent = holdingsOk ? String(k.open_positions) : '—';
+    if (el('totalTransactions')) {
+        if (holdingsOk) el('totalTransactions').textContent = subs.positions;
+        else el('totalTransactions').innerHTML = cardErrorHtml('holdings', new Error(s.v.parts.holdings ? s.v.parts.holdings.error : ''), 'pfmReloadDashboard', { tag: 'span' });
+    }
+}
+window.renderDashKpis = renderDashKpis;
+
+// The Investments block: top positions, the allocation donut (with the
+// summary's cash) and the Wealth projection preview, from GET /holdings.
+async function loadDashboardInvestments() {
+    const el = id => document.getElementById(id);
+    const settle = p => Promise.resolve(p).then(v => ({ ok: true, v }), e => ({ ok: false, e }));
+    const [hR, sR] = await Promise.all([
+        settle(window.apiClient.getHoldings(null, { strict: true })),
+        window._dashSummaryP || Promise.resolve({ ok: false, e: new Error('the dashboard summary did not run') }),
+    ]);
+    const holdings = (hR.ok && hR.v && hR.v.holdings) || [];
+    const summary = (hR.ok && hR.v && hR.v.summary) || {};
+    _dashHoldingsAll = holdings;
+    // A partial cash figure is left out of the donut (the footer says so).
+    const cashFig = sR.ok && sR.v && sR.v.kpis && sR.v.kpis.cash
+        ? sR.v.kpis.cash : { value: null, complete: false, missing: ['the dashboard summary'] };
+
+    // Wealth Simulator live preview (needs the positions' value).
+    try {
+        if (window.loadDashboardForecastPreview) {
+            Promise.resolve(window.loadDashboardForecastPreview(hR.ok ? parseFloat(summary.total_value || 0) : null))
+                .catch(e => console.error('Forecast preview failed:', e));
+        }
+    } catch (e) { console.error('Forecast preview failed:', e); }
+
+    if (hR.ok) {
+        await setupDashTopControls();
+        await refreshDashTopHoldings();
+    } else {
+        const topBody = document.querySelector('#dashTopPositionsTable tbody');
+        if (topBody) topBody.innerHTML = cardErrorRowHtml('your positions', hR.e, 'loadDashboardInvestments', 6);
+    }
+
+    const donutArea = el('dashDonutArea');
+    if (donutArea && !hR.ok) {
+        donutArea.innerHTML = cardErrorHtml('the allocation', hR.e, 'loadDashboardInvestments');
+    } else if (donutArea) {
+        const grouped = {};
+        holdings.filter(h => parseFloat(h.quantity || 0) > 0).forEach(h => {
+            const t = h.asset_type || 'other';
+            grouped[t] = (grouped[t] || 0) + parseFloat(h.total_value_eur || h.total_value || 0);
+        });
+        // Uninvested cash is a real slice of the allocation, not just
+        // a KPI — otherwise a cash-heavy portfolio looks 100% invested.
+        if (cashFig.complete && cashFig.value > 0) grouped['cash'] = cashFig.value;
+        const { slices } = donutSlices(Object.entries(grouped), 7);
+        const items = slices.map(([type, value, folded]) => type === '__other__'
+            ? { key: 'other', label: 'Other', value, color: vizTypeColor('other'), detail: folded.map(vizTypeLabel).join(', ') }
+            : { key: type, label: vizTypeLabel(type), value, color: vizTypeColor(type) });
+        // Without cash the slices would pass for the whole allocation.
+        renderDonut(donutArea, items, {
+            centerLabel: 'Total',
+            emptyHtml: '<p class="text-muted small mb-0">No holdings data yet.</p>',
+            footerHtml: cashFig.complete ? '' : `<div class="small text-muted mt-2">${incompleteChipHtml(cashFig.missing, 'The allocation')} Cash is left out.</div>`,
+        });
+    }
+
+    // The table's refresh button reloads this block only.
+    const refreshTopBtn = el('refreshTopPositions');
+    if (refreshTopBtn && !refreshTopBtn._bound) {
+        refreshTopBtn._bound = true;
+        refreshTopBtn.addEventListener('click', () => loadDashboardInvestments());
+    }
+    initTooltips();
+}
+window.loadDashboardInvestments = loadDashboardInvestments;
+
+// Recent activity: the last ten transactions. On a phone each row is a card
+// (.pfm-cardtable): date and asset on the left, type and total on the right.
+async function loadDashboardRecentActivity() {
+    const tableBody = document.querySelector('#recentTransactionsTable tbody');
+    if (!tableBody) return;
+    let transactions;
+    try {
+        transactions = await window.apiClient.getTransactions(10, null, { strict: true });
+    } catch (e) {
+        tableBody.innerHTML = cardErrorRowHtml('recent transactions', e, 'loadDashboardRecentActivity', 6);
+        return;
+    }
+    if (!transactions.length) {
+        tableBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted ps-3 py-3">No transactions yet.</td></tr>';
+        return;
+    }
+    tableBody.innerHTML = transactions.slice(0, 10).map(tx => `
+        <tr>
+            <td class="ps-3 pfm-date pfm-m-c1 pfm-m-meta">${Fmt.date(tx.transaction_date)}</td>
+            <td class="pfm-m-c1" style="max-width:200px;">${assetIdentityHtml(tx.name, tx.symbol, { stack: true, trunc: true })}</td>
+            <td class="pfm-m-c2">${txTypeTag(tx.transaction_type)}</td>
+            <td class="text-end d-none d-md-table-cell pfm-m-hide">${parseFloat(tx.quantity || 0).toLocaleString(Fmt.loc(), { maximumFractionDigits: 4 })}</td>
+            <td class="text-end d-none d-md-table-cell pfm-m-hide">${fmtPrice(tx.price, tx.currency)}</td>
+            <td class="text-end pe-3 text-nowrap pfm-m-c2">${Fmt.amt(fmtPrice(tx.total_amount, tx.currency))}</td>
+        </tr>`).join('');
+}
+window.loadDashboardRecentActivity = loadDashboardRecentActivity;
 
 // Populate the Type (from current holdings) and Broker (from portfolios) selects
 // and apply saved values. Wire change handlers once.
@@ -428,249 +719,62 @@ function createPageManager() {
             // blocks of the previous load stop waiting to be shown.
             if (window.apiClient.clearGetCache) window.apiClient.clearGetCache();
             if (window.dashCancelDeferred) window.dashCancelDeferred();
-
-            // Alerts banner + price-data freshness chip + action items summary
-            // load independently (non-blocking).
-            loadDashboardAlerts();
-            loadDataFreshness();
             if (window.initDashLayout) window.initDashLayout();
-            if (window.loadDashboardActionItems) window.loadDashboardActionItems();
-            if (window.loadDashboardNextEuro) window.loadDashboardNextEuro();
+            // Late-filling lines keep the height they had last time.
+            ['dashKpis', 'dashBridge', 'dashAttention', 'dashThisWeek'].forEach(id => dashReserveStart(id));
 
-            // Every block that does not need the holdings below starts now,
-            // in parallel with them (it used to wait for them, then for the
-            // top positions). A block loads when it is shown: folded, off or
-            // below the screen it waits (dashLoadWhenShown).
+            // The first screen is one call (GET /dashboard/summary): the KPI
+            // tiles, the bridge, the freshness chip and the attention strip's
+            // groups. Each part carries ok/error, so one failing part marks
+            // only what it feeds. The investments block awaits it too (cash).
+            const summaryP = window.apiClient.getDashboardSummary()
+                .then(v => ({ ok: true, v }), e => ({ ok: false, e }));
+            window._dashSummaryP = summaryP;
+
+            const s = await summaryP;
+            if (!s.ok) console.error('Error loading the dashboard summary:', s.e);
+            const part = name => dashSummaryPart(s, name);
+            renderDashKpis(s);
+
+            // Every other block has its own endpoints and loads when it is
+            // shown: folded, off or below the screen it waits
+            // (dashLoadWhenShown). They start once the summary is in: run
+            // alongside it they slowed it from about 1.2 s to 4 s (one Python
+            // process serves them all), and the KPI row is what the page is
+            // for first.
             const whenShown = window.dashLoadWhenShown || ((id, ...fns) => fns.forEach(fn => fn()));
             const loaders = name => (window[name] ? [window[name]] : []);
             whenShown('progress', loadDashboardProgress);
             whenShown('risk', loadDashboardRisk);
             whenShown('networth', ...loaders('loadDashboardNetWorth'));
-            whenShown('investments', ...loaders('loadDashboardNetworthHistory'));
+            whenShown('investments', ...loaders('loadDashboardNetworthHistory'), loadDashboardInvestments);
             whenShown('movers', ...loaders('loadDashboardMovers'));
-            whenShown('cashflow', ...loaders('loadDashboardCashflow'));
-            whenShown('upcoming', ...loaders('loadDashboardUpcoming'));
+            whenShown('cashflow', ...loaders('loadDashboardComingUp'));
             whenShown('cash', ...loaders('loadDashboardBankAccounts'), ...loaders('loadDashboardSpending'));
             whenShown('subscriptions', ...loaders('loadDashboardSubscriptions'));
             whenShown('loans', ...loaders('loadDashboardLoans'));
             whenShown('goals', ...loaders('loadDashboardGoals'));
             whenShown('budget', ...loaders('loadDashboardBudget'));
             whenShown('monthclose', ...loaders('loadDashboardMonthClose'));
+            whenShown('activity', loadDashboardRecentActivity);
             // The Return tile sits above the blocks: always at once.
             const periodSel = el('dashReturnPeriod');
             if (periodSel && !periodSel._bound) {
                 periodSel._bound = true;
                 periodSel.addEventListener('change', () => loadDashboardReturn(periodSel.value));
             }
-            loadDashboardReturn(periodSel ? periodSel.value : 'all');
+            const returnP = loadDashboardReturn(periodSel ? periodSel.value : 'all');
 
-            // KPI tiles show whole euros (cents are noise at this scale and made
-            // the figure wrap); the exact amount is in each tile's title.
-            const fmtEur = (val) => fmtEurWhole(val);
-            // A complete figure shows its value; an incomplete one a dash,
-            // a muted tile (no tone) and the "incomplete" chip in its sub line.
-            const setKpiFigure = (id, subId, fig, what) => {
-                const node = el(id);
-                if (!node) return;
-                const card = node.closest('.kpi-card');
-                if (card) {
-                    card.classList.toggle('pfm-kpi-incomplete', !fig.complete);
-                    if (!fig.complete) delete card.dataset.tone;
-                }
-                if (fig.complete) {
-                    node.textContent = fmtEurWhole(fig.value);
-                    node.title = fmtEurCents(fig.value);
-                    if (subId && el(subId)) el(subId).textContent = '';
-                } else {
-                    node.textContent = '—';
-                    node.title = '';
-                    if (subId && el(subId)) el(subId).innerHTML = incompleteChipHtml(fig.missing, what);
-                }
-            };
-
-            const fmtPct = (val) => {
-                const n = parseFloat(val) || 0;
-                return (n >= 0 ? '+' : '') + n.toLocaleString(Fmt.loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
-            };
-
-            // Kick off all data fetches in parallel. Each source settles on
-            // its own, so a failed one marks the figures built from it as
-            // incomplete instead of shrinking them (DESIGN.md, "Missing
-            // figure": never a plausible number when a part failed).
-            const settle = p => Promise.resolve(p).then(v => ({ ok: true, v }), e => ({ ok: false, e }));
-            const [hR, txR, pvR, nwR] = await Promise.all([
-                settle(window.apiClient.getHoldings()),
-                settle(window.apiClient.getTransactions(10)),
-                settle(window.apiClient.getPortfolioValues()),
-                settle(window.apiClient.getNetworth()),
-            ]);
-            [hR, txR, pvR, nwR].forEach(r => { if (!r.ok) console.error('Error loading dashboard data:', r.e); });
-            const holdingsData = (hR.ok && hR.v) || { holdings: [], summary: {} };
-            const transactions = (txR.ok && txR.v) || [];
-            const portfolioValues = pvR.ok ? pvR.v : null;
-            const networth = nwR.ok ? nwR.v : null;
-
-            const { holdings = [], summary = {} } = holdingsData;
-            // "Cash" combines idle brokerage cash (uninvested deposits/sells/
-            // dividends/interest, e.g. MyInvestor) with real bank account
-            // balances (e.g. Abanca, Caixa Enginyers) into one figure — the
-            // Bank Accounts card below still shows the per-account breakdown.
-            const brokerageCashEur = parseFloat(portfolioValues && portfolioValues.total_cash_eur || 0);
-            const bankAccountsEur = parseFloat(networth && networth.bank_accounts_eur || 0);
-
-            // Per-account counts for the Total Invested / Cash card subtitles —
-            // sourced from data already fetched above, no extra API calls.
-            const pvPortfolios = (portfolioValues && portfolioValues.portfolios) || [];
-            const investedBrokerCount = pvPortfolios.filter(p => Math.abs(parseFloat(p.cost_eur || 0)) > 0.005).length;
-            const cashBrokerCount = pvPortfolios.filter(p => Math.abs(parseFloat(p.cash_eur || 0)) > 0.005).length;
-            const cashBankCount = ((networth && networth.bank_accounts) || [])
-                .filter(a => a.balance !== null && a.balance !== undefined).length;
-            const cashAccountCount = cashBrokerCount + cashBankCount;
-            const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-            // --- KPI cards ---
-            const totalValue = parseFloat(summary.total_value || 0);
-            const totalCost  = parseFloat(summary.total_cost  || 0);
-            const totalPnl   = parseFloat(summary.total_pnl   || 0);
-            const totalPnlPct = parseFloat(summary.total_pnl_pct || 0);
-            const openPositions = holdings.filter(h => parseFloat(h.quantity || 0) > 0).length;
-
-            // The parts each tile is built from (composeFigure).
-            const partPositions = { name: 'holdings', value: totalValue, ok: hR.ok };
-            const partBrokerCash = { name: 'brokerage cash', value: brokerageCashEur, ok: pvR.ok };
-            const partBankCash = { name: 'bank balances', value: bankAccountsEur, ok: nwR.ok };
-            const figTotal = composeFigure([partPositions, partBrokerCash, partBankCash]);
-            const figCash = composeFigure([partBrokerCash, partBankCash]);
-            const figInvested = composeFigure([{ name: 'holdings', value: totalCost, ok: hR.ok }]);
-            const totalCashEur = figCash.value;
-
-            // Wealth Simulator live preview (needs the positions' value) —
-            // non-blocking: a failure must not blank the rest of the dashboard.
-            try {
-                if (window.loadDashboardForecastPreview) {
-                    Promise.resolve(window.loadDashboardForecastPreview(hR.ok ? totalValue : null))
-                        .catch(e => console.error('Forecast preview failed:', e));
-                }
-            } catch (e) { console.error('Forecast preview failed:', e); }
-
-            // Headline is positions + all idle cash. The positions' current
-            // value sits under Invested, next to the cost it compares with.
-            // A tile with a missing part shows a dash and an amber
-            // "incomplete" chip naming what is missing.
-            setKpiFigure('totalValue', 'dashValueSub', figTotal, 'Total value');
-            setKpiFigure('dashTotalCost', null, figInvested, 'Invested');
-            setKpiFigure('dashCash', 'dashCashAccounts', figCash, 'Cash');
-            if (el('dashInvestedBrokers')) {
-                const parts = [];
-                if (hR.ok && holdings.length) parts.push(`Worth ${Fmt.amt(esc(fmtEurWhole(totalValue)))} now`);
-                if (portfolioValues && investedBrokerCount > 0) parts.push(esc(plural(investedBrokerCount, 'broker')));
-                el('dashInvestedBrokers').innerHTML = hR.ok ? parts.join(' · ') : incompleteChipHtml(['holdings'], 'Invested');
-            }
-            if (el('dashCashAccounts') && figCash.complete) {
-                const share = figTotal.complete && (totalValue + totalCashEur) > 0
-                    ? ` · ${(totalCashEur / (totalValue + totalCashEur) * 100).toFixed(0)}% of total` : '';
-                el('dashCashAccounts').textContent = cashAccountCount > 0
-                    ? plural(cashAccountCount, 'account') + share : '';
-            }
-            renderDashBridge(figTotal.complete && networth ? dashNetWorthBridge({
-                positions: totalValue, cash: totalCashEur, networth,
-            }) : null);
-
-            // Unrealised P&L on open positions — labelled, since its % differs
-            // from the Return figure above (which includes realised gains).
-            if (el('totalGainLoss')) {
-                el('totalGainLoss').textContent = hR.ok ? 'P&L ' + (totalPnl >= 0 ? '+' : '') + fmtEur(totalPnl) : 'P&L —';
-                el('totalGainLoss').title = hR.ok ? 'Unrealised P&L on open positions: ' + fmtEurCents(totalPnl) : 'Holdings did not load';
-            }
-            if (el('dashPnlPct')) {
-                el('dashPnlPct').textContent = hR.ok ? '(' + fmtPct(totalPnlPct) + ')' : '';
-            }
-            // The tile's tone follows its Return value, set by
-            // loadDashboardReturn once that value exists (never on a dash).
-
-            if (el('totalAssets')) el('totalAssets').textContent = hR.ok ? openPositions : '—';
-            if (!hR.ok && el('totalTransactions')) {
-                el('totalTransactions').innerHTML = cardErrorHtml('holdings', hR.e, 'pfmReloadDashboard', { tag: 'span' });
-            }
-            // Per-asset-type breakdown (e.g. "12 stock · 19 etf · 4 index · 10 crypto")
-            if (hR.ok && el('totalTransactions')) {
-                const byType = {};
-                holdings.filter(h => parseFloat(h.quantity || 0) > 0).forEach(h => {
-                    const t = (h.asset_type || 'other');
-                    byType[t] = (byType[t] || 0) + 1;
-                });
-                const parts = Object.entries(byType).sort((a, b) => b[1] - a[1])
-                    .map(([t, n]) => `${n} ${vizTypeLabel(t).toLowerCase()}`);
-                el('totalTransactions').textContent = parts.length ? parts.join(' · ')
-                    : (openPositions === 1 ? '1 position' : openPositions + ' positions');
-            }
-
-            // --- Top positions (configurable) ---
-            _dashHoldingsAll = holdings;
-            if (hR.ok) {
-                await setupDashTopControls();
-                await refreshDashTopHoldings();
-            } else {
-                const topBody = document.querySelector('#dashTopPositionsTable tbody');
-                if (topBody) topBody.innerHTML = cardErrorRowHtml('your positions', hR.e, 'pfmReloadDashboard', 6);
-            }
-
-            // --- Allocation donut chart ---
-            const donutArea = el('dashDonutArea');
-            if (donutArea && !hR.ok) {
-                donutArea.innerHTML = cardErrorHtml('the allocation', hR.e, 'pfmReloadDashboard');
-            } else if (donutArea) {
-                const grouped = {};
-                holdings.filter(h => parseFloat(h.quantity || 0) > 0).forEach(h => {
-                    const t = h.asset_type || 'other';
-                    grouped[t] = (grouped[t] || 0) + parseFloat(h.total_value_eur || h.total_value || 0);
-                });
-                // Uninvested cash is a real slice of the allocation, not just
-                // a KPI — otherwise a cash-heavy portfolio looks 100% invested.
-                // A partial cash figure is left out (the footer says so).
-                if (figCash.complete && totalCashEur > 0) grouped['cash'] = totalCashEur;
-
-                const { slices } = donutSlices(Object.entries(grouped), 7);
-                const items = slices.map(([type, value, folded]) => type === '__other__'
-                    ? { key: 'other', label: 'Other', value, color: vizTypeColor('other'), detail: folded.map(vizTypeLabel).join(', ') }
-                    : { key: type, label: vizTypeLabel(type), value, color: vizTypeColor(type) });
-                // Without cash the slices would pass for the whole allocation.
-                renderDonut(donutArea, items, {
-                    centerLabel: 'Total',
-                    emptyHtml: '<p class="text-muted small mb-0">No holdings data yet.</p>',
-                    footerHtml: figCash.complete ? '' : `<div class="small text-muted mt-2">${incompleteChipHtml(figCash.missing, 'The allocation')} Cash is left out.</div>`,
+            // The KPI row has its final height once the Return tile is in too.
+            Promise.resolve(returnP).catch(() => {}).then(() => dashReserveEnd('dashKpis'));
+            loadDataFreshness(part('freshness'));
+            loadDashboardAlerts({ price_targets: part('price_targets') });
+            if (window.loadDashboardActionItems) {
+                window.loadDashboardActionItems({
+                    action_items: part('action_items'), networth: part('networth'), cashflow: part('cashflow'),
                 });
             }
-
-            // --- Recent transactions table ---
-            const tableBody = document.querySelector('#recentTransactionsTable tbody');
-            if (tableBody && !txR.ok) {
-                tableBody.innerHTML = cardErrorRowHtml('recent transactions', txR.e, 'pfmReloadDashboard', 6);
-            } else if (tableBody) {
-                if (transactions.length === 0) {
-                    tableBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted ps-3 py-3">No transactions yet.</td></tr>';
-                } else {
-                    tableBody.innerHTML = transactions.slice(0, 10).map(tx => {
-                        return `
-                            <tr>
-                                <td class="ps-3 pfm-date">${Fmt.date(tx.transaction_date)}</td>
-                                <td style="max-width:200px;">${assetIdentityHtml(tx.name, tx.symbol, { stack: true, trunc: true })}</td>
-                                <td>${txTypeTag(tx.transaction_type)}</td>
-                                <td class="text-end d-none d-md-table-cell">${parseFloat(tx.quantity || 0).toLocaleString(Fmt.loc(), { maximumFractionDigits: 4 })}</td>
-                                <td class="text-end d-none d-md-table-cell">${fmtPrice(tx.price, tx.currency)}</td>
-                                <td class="text-end pe-3 text-nowrap">${Fmt.amt(fmtPrice(tx.total_amount, tx.currency))}</td>
-                            </tr>
-                        `;
-                    }).join('');
-                }
-            }
-
-            // Wire up the refresh button for top positions (shares the full dashboard reload)
-            const refreshTopBtn = document.getElementById('refreshTopPositions');
-            if (refreshTopBtn && !refreshTopBtn._bound) {
-                refreshTopBtn._bound = true;
-                refreshTopBtn.addEventListener('click', () => this.loadDashboardPage());
-            }
+            if (window.loadDashboardNextEuro) window.loadDashboardNextEuro(part('next_euro'));
 
             initTooltips();
             this.hideLoadingSpinners();
