@@ -830,7 +830,7 @@
   },
   {
    "key": "dashNetWorth",
-   "text": "Net worth: the latest stored balance sheet (investments, cash, property and other assets, less debts) and how it moved, split into what you saved, market moves and debt paid down. One snapshot is stored a day; the history starts at the first snapshot and is not backfilled."
+   "text": "Net worth: the big figure is live, worked out now from today's prices and balances, the same total as the Net Worth page (investments, cash, property and other assets, less debts). The change below it and the chart come from the stored daily snapshots, so they end at the latest snapshot; the last point can differ from the live figure by today's moves. One snapshot is stored a day; the history starts at the first snapshot and is not backfilled."
   },
   {
    "key": "dashCashflow",

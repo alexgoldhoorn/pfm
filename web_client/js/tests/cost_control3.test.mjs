@@ -54,8 +54,9 @@ test("actionItemRank: priority first, else the severity base", () => {
     assert.equal(w.actionItemRank({}), 0);
 });
 
-test("thisWeekModel: top entries as rows, groups carry their count, the rest is counted", () => {
-    const report = { top: [group, { id: "x", title: "Fix X", detail: "d", severity: "high", link_page: "diagnostics" }], summary: { open_entries: 9 } };
+test("thisWeekModel: top entries as rows, groups carry their count, the rest is counted in items", () => {
+    // 3 items in the group + 1 plain = 4 shown; 11 open items in all.
+    const report = { top: [group, { id: "x", title: "Fix X", detail: "d", severity: "high", link_page: "diagnostics" }], summary: { open: 11, open_entries: 9 } };
     const m = plain(w.thisWeekModel(report));
     assert.equal(m.rows.length, 2);
     assert.equal(m.rows[0].count, 3);

@@ -67,6 +67,22 @@ old "not re-valued" wording contradicted Diagnostics' stale-price count. The
 page groups items by severity (`groupActionItemsBySeverity`, High open), and
 the follow-up buttons read "Mark checked" / "Mark all checked".
 
+### One counting basis (2026-11-29)
+
+Every count of open Action Items counts **items**, a folded group counting as
+the items it holds (`actionItemCount(entries)`, `actionItemSeverityCounts`):
+the page header ("51 open · 1 checked", `actionItemsSummaryText`), the
+severity section headers ("Medium · 40", the sum of the section's items), the
+Dashboard chip ("51 open action items", `actionItemsChipText`, with per-severity
+item badges) and the Dashboard This week card's "N more open items" (from
+`summary.open` minus the items in the top rows). The Dashboard chip used to
+count folded entries and drop the `watchlist` category; it now shows the same
+list as the page's open view, so the price-target group is one preview line
+there even though the Alerts chip names the same triggers. The page also
+passes `bank_accounts` to `computeNetWorthChecklist`, as the Dashboard
+already did, so both build the same Net Worth items. Tests:
+`web_client/js/tests/ux2_numbers.test.mjs`.
+
 ## Must-know gotchas before editing
 
 - A new check that writes must still commit explicitly: inside `reuse_connection()` all checks share one connection, so an uncommitted write would leak into later checks' reads instead of being discarded on close.

@@ -815,11 +815,33 @@ function flattenActionGroups(items) {
 }
 window.flattenActionGroups = flattenActionGroups;
 
+// How many items an entry list holds: a group counts as the items it folds,
+// a plain entry as one. The page header, the severity sections and the
+// Dashboard chip all count with this, so their numbers add up.
+function actionItemCount(entries) {
+    return (entries || []).reduce((n, i) => n + (isActionGroup(i) ? (i.count || i.children.length) : 1), 0);
+}
+window.actionItemCount = actionItemCount;
+
+// Item counts per entry severity ({high: 2, medium: 40, ...}). A group sits
+// under its own (highest) severity, as on the page's sections.
+function actionItemSeverityCounts(entries) {
+    const counts = {};
+    (entries || []).forEach(i => {
+        counts[i.severity] = (counts[i.severity] || 0) + actionItemCount([i]);
+    });
+    return counts;
+}
+window.actionItemSeverityCounts = actionItemSeverityCounts;
+
 // The "This week" card: the server's `top` entries as text-ready rows.
 function thisWeekModel(report) {
     const top = (report && Array.isArray(report.top)) ? report.top : [];
     const summary = (report && report.summary) || {};
-    const total = Number.isFinite(summary.open_entries) ? summary.open_entries : top.length;
+    // Items, not folded entries, like every other Action Items count: a
+    // group in the top rows already shows its own count.
+    const shown = actionItemCount(top);
+    const total = Number.isFinite(summary.open) ? summary.open : shown;
     return {
         rows: top.map(i => ({
             id: i.id,
@@ -829,7 +851,7 @@ function thisWeekModel(report) {
             count: isActionGroup(i) ? (i.count || i.children.length) : null,
             page: i.link_page || null,
         })),
-        more: Math.max(0, total - top.length),
+        more: Math.max(0, total - shown),
     };
 }
 window.thisWeekModel = thisWeekModel;
@@ -851,6 +873,13 @@ function actionItemsSummaryText(items) {
 }
 window.actionItemsSummaryText = actionItemsSummaryText;
 
+// Dashboard chip: "51 open action items", the same number as the page's
+// "51 open".
+function actionItemsChipText(n) {
+    return `${n} open action item${n === 1 ? '' : 's'}`;
+}
+window.actionItemsChipText = actionItemsChipText;
+
 // Dashboard-only: compact summary banner for the same action items the full
 // Action Items page lists in detail — so a stale import or off-track goal is
 // visible without navigating there deliberately. Independent, non-blocking
@@ -869,12 +898,10 @@ async function loadDashboardActionItems() {
         // The server already filtered its own items; the Net Worth checklist
         // items are computed here, so hide the ones checked/snoozed by id.
         const hidden = activeAckIds(backendData.acks || {});
-        // "watchlist" items reuse the exact same check_watchlist_alerts /
-        // compute_price_target_alerts sources the Alerts banner above already
-        // shows in full — excluded here so the two banners don't repeat the
-        // same triggers.
-        const items = mergeActionItems(backendData.items, nwResult, hidden)
-            .filter(i => i.category !== 'watchlist');
+        // Same list as the Action Items page's open view (price targets
+        // included, as one folded line), so the chip's count matches the
+        // page header. The Alerts chip may name the same triggers.
+        const items = mergeActionItems(backendData.items, nwResult, hidden);
         window._dashActionItems = items;
         if (!items.length) { dashAttentionSet('dashActionItems', null); return; }
 
@@ -885,8 +912,8 @@ async function loadDashboardActionItems() {
             dashAttentionSet('dashActionItems', null); return;
         }
 
-        const counts = { high: 0, medium: 0, low: 0 };
-        items.forEach(i => { counts[i.severity] = (counts[i.severity] || 0) + 1; });
+        const counts = actionItemSeverityCounts(items);
+        const total = actionItemCount(items);
         const countBadges = ['high', 'medium', 'low']
             .filter(s => counts[s])
             .map(s => `<span class="badge ${ACTIONITEMS_SEVERITY_BADGE[s]}">${counts[s]} ${s}</span>`)
@@ -896,13 +923,14 @@ async function loadDashboardActionItems() {
         const preview = items.slice(0, PREVIEW_N).map(i =>
             `<li class="mb-1"><span class="badge ${ACTIONITEMS_SEVERITY_BADGE[i.severity] || 'text-bg-secondary'} me-2">${esc(i.severity)}</span>${esc(i.title)}</li>`
         ).join('');
-        const more = items.length > PREVIEW_N
-            ? `<div class="small text-muted">+${items.length - PREVIEW_N} more</div>` : '';
+        const moreItems = total - actionItemCount(items.slice(0, PREVIEW_N));
+        const more = moreItems > 0
+            ? `<div class="small text-muted">${moreItems} more open item${moreItems === 1 ? '' : 's'}</div>` : '';
         const resolved = (backendData.summary && (backendData.summary.checked || 0) + (backendData.summary.snoozed || 0)) || 0;
         const resolvedNote = resolved ? `<span class="small text-muted ms-2">${resolved} checked or snoozed</span>` : '';
 
         dashAttentionSet('dashActionItems', {
-            summaryHtml: `<span>${items.length} to-do${items.length > 1 ? 's' : ''}</span>${countBadges}`,
+            summaryHtml: `<span>${actionItemsChipText(total)}</span>${countBadges}`,
             detailHtml: `
                 <div class="fw-semibold mb-1">Action items${resolvedNote}</div>
                 <ul class="list-unstyled mb-1 small">${preview}</ul>
@@ -947,7 +975,7 @@ function renderDashThisWeek(report) {
             </div>
             ${r.page ? `<a href="#" class="small text-nowrap" data-page="${esc(r.page)}">Open <i class="bi bi-arrow-right"></i></a>` : ''}
         </li>`).join('') + '</ul>'
-        + (m.more ? `<div class="small text-muted mt-2">+${m.more} more on the Action Items page.</div>` : '');
+        + (m.more ? `<div class="small text-muted mt-2">${m.more} more open item${m.more === 1 ? '' : 's'} on the Action Items page.</div>` : '');
 }
 window.renderDashThisWeek = renderDashThisWeek;
 
@@ -991,7 +1019,7 @@ function _renderActionItems() {
         const open = _aiState.openSev.has(g.severity);
         const label = AI_SEVERITY_LABEL[g.severity] || g.severity;
         return `<details class="ai-sev-section mb-3" data-ai-sev-section="${esc(g.severity)}"${open ? ' open' : ''}>
-            <summary class="ai-sev-summary">${esc(label)} <span class="text-muted fw-normal">· ${g.items.length}</span></summary>
+            <summary class="ai-sev-summary">${esc(label)} <span class="text-muted fw-normal">· ${actionItemCount(g.items)}</span></summary>
             <div class="mt-2">${g.items.map(item => _aiEntryHtml(item)).join('')}</div>
         </details>`;
     }).join('');
@@ -1187,7 +1215,7 @@ async function loadActionItemsPage() {
             window.apiClient.getNetworth(),
             window.apiClient.getCashflow(),
         ]);
-        const nwResult = computeNetWorthChecklist(nwData.items, (cfData && cfData.items) || [], nwData.deposits);
+        const nwResult = computeNetWorthChecklist(nwData.items, (cfData && cfData.items) || [], nwData.deposits, nwData.bank_accounts);
         _aiState.acks = backendData.acks || {};
         _aiState.items = annotateActionItems(mergeActionItems(backendData.items, nwResult, []), _aiState.acks);
         window._lastActionItems = { items: _aiState.items, acks: _aiState.acks };
@@ -1266,7 +1294,7 @@ function createNavigationManager() {
                 case 'importexport': if (window.loadImportExportPage) window.loadImportExportPage(); break;
                 case 'portfolios':   window.pageManager.loadPortfoliosPage(); break;
                 case 'research':     if (window.loadResearchPage) window.loadResearchPage(); break;
-                case 'forecast':     if (window._fcLoadStartValue) window._fcLoadStartValue(); if (window._fcLoadGoals) window._fcLoadGoals(); if (window._fcLoadScenarios) window._fcLoadScenarios(); break;
+                case 'forecast':     if (window._fcOpenPage) window._fcOpenPage(); else if (window._fcLoadStartValue) window._fcLoadStartValue(); if (window._fcLoadGoals) window._fcLoadGoals(); if (window._fcLoadScenarios) window._fcLoadScenarios(); break;
                 case 'help':         if (window.renderHelpPage) window.renderHelpPage(); break;
                 case 'version':      break;
                 case 'about':        break;
@@ -4176,6 +4204,47 @@ function forecastFromPrefill(prefill) {
 }
 window.forecastFromPrefill = forecastFromPrefill;
 
+// Pure: which empty inputs to fill on page open, from the same prefill
+// response as "Fill from my data". Only cash and the mortgage, and only when
+// the field is empty or 0, so a figure the user typed is never replaced.
+// The mortgage rate and payment come along with the balance (a balance with a
+// 0 payment would project a debt that only grows). `current` maps field id ->
+// current string value. Returns { values: {fieldId: string}, lines: [text] }.
+function forecastAutoFill(current, prefill) {
+    const cur = current || {};
+    const isEmpty = id => {
+        const v = cur[id];
+        return v === undefined || v === null || String(v).trim() === '' || Number(v) === 0;
+    };
+    const f = forecastFromPrefill(prefill);
+    const sources = (prefill && prefill.sources) || {};
+    const values = {};
+    const lines = [];
+    const take = (key) => {
+        const id = FORECAST_PREFILL_FIELDS[key][0];
+        if (!(id in f.values)) return false;
+        values[id] = f.values[id];
+        return true;
+    };
+    const cashId = FORECAST_PREFILL_FIELDS.cash_amount[0];
+    if (isEmpty(cashId) && take('cash_amount') && Number(values[cashId]) !== 0) {
+        lines.push(`Cash ${Fmt.money(Number(values[cashId]), 'EUR', 0)}${sources.cash_amount ? ` (${sources.cash_amount})` : ''}`);
+    }
+    const mortId = FORECAST_PREFILL_FIELDS.mortgage_principal[0];
+    if (isEmpty(mortId) && take('mortgage_principal') && Number(values[mortId]) !== 0) {
+        take('mortgage_rate_pct');
+        const payId = FORECAST_PREFILL_FIELDS.mortgage_payment_monthly[0];
+        if (isEmpty(payId)) take('mortgage_payment_monthly');
+        lines.push(`Mortgage ${Fmt.money(Number(values[mortId]), 'EUR', 0)}${sources.mortgage_principal ? ` (${sources.mortgage_principal})` : ''}`);
+    } else {
+        // Nothing to amortise: leave the rate and payment alone.
+        delete values[mortId];
+    }
+    if (values[cashId] !== undefined && Number(values[cashId]) === 0) delete values[cashId];
+    return { values, lines };
+}
+window.forecastAutoFill = forecastAutoFill;
+
 // Inflation assumed when turning a nominal return into the real return the
 // simulator's inputs expect: the ECB's 2% medium-term target.
 const ASSUMED_INFLATION_PCT = 2;
@@ -4880,7 +4949,9 @@ function setupForecastPage() {
     }
 
     // Run forecast
-    function runForecast() {
+    // opts.persist false: draw without remembering the inputs (the
+    // automatic first run on page open, whose values came from the data).
+    function runForecast(opts) {
         const cashAmt    = parseFloat(cashAmountInput.value)   || 0;
         const cashRate   = parseFloat(cashRateInput.value)     || 0;
         const stocksAmt  = parseFloat(stocksAmountInput.value) || 0;
@@ -4898,7 +4969,7 @@ function setupForecastPage() {
         // the stocks amount always tracks live holdings, so it is not persisted
         const cfg = collectInputs();
         delete cfg.stocksAmount;
-        saveForecastConfig(cfg);
+        if (!opts || opts.persist !== false) saveForecastConfig(cfg);
 
         const proj = runProjection(
             cashAmt, cashRate, stocksAmt, stocksRate, bondsAmt, bondsRate,
@@ -5256,8 +5327,39 @@ function setupForecastPage() {
         });
     }
 
+    // On page open: fill an empty cash or mortgage field from the user's
+    // data (same source as "Fill from my data"), then draw a first forecast
+    // so the chart is never empty. A failed prefill still draws the chart
+    // from whatever the inputs hold.
+    async function autoFillEmpty() {
+        const ids = ['fcCashAmount', 'fcMortgagePrincipal', 'fcMonthlyPayment'];
+        const current = {};
+        ids.forEach(id => { const el = document.getElementById(id); if (el) current[id] = el.value; });
+        let fill;
+        try {
+            fill = forecastAutoFill(current, await window.apiClient.getWealthPrefill());
+        } catch (e) {
+            return;
+        }
+        for (const [id, value] of Object.entries(fill.values)) {
+            const el = document.getElementById(id);
+            if (el) el.value = value;
+        }
+        if (fill.lines.length && nwNote) {
+            nwNote.textContent = `Filled from your data: ${fill.lines.join('; ')}. Change any of them to try a what-if.`;
+        }
+        updateTotalLiquidBadge();
+        updateMortgageNote();
+    }
+
+    async function openForecastPage() {
+        await Promise.all([loadStartValue(), autoFillEmpty()]);
+        runForecast({ persist: false });
+    }
+
     // Expose loadStartValue/loadGoals so navigationManager can call them on page show
     window._fcLoadStartValue = loadStartValue;
+    window._fcOpenPage = openForecastPage;
 }
 
 // ---------------------------------------------------------------------------
@@ -8833,6 +8935,8 @@ function _renderSpendingCategoryChart(byCategoryEur) {
     if (!entries.length) return;
 
     const labels = entries.map(([cat]) => cat);
+    // Shown names; `labels` keeps the stored names for the click lookup.
+    const shownLabels = labels.map(spCategoryLabel);
     const values = entries.map(([, amt]) => amt);
     const chartType = window._spCategoryChartType || 'bar';
 
@@ -8853,7 +8957,7 @@ function _renderSpendingCategoryChart(byCategoryEur) {
         _spCategoryChartInstance = new Chart(canvas, {
             type: 'pie',
             data: {
-                labels: labels,
+                labels: shownLabels,
                 datasets: [{
                     data: values,
                     backgroundColor: (pal => labels.map((_, i) => pal[i % pal.length]))(spCategoryChartColors()),
@@ -8881,7 +8985,7 @@ function _renderSpendingCategoryChart(byCategoryEur) {
         _spCategoryChartInstance = new Chart(canvas, {
             type: 'bar',
             data: {
-                labels: labels,
+                labels: shownLabels,
                 datasets: [{
                     label: 'Spent (30d, EUR)',
                     data: values,
@@ -8921,7 +9025,7 @@ async function openSpCategoryTransactionsModal(categoryName, days) {
     const titleEl = document.getElementById('spCategoryTxModalTitle');
     const bodyEl = document.getElementById('spCategoryTxModalBody');
     const linkEl = document.getElementById('spCategoryTxModalViewLink');
-    if (titleEl) titleEl.textContent = `${categoryName} — transactions`;
+    if (titleEl) titleEl.textContent = `${spCategoryLabel(categoryName)} — transactions`;
     if (bodyEl) bodyEl.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-2">Loading...</td></tr>';
 
     new bootstrap.Modal(document.getElementById('spCategoryTxModal')).show();
@@ -8976,7 +9080,7 @@ function renderDashboardTopCategories(byCategoryEur) {
     const { slices } = donutSlices(Object.entries(byCategoryEur || {}), 7);
     const items = slices.map(([cat, amt, folded], i) => cat === '__other__'
         ? { key: 'other', label: `Other (${folded.length})`, value: amt, color: 'var(--viz-other)', detail: folded.slice(0, 8).join(', ') + (folded.length > 8 ? '…' : '') }
-        : { key: cat, label: cat, value: amt, color: vizColor(i) });
+        : { key: cat, label: spCategoryLabel(cat), value: amt, color: vizColor(i) });
     renderDonut(area, items, {
         centerLabel: 'Spent',
         centerValue: _fmtEurCompact(items.reduce((s, it) => s + it.value, 0)),
@@ -9052,7 +9156,7 @@ function _renderCategoryFilterOptions(categories) {
     wrap.innerHTML = categories.map((c, i) => `
         <div class="form-check">
             <input class="form-check-input sp-category-filter-cb" type="checkbox" value="${esc(c)}" id="spCatFilterCb${i}" ${(!selected || selected.has(c)) ? 'checked' : ''}>
-            <label class="form-check-label small" for="spCatFilterCb${i}">${esc(c)}</label>
+            <label class="form-check-label small" for="spCatFilterCb${i}">${esc(spCategoryLabel(c))}</label>
         </div>`).join('');
     _updateCategoryFilterButtonLabel();
 }
@@ -9063,7 +9167,7 @@ function _updateCategoryFilterButtonLabel() {
     const selected = window._spCategoryFilterSelected;
     if (!selected) btn.textContent = 'All categories';
     else if (selected.size === 0) btn.textContent = 'No categories';
-    else if (selected.size === 1) btn.textContent = [...selected][0];
+    else if (selected.size === 1) btn.textContent = spCategoryLabel([...selected][0]);
     else btn.textContent = `${selected.size} categories`;
 }
 
@@ -9220,7 +9324,7 @@ function _wireSpendingTablePagination() {
 // Budget line labels arrive as full paths ("Spend > Food > Groceries"). The
 // root says nothing on a budget page, so show "Food > Groceries".
 function _bgLabel(label) {
-    return String(label || '').replace(/^(Spend|Income) > /, '');
+    return spCategoryLabel(String(label || '').replace(/^(Spend|Income) > /, ''));
 }
 window._bgLabel = _bgLabel;
 
@@ -9384,7 +9488,7 @@ window.spShouldCreateRule = spShouldCreateRule;
 // table (which would drop every other row's checked checkbox).
 function spCategoryCellInnerHtml(row) {
     const badge = spTransferBadge(row);
-    return `<span class="sp-cat-text border-bottom border-secondary-subtle">${esc(row.category)}</span>${badge}`;
+    return `<span class="sp-cat-text border-bottom border-secondary-subtle">${esc(spCategoryLabel(row.category))}</span>${badge}`;
 }
 window.spCategoryCellInnerHtml = spCategoryCellInnerHtml;
 
@@ -10540,7 +10644,7 @@ function _renderSpImportPreview(result, ids) {
                             <td>${esc(r.date)}</td>
                             <td>${esc(r.description)}</td>
                             <td class="text-end">${Fmt.money(r.amount, r.currency, 2)}</td>
-                            <td>${esc(r.category)}${r.is_duplicate ? ' <span class="badge bg-warning text-dark">dup</span>' : ''}</td>
+                            <td>${esc(spCategoryLabel(r.category))}${r.is_duplicate ? ' <span class="badge bg-warning text-dark">dup</span>' : ''}</td>
                         </tr>`).join('')}
                 </tbody>
             </table>
@@ -12603,7 +12707,7 @@ function spendingYearModel(data) {
         shareText: c.share_pct === null || c.share_pct === undefined ? dash : `${c.share_pct}%`,
         children: (c.children || []).map(k => ({ name: k.category, thisText: ccMoney(k.this_eur), deltaText: k.delta_eur === null || k.delta_eur === undefined ? dash : ccSignedMoney(k.delta_eur), deltaClass: compareDeltaClass(k.delta_eur) })),
     }));
-    const mover = e => ({ name: e.category, deltaText: ccSignedMoney(e.delta_eur), pctText: pctText(e.delta_pct), deltaClass: compareDeltaClass(e.delta_eur) });
+    const mover = e => ({ name: spCategoryLabel(e.category), deltaText: ccSignedMoney(e.delta_eur), pctText: pctText(e.delta_pct), deltaClass: compareDeltaClass(e.delta_eur) });
     return {
         year: d.year,
         previousYear: d.previous_year,
@@ -12711,7 +12815,7 @@ function _renderSpCompare() {
         ${t.savings !== null ? `<div class="small text-muted mb-2">Set aside apart from spending (Invest, House purchase): ${esc(t.savings)}.</div>` : ''}`;
     const rows = model.rows.map(r => `
         <tr>
-            <td class="ps-3">${esc(r.name)}${r.tier ? ' ' + tierBadgeHtml(r.tier) : ''}${r.oneOff ? ` <span class="small text-muted">(${esc(r.oneOff)} one-off)</span>` : ''}</td>
+            <td class="ps-3">${esc(window._spCmp.group === 'merchant' ? r.name : spCategoryLabel(r.name))}${r.tier ? ' ' + tierBadgeHtml(r.tier) : ''}${r.oneOff ? ` <span class="small text-muted">(${esc(r.oneOff)} one-off)</span>` : ''}</td>
             <td class="text-end">${esc(r.actual)}</td>
             <td class="text-end">${esc(r.baseline)}</td>
             <td class="text-end d-none d-md-table-cell">${esc(r.lastYear)}</td>
@@ -13016,7 +13120,7 @@ function _renderSpYear(data) {
         <div class="table-responsive"><table class="table table-sm mb-0 align-middle">
             <thead><tr><th class="ps-0">Category</th><th class="text-end">${esc(String(m.year))}</th><th class="text-end">${esc(String(m.previousYear))}</th><th class="text-end">Change</th><th class="text-end d-none d-sm-table-cell">Share</th></tr></thead>
             <tbody>${m.categories.map(c => `<tr>
-                <td class="ps-0">${esc(c.name)}</td>
+                <td class="ps-0">${esc(spCategoryLabel(c.name))}</td>
                 <td class="text-end">${esc(c.thisText)}</td>
                 <td class="text-end">${esc(c.previousText)}</td>
                 <td class="text-end ${c.deltaClass}">${esc(c.deltaText)} <span class="text-muted small">${esc(c.pctText)}</span></td>
@@ -14438,6 +14542,22 @@ function dashNwWindow(history) {
 }
 window.dashNwWindow = dashNwWindow;
 
+/**
+ * The card's headline: the live balance-sheet total (the same figure the Net
+ * Worth page shows) when it loaded, else the latest stored snapshot. The
+ * label always names which one it is.
+ */
+function dashNwHeadline(sheet, latestSnapshot) {
+    const raw = sheet && sheet.totals ? sheet.totals.net_worth_eur : null;
+    const live = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
+    if (Number.isFinite(live)) {
+        return { value: live, label: nwBasisLabel('live', sheet.as_of), live: true };
+    }
+    const snap = latestSnapshot || {};
+    return { value: snap.net_worth_eur, label: nwBasisLabel('snapshot', snap.snapshot_date), live: false };
+}
+window.dashNwHeadline = dashNwHeadline;
+
 let _dashNwChart = null;
 
 async function loadDashboardNetWorth() {
@@ -14445,6 +14565,9 @@ async function loadDashboardNetWorth() {
     if (!area) return;
     ccApplyHelpTitle('dashNwHelp', 'dashNetWorth');
     let history;
+    // The live total is optional: without it the card falls back to the
+    // latest snapshot and says so.
+    const sheetP = window.apiClient.getBalanceSheet().catch(() => null);
     try {
         history = await window.apiClient.getNetworthSnapshots(240);
     } catch (err) {
@@ -14467,21 +14590,22 @@ async function loadDashboardNetWorth() {
             changeError = err.message;
         }
     }
+    const head = dashNwHeadline(await sheetP, latest);
     let changeHtml;
     if (!win) changeHtml = `<div class="small text-muted mt-2">${esc(m.note)}</div>`;
     else if (!change) changeHtml = `<div class="small text-muted mt-2">What changed is ${CC_NA}: ${esc(changeError || '')}</div>`;
     else {
         const rows = change.rows.filter(r => !r.missing && r.text !== Fmt.money(0, 'EUR', 0));
         changeHtml = `
-            <div class="small text-muted mt-2">${esc(win.label)}</div>
+            <div class="small text-muted mt-2">${esc(win.label)}, to the snapshot of ${esc(Fmt.date(win.end))}</div>
             <div class="fs-5 fw-bold ${change.netClass}">${Fmt.amt(esc(change.net))}</div>
             ${rows.map(r => `<div class="d-flex justify-content-between small"><span class="text-muted">${esc(r.label)}</span><span class="${r.cls}">${Fmt.amt(esc(r.text))}</span></div>`).join('')}`;
     }
     area.innerHTML = `
         <div class="row g-3 align-items-center">
             <div class="col-12 col-md-4">
-                <div class="small text-muted">As of ${esc(Fmt.date(latest.snapshot_date))}</div>
-                <div class="fs-3 fw-bold">${Fmt.amt(esc(ccMoney(latest.net_worth_eur)))}</div>
+                <div class="small text-muted">${esc(head.label)}</div>
+                <div class="fs-3 fw-bold">${Fmt.amt(esc(ccMoney(head.value)))}</div>
                 ${changeHtml}
             </div>
             <div class="col-12 col-md-8">

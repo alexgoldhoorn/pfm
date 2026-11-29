@@ -418,6 +418,17 @@ A sequence for month end and a "done" mark. No maths of its own and no LLM: it a
 - **`closed.stale`:** the figures recomputed now differ from the stored ones by more than 1 EUR on income, spending or net (rows imported or recategorised after the close).
 - **Action Item** `spending:month-close:<YYYY-MM>`: see `action-items.md`.
 
+### Display name of the catch-all (2026-11-29)
+
+The stored category `uncategorized` is shown as "Uncategorized" through
+`spCategoryLabel(name)` (pfm_core.js): the transactions category cell, the
+category filter list and button, the Categories chart (display labels only;
+the click lookup keeps the stored names), the category transactions modal
+title, the import preview, the comparison table (category grouping), the year
+view and its movers, and the Dashboard donut. Budget labels go through
+`_bgLabel`, which applies it too. Display only: stored values, filter values,
+the datalist and API parameters keep `uncategorized`.
+
 ## Must-know gotchas before editing
 
 _Area: Spending (bank accounts). Kept here from the CLAUDE.md feature table._

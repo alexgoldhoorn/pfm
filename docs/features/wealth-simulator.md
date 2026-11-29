@@ -64,6 +64,15 @@ total into Stocks (`loadStartValue`, and the refresh icon re-runs it).
   lifetime money-weighted IRR minus 2 % assumed inflation, volatility from the
   last year's snapshots.
 - Rates, horizon and confidence are assumptions and are never filled.
+- **On page open** (2026-11-29, `openForecastPage`, `forecastAutoFill`): the
+  same prefill fills **Cash** and **Mortgage** only when the field is empty or
+  0 (a typed figure is never replaced); a filled mortgage brings its rate, and
+  its payment when that field is empty too (a balance with a 0 payment would
+  only grow). `#fcNetworthNote` names what was filled and from where. Then a
+  first forecast is drawn (`runForecast({persist: false})`: the automatic run
+  does not save the inputs to `pfmForecastConfig`, so the next visit fills
+  from the data again). UI defaults only; the model is untouched. The page
+  subtitle is plain language; the method name stays in the Methodology card.
 
 ## Schema (v37)
 

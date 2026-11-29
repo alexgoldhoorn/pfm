@@ -109,6 +109,22 @@ Answers one question: if the household keeps living at today's financial level, 
 **Managed portfolios (`portfolios.is_managed`, schema v38, 2026-11-01).** A portfolio where someone else makes the trades (Indexa) is flagged managed in the Portfolios form ("Managed by the broker"), on create or update (`PortfolioCreate`/`PortfolioUpdate.is_managed`; list rows carry `is_managed`). Its holdings still count in net worth, exposure and attribution, but raise no price-target alerts and no stale-research nags (`research-rebalance.md`). The MCP `list_portfolios` prints `[managed: no price signals]` on such rows. The rebalance planner never trades them (`research-rebalance.md`, Rebalance API).
 
 
+## Which net-worth figure is which (2026-11-29)
+
+Two totals exist: the **live** balance sheet (`GET /networth/balance-sheet`,
+worked out now from today's prices and balances) and the **stored daily
+snapshot** (`networth_snapshots`, written after each price run). They differ by
+whatever moved since the last snapshot. Every total names its basis with
+`nwBasisLabel(basis, date)` ("Live, <date>" / "Stored snapshot of <date>"):
+the Net Worth balance sheet header shows "Live, <as_of>"; the Dashboard Net
+worth card's headline is the same live total (`dashNwHeadline(sheet,
+latestSnapshot)`, falling back to the latest snapshot with its label when the
+balance sheet fails), while its "what changed" block and chart stay on the
+snapshots and say so ("Last month, to the snapshot of <date>"). Chosen over
+showing the snapshot on the Dashboard because the headline then matches the
+Net Worth page, and the snapshot is only needed for the change, which can only
+be computed between stored snapshots.
+
 ## Net Worth page tabs (2026-11-28)
 
 The page has two tabs. **Overview**: balance sheet, history and what changed,

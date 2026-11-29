@@ -1064,10 +1064,14 @@ test("_bgLabel strips the Spend/Income root only", () => {
     assert.equal(c._bgLabel(null), "");
 });
 
-test("performanceTimingNote: a gap over 5 points flags a possible history gap", () => {
+test("performanceTimingNote: a gap over 5 points names a small early base first, then a history gap", () => {
     const c = loadAppIntoContext();
-    assert.match(c.performanceTimingNote({ money_weighted_irr_pct: 8.8, annualised_twr_pct: -7.6 }), /misses some deposits or transfers/);
-    assert.doesNotMatch(c.performanceTimingNote({ money_weighted_irr_pct: 4.0, annualised_twr_pct: 6.0 }), /misses some deposits/);
+    const t = c.performanceTimingNote({ money_weighted_irr_pct: 8.8, annualised_twr_pct: -7.6 });
+    assert.match(t, /early months, when little money was invested/);
+    assert.match(t, /misses a deposit or transfer/);
+    assert.ok(t.indexOf("early months") < t.indexOf("misses a deposit"));
+    const small = c.performanceTimingNote({ money_weighted_irr_pct: 4.0, annualised_twr_pct: 6.0 });
+    assert.doesNotMatch(small, /early months|misses a deposit/);
 });
 
 test("dashFoldedIds: visible blocks past the first N, hidden ones skipped", () => {

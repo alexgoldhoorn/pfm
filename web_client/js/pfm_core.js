@@ -524,6 +524,13 @@ const VIZ_TYPE_LABEL = {
     crypto: 'Crypto', index: 'Index fund', commodity: 'Commodity', p2p: 'P2P',
     cash: 'Cash', other: 'Other',
 };
+// Display name of a spending category. The stored name of the catch-all is
+// the code 'uncategorized'; show it as a word. Display only: values, filters
+// and API parameters keep the stored name.
+function spCategoryLabel(name) {
+    return String(name || '').toLowerCase() === 'uncategorized' ? 'Uncategorized' : (name == null ? '' : String(name));
+}
+
 function vizTypeLabel(type) {
     return VIZ_TYPE_LABEL[type] || String(type || 'other').replace(/_/g, ' ');
 }
@@ -846,7 +853,7 @@ function applyChartJsDefaults() {
 }
 
 Object.assign(window, {
-    vizColor, vizTypeColor, vizTypeLabel, fmtEurWhole, fmtEurCents, donutSlices,
+    vizColor, vizTypeColor, vizTypeLabel, spCategoryLabel, fmtEurWhole, fmtEurCents, donutSlices,
     nearestIndex, chartTipHtml, attachLineHover, renderDonut, applyChartJsDefaults,
 });
 

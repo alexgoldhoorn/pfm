@@ -511,7 +511,9 @@ conventions it set:
   (`#nwManageBadge`). Code that jumps to a Manage form from the Overview calls
   `nwShowManage()` first.
 - **Action Items** with "All" render one `<details>` per severity
-  (`groupActionItemsBySeverity`), only High open (`_aiState.openSev`).
+  (`groupActionItemsBySeverity`), only High open (`_aiState.openSev`). Section
+  headers, the page header and the Dashboard chip all count items
+  (`actionItemCount`: a group counts as its items); see `action-items.md`.
 - **Assets table:** name first, then symbol/ISIN; type is the chart swatch +
   `vizTypeLabel` (no uppercase enum badges); every amount via `Fmt.money` in the
   asset's currency. Budget labels drop the `Spend > ` / `Income > ` root

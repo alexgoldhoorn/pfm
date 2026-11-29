@@ -37,7 +37,11 @@ test("attributionRowsHtml: null contribution shows no share; unpriced gets a mar
 
 test("attributionRowsHtml: labelKey picks the label and hides the name", () => {
     const html = win.attributionRowsHtml([{ asset_type: "etf", gain_eur: 5, contribution_pct: 1, priced: true, name: "n" }], "asset_type");
-    assert.match(html, />etf</);
+    // The type code becomes the chart's label, never the raw code.
+    assert.match(html, new RegExp(">" + win.vizTypeLabel("etf") + "<"));
+    assert.ok(!html.includes(">etf<"));
+    const mf = win.attributionRowsHtml([{ asset_type: "mutual_fund", gain_eur: 5, priced: true }], "asset_type");
+    assert.ok(!mf.includes("mutual_fund"));
     assert.ok(!html.includes(">n<"));
 });
 
@@ -51,4 +55,28 @@ test("attributionHtml: empty state and unpriced note", () => {
     });
     assert.match(html, /n\/a/);
     assert.match(html, /DNX/);
+});
+
+test("attributionUnpricedHtml: one short line, the list behind details", () => {
+    assert.equal(win.attributionUnpricedHtml([]), "");
+    assert.equal(win.attributionUnpricedHtml(null), "");
+    const one = win.attributionUnpricedHtml(["AAA"]);
+    assert.match(one, /<details/);
+    assert.match(one, /1 position valued at cost/);
+    const many = win.attributionUnpricedHtml(["AAA", "BBB", "<b>x</b>"]);
+    assert.match(many, /3 positions valued at cost/);
+    assert.ok(!many.includes("<b>x</b>"));
+    // The summary line itself names no identifier.
+    const summary = many.match(/<summary>([\s\S]*?)<\/summary>/)[1];
+    assert.ok(!summary.includes("AAA"));
+});
+
+test("attributionHtml: sub-headings are h5 under the page's h4", () => {
+    const html = win.attributionHtml({
+        period: { start: "2026-01-01", end: "2026-11-01" },
+        totals: { gain_eur: 10, return_pct: 1, start_value_eur: 1, end_value_eur: 2, income_eur: 0 },
+        by_asset: [row()], top_contributors: [], top_detractors: [], by_type: [], by_portfolio: [],
+    });
+    assert.match(html, /<h5[^>]*>Top contributors<\/h5>/);
+    assert.ok(!/<h6/.test(html));
 });

@@ -131,6 +131,14 @@ GIPS 2020.
 `metricTile({...})` renders one tile with the word beside the colour and the
 bands in the tooltip. Low-confidence history greys rated tiles out.
 
+#### What drove the return: labels (2026-11-29)
+
+"By asset type" rows show `vizTypeLabel` ("Mutual fund", not `mutual_fund`).
+Positions valued at cost at a boundary keep their per-row asterisk; the card's
+footnote is one line, "✱ N positions valued at cost (no stored price at the
+start or end of this period)", with the identifiers behind a `<details>`
+(`attributionUnpricedHtml`).
+
 #### Performance card: two questions, each with its method (2026-11-28)
 
 `performanceCardHtml(d, period, benchmark)` (pfm_analytics.js) renders
@@ -142,10 +150,17 @@ EUR, the difference in points). A `<details>` "Why these numbers can disagree"
 explains the two methods; `performanceTimingNote(d)` adds one sentence from
 this portfolio's IRR minus annualised TWR (higher: more money was in during
 the up periods; lower: money arrived before the down periods; within 0.5 pt:
-little difference; opposite signs called out). Over 5 points it adds that a
-gap that large can also mean the daily history misses deposits or transfers
-(a missing flow counts as a loss in the TWR), so the note never asserts timing
-alone. The Dashboard Return tile's subline names its method the same way
+little difference; opposite signs called out). Over 5 points it names the
+usual cause first, a small early base (the first months, with little money
+in, moved very differently and the since-inception TWR weights them as fully
+as the later, larger money), then a missing deposit or transfer in the daily
+history, so the note never asserts timing alone. It is computed only from the
+existing fields; a "since funded" TWR would be a backend change.
+`performanceNeedsExplaining(d)` opens the `<details>` by default when IRR and
+annualised TWR have opposite signs or differ by more than 5 points
+(2026-11-29). Section headings inside the card are `h5` styled `.h6` (the page
+title is `h4` and card headers are not headings); the attribution card's
+sub-headings are `h5` too. The Dashboard Return tile's subline names its method the same way
 ("IRR … a year" for All, "Time-weighted, YTD" for a window).
 
 ### Return attribution (`portf_manager/services/attribution.py`, 2026-11-01)

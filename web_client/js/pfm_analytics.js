@@ -591,6 +591,17 @@ function renderBalanceSheetTotals(t) {
 }
 window.renderBalanceSheetTotals = renderBalanceSheetTotals;
 
+// Which kind of figure a net-worth total is: worked out now from live
+// prices and balances ('live'), or a stored daily snapshot ('snapshot').
+// The Dashboard and the Net Worth page label their totals with this, so two
+// different numbers never read as one disagreeing figure.
+function nwBasisLabel(basis, isoDate) {
+    const when = isoDate ? Fmt.date(String(isoDate).slice(0, 10)) : '';
+    if (basis === 'live') return when ? `Live, ${when}` : 'Live';
+    return when ? `Stored snapshot of ${when}` : 'Stored snapshot';
+}
+window.nwBasisLabel = nwBasisLabel;
+
 async function _loadBalanceSheet() {
     const body = document.getElementById('nwBalanceSheetBody');
     const foot = document.getElementById('nwBalanceSheetFoot');
@@ -600,7 +611,7 @@ async function _loadBalanceSheet() {
         body.innerHTML = renderBalanceSheetRows(sheet);
         if (foot) foot.innerHTML = renderBalanceSheetTotals(sheet.totals);
         const asOf = document.getElementById('nwSheetAsOf');
-        if (asOf && sheet.as_of) asOf.textContent = 'as of ' + Fmt.date(sheet.as_of);
+        if (asOf) asOf.textContent = nwBasisLabel('live', sheet.as_of);
         initTooltips();
     } catch (err) {
         body.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-3">${esc(err.message)}</td></tr>`;
@@ -1809,15 +1820,28 @@ function performanceTimingNote(d) {
     if ((irr >= 0) !== (twr >= 0)) {
         text += ' That is why one is positive and the other negative.';
     }
-    // Timing rarely explains more than a few points a year. A bigger gap more
-    // often means the daily history is missing a deposit or transfer, which
-    // counts as a loss in the time-weighted figure, so say so.
+    // Timing alone rarely explains more than a few points a year. A bigger
+    // gap usually comes from a small early base: the first months, with little
+    // money in, moved very differently and the time-weighted figure counts
+    // them as fully as the rest. Less often the daily history misses a flow.
     if (Math.abs(gap) > 5) {
-        text += ' A gap this large is unusual: it can also mean the daily history misses some deposits or transfers. Diagnostics and Rebuild history on the Net Worth page can check that.';
+        text += ' A gap this large usually means the early months, when little money was invested, moved very differently from later ones: the time-weighted figure counts those months as fully as the rest. It can also mean the daily history misses a deposit or transfer.';
     }
     return text;
 }
 window.performanceTimingNote = performanceTimingNote;
+
+// True when the money-weighted IRR and the annualised TWR disagree enough
+// that the reader needs the explanation without asking: opposite signs, or
+// more than 5 points a year apart. The card then opens its "Why" section.
+function performanceNeedsExplaining(d) {
+    if (!d || d.money_weighted_irr_pct == null || d.annualised_twr_pct == null) return false;
+    const irr = parseFloat(d.money_weighted_irr_pct);
+    const twr = parseFloat(d.annualised_twr_pct);
+    if (isNaN(irr) || isNaN(twr)) return false;
+    return (irr >= 0) !== (twr >= 0) || Math.abs(irr - twr) > 5;
+}
+window.performanceNeedsExplaining = performanceNeedsExplaining;
 
 // Analytics Performance card. Two clearly separated questions, each with its
 // method named: "how did my money do" (lifetime, money-weighted) and "how did
@@ -1845,7 +1869,7 @@ function performanceCardHtml(d, period, benchmark) {
     const note = performanceTimingNote(d);
     return `
         <section aria-labelledby="perfMoneyHead">
-            <h3 class="h6 text-muted mb-2" id="perfMoneyHead">Your money, ${since}</h3>
+            <h5 class="h6 text-muted mb-2" id="perfMoneyHead">Your money, ${since}</h5>
             <div class="row g-3 align-items-end mb-1">
                 <div class="col-12 col-md-5">
                     <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.totalReturn)}">Total return</div>
@@ -1868,7 +1892,7 @@ function performanceCardHtml(d, period, benchmark) {
         </section>
         <hr class="my-3">
         <section aria-labelledby="perfMarketHead">
-            <h3 class="h6 text-muted mb-2" id="perfMarketHead">Your investments against the market, ${esc(label)}, time-weighted</h3>
+            <h5 class="h6 text-muted mb-2" id="perfMarketHead">Your investments against the market, ${esc(label)}, time-weighted</h5>
             <div class="row g-3">
                 <div class="col-6 col-md-3">
                     <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.periodReturn)}">You</div>
@@ -1886,7 +1910,7 @@ function performanceCardHtml(d, period, benchmark) {
                 </div>
             </div>
         </section>
-        <details class="mt-3 small">
+        <details class="mt-3 small"${performanceNeedsExplaining(d) ? ' open' : ''}>
             <summary class="text-primary">Why these numbers can disagree</summary>
             <p class="mt-2 mb-1">The top row is <strong>money-weighted</strong>: it counts when you added money, gains on positions you already sold, and dividends. The comparison with the market is <strong>time-weighted</strong>: it measures the holdings as if one euro had been invested from the start, which is how funds and indices report.</p>
             ${note ? `<p class="mb-0">${esc(note)}</p>` : ''}
@@ -1940,13 +1964,29 @@ function attributionRowsHtml(rows, labelKey) {
             ? ' <i class="bi bi-asterisk text-warning" title="Valued at cost at a boundary: no stored price"></i>' : '';
         const name = r.name && key === 'symbol'
             ? ` <span class="text-muted small">${esc(r.name)}</span>` : '';
+        // Asset types arrive as codes ('mutual_fund'); show the chart's label.
+        const label = r[key] == null ? '—' : (key === 'asset_type' ? vizTypeLabel(r[key]) : r[key]);
         return `<div class="d-flex justify-content-between align-items-start gap-2 py-1 border-bottom">
-            <div class="text-truncate" style="min-width:0;"><span class="fw-semibold">${esc(r[key] != null ? r[key] : '—')}</span>${name}${marker}</div>
+            <div class="text-truncate" style="min-width:0;"><span class="fw-semibold">${esc(label)}</span>${name}${marker}</div>
             <div class="text-end text-nowrap"><div class="${cls}">${Fmt.amt(esc(_attrGain(r.gain_eur)))}</div>${share}</div>
         </div>`;
     }).join('');
 }
 window.attributionRowsHtml = attributionRowsHtml;
+
+// Footnote for positions with no stored price at a window boundary: one
+// short line, the identifiers behind a <details> so a long list does not
+// push the card down.
+function attributionUnpricedHtml(unpriced) {
+    const list = (unpriced || []).filter(x => x != null && x !== '');
+    if (!list.length) return '';
+    const n = list.length;
+    return `<details class="small text-muted mt-3">
+            <summary><i class="bi bi-asterisk text-warning me-1"></i>${n} position${n === 1 ? '' : 's'} valued at cost (no stored price at the start or end of this period)</summary>
+            <div class="mt-1 text-break">${list.map(x => esc(x)).join(', ')}</div>
+        </details>`;
+}
+window.attributionUnpricedHtml = attributionUnpricedHtml;
 
 function attributionHtml(d) {
     const t = d.totals || {};
@@ -1957,8 +1997,7 @@ function attributionHtml(d) {
     const ret = t.return_pct != null && !isNaN(parseFloat(t.return_pct))
         ? `${parseFloat(t.return_pct) > 0 ? '+' : ''}${parseFloat(t.return_pct).toFixed(2)}%` : 'n/a';
     const retCls = t.return_pct != null ? _attrSignCls(t.return_pct) : 'text-muted';
-    const unpriced = (d.unpriced || []).length
-        ? `<div class="small text-muted mt-3"><i class="bi bi-asterisk text-warning me-1"></i>${(d.unpriced || []).map(esc).join(', ')}: valued at cost at a boundary: no stored price.</div>` : '';
+    const unpriced = attributionUnpricedHtml(d.unpriced);
     return `
         <div class="d-flex flex-wrap align-items-baseline gap-x-3 mb-3" style="column-gap:1.5rem;row-gap:.25rem;">
             <div><span class="fs-4 fw-bold ${_attrSignCls(t.gain_eur)}">${Fmt.amt(esc(_attrGain(t.gain_eur)))}</span>
@@ -1968,12 +2007,12 @@ function attributionHtml(d) {
             <div class="small text-muted">${esc(Fmt.date(p.start))} – ${esc(Fmt.date(p.end))}</div>
         </div>
         <div class="row g-3">
-            <div class="col-12 col-md-6"><h6 class="small text-uppercase text-muted">Top contributors</h6>${attributionRowsHtml(d.top_contributors, 'symbol')}</div>
-            <div class="col-12 col-md-6"><h6 class="small text-uppercase text-muted">Top detractors</h6>${attributionRowsHtml(d.top_detractors, 'symbol')}</div>
+            <div class="col-12 col-md-6"><h5 class="h6 small text-uppercase text-muted">Top contributors</h5>${attributionRowsHtml(d.top_contributors, 'symbol')}</div>
+            <div class="col-12 col-md-6"><h5 class="h6 small text-uppercase text-muted">Top detractors</h5>${attributionRowsHtml(d.top_detractors, 'symbol')}</div>
         </div>
         <div class="row g-3 mt-1">
-            <div class="col-12 col-md-6"><h6 class="small text-uppercase text-muted">By asset type</h6>${attributionRowsHtml(d.by_type, 'asset_type')}</div>
-            <div class="col-12 col-md-6"><h6 class="small text-uppercase text-muted">By broker</h6>${attributionRowsHtml(d.by_portfolio, 'portfolio')}</div>
+            <div class="col-12 col-md-6"><h5 class="h6 small text-uppercase text-muted">By asset type</h5>${attributionRowsHtml(d.by_type, 'asset_type')}</div>
+            <div class="col-12 col-md-6"><h5 class="h6 small text-uppercase text-muted">By broker</h5>${attributionRowsHtml(d.by_portfolio, 'portfolio')}</div>
         </div>${unpriced}`;
 }
 window.attributionHtml = attributionHtml;
