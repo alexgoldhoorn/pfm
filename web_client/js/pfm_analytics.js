@@ -778,7 +778,9 @@ async function _loadBalanceSheet() {
         if (kpis) kpis.innerHTML = nwKpiRowHtml(sheet.totals, sheet.as_of);
         const note = document.getElementById('nwStaleNote');
         if (note) {
-            note.innerHTML = nwStaleNoteHtml((sheet.totals || {}).stale_lines);
+            // Stale lines and a stale FX rate are separate reasons: one line each.
+            note.innerHTML = [nwStaleNoteHtml((sheet.totals || {}).stale_lines), fxStaleNoteHtml(sheet)]
+                .filter(Boolean).join('<br>');
             note.classList.toggle('d-none', !note.innerHTML);
             const jump = note.querySelector('.nw-stale-jump');
             if (jump) {
@@ -2342,6 +2344,7 @@ function performanceCardHtml(d, period, benchmark, today) {
             <h2 class="h6 text-muted mb-2" id="perfMoneyHead">Your money, ${since}</h2>
             ${leadHtml}
             <div class="small text-muted">${tip('invested', 'Invested')} ${anFmtEur(d.invested_eur)} · ${tip('positionsValue', 'positions value now')} ${anFmtEur(d.current_value_eur)}</div>
+            ${d.fx_stale ? `<div class="mt-1">${fxStaleNoteHtml(d)}</div>` : ''}
         </section>
         <hr class="my-3 perf-split-rule">
         <section aria-labelledby="perfMarketHead">

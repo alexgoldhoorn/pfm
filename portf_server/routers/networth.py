@@ -24,6 +24,7 @@ from ..dependencies import get_api_key_manager, get_database
 from ..settings import get_settings
 from .deposits import _enrich as _enrich_deposit
 from .portfolios import _get_fx_rate as _fx
+from ..fx_context import fx_scoped
 from portf_manager.database import Database
 
 router = APIRouter()
@@ -531,6 +532,7 @@ def delete_valuation(
 
 
 @router.get("/balance-sheet")
+@fx_scoped
 def get_balance_sheet(
     db: Database = Depends(get_database), api_key_info: dict = Depends(_auth)
 ):
@@ -574,6 +576,7 @@ def get_history_change(
 
 
 @router.get("/")
+@fx_scoped
 def get_networth(
     db: Database = Depends(get_database), api_key_info: dict = Depends(_auth)
 ) -> dict:

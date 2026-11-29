@@ -319,7 +319,17 @@ def test_balance_sheet_endpoint_shape(tmp_path):
     r = client.get("/api/v1/networth/balance-sheet", headers=HEADERS)
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == {"as_of", "totals", "groups"}
+    # The fx_* keys (fx_context.fx_scoped) are additive.
+    assert set(body) == {
+        "as_of",
+        "totals",
+        "groups",
+        "fx_stale",
+        "fx_as_of",
+        "fx_stale_currencies",
+        "fx_note",
+        "fx_rates",
+    }
     assert set(body["totals"]) == {
         "assets_eur",
         "liabilities_eur",

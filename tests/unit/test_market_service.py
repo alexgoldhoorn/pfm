@@ -255,10 +255,18 @@ class TestFxDelegation:
 
         # Point the router's shared DB at our test DB and clear its L1 cache.
         monkeypatch.setattr(portfolios, "_SHARED_DB", db)
-        portfolios._FX_CACHE.clear()
-        portfolios._FX_CACHE_TS.clear()
+        portfolios._FX_L1.clear()
         monkeypatch.setattr(
-            market, "get_fx_eur", lambda d, cur, max_age=3600: (0.5, False)
+            market,
+            "get_fx_eur_info",
+            lambda d, cur, max_age=3600: {
+                "currency": cur,
+                "rate": 0.5,
+                "stale": False,
+                "as_of": None,
+                "source": "live",
+                "reason": None,
+            },
         )
         assert portfolios._get_fx_rate("USD") == 0.5
 

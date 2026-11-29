@@ -68,12 +68,13 @@ from portf_manager import market
 from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager, get_database, reuses_connection
 
-# Reuse the portfolios router's resilient FX helper: it pre-seeds typical
-# rates with fresh timestamps (so the first request never blocks on yfinance)
-# and falls back to the cached/default rate on failure (so a yfinance outage
-# can't make us re-hit the network per position — the cause of the tax-estimate
-# 504 gateway timeouts).
+# Reuse the portfolios router's resilient FX helper: a per-worker L1 over the
+# shared kv_cache, a bounded live fetch, the last good rate on failure (kept
+# briefly in L1, so a yfinance outage can't make us re-hit the network per
+# position — the cause of the tax-estimate 504 gateway timeouts), and one
+# pinned rate per currency inside an FX scope (portf_server/fx_context.py).
 from .portfolios import _get_fx_rate as _fx
+from ..fx_context import fx_scoped
 from portf_manager.database import Database
 
 _KNOWN_BENCHMARKS = set(PERFORMANCE_BENCHMARKS)
@@ -102,7 +103,11 @@ def _fx_on(db, currency: str, on_date) -> float:
             on_date = datetime.strptime(on_date[:10], "%Y-%m-%d").date()
         except ValueError:
             on_date = None
-    if on_date is None:
+    if isinstance(on_date, datetime):
+        on_date = on_date.date()
+    # Today (or later) is "now": the request's pinned current rate, never a
+    # second lookup that could disagree with it or be memoised for good.
+    if on_date is None or on_date >= date.today():
         return _fx(cur)
     memo_key = (cur, on_date.isoformat())
     if memo_key in _FX_HIST_MEMO:
@@ -399,6 +404,7 @@ def _benchmark_closes_eur(db, ticker: str, start: date) -> tuple[list, dict]:
 
 
 @router.get("/performance")
+@fx_scoped
 def get_performance(
     benchmark: str = Query(
         DEFAULT_BENCHMARK, description="Benchmark ticker for comparison"
@@ -556,6 +562,7 @@ def get_attribution(
 
 @router.get("/progress")
 @reuses_connection
+@fx_scoped
 def get_progress(
     benchmark: str = Query(
         DEFAULT_BENCHMARK, description="Benchmark ticker for the yearly comparison"
@@ -2261,6 +2268,7 @@ def get_correlation(
 
 
 @router.get("/portfolio-comparison")
+@fx_scoped
 def get_portfolio_comparison(
     db: Database = Depends(get_database),
     api_key_info: dict = Depends(_auth),

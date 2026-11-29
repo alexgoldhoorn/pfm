@@ -43,3 +43,6 @@ remote_gateway/server.py".
   gateway (`~/mcp/remote_gateway/server.py`, including `TOOL_SPECIALIST`), the
   finance agent's tools line (`~/.claude/agents/finance.md`), and the persona
   (`~/agents/finance/persona.md`).
+- `performance`, `networth` and `portfolio_holdings` end with `  Note: <fx_note>`
+  when the response has `fx_stale` (a live FX rate could not be refreshed and the
+  last good one was used; `client._fx_note_line`). Nothing else changed shape.

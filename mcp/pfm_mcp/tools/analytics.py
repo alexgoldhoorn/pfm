@@ -3,7 +3,7 @@
 from typing import Optional
 
 from pfm_mcp import client, tool
-from pfm_mcp.client import _fmt_currency
+from pfm_mcp.client import _fmt_currency, _fx_note_line
 
 
 @tool
@@ -75,6 +75,9 @@ def performance(period: str = "all", benchmark: str = "VWCE.DE") -> str:
             + f"  benchmark {'n/a' if fbr is None else f'{fbr:+.2f}%'}"
             + f"  [from {funded}, first day the value reached 10% of today's]"
         )
+    fx_line = _fx_note_line(data)
+    if fx_line:
+        lines.append(fx_line)
     if period == "all":
         lines.extend(_progress_lines(benchmark))
     return "\n".join(lines)

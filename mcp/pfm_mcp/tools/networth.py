@@ -3,7 +3,7 @@
 from typing import Optional
 
 from pfm_mcp import client, tool
-from pfm_mcp.client import _fmt_currency, _na
+from pfm_mcp.client import _fmt_currency, _fx_note_line, _na
 
 
 @tool
@@ -182,6 +182,9 @@ def networth() -> str:
         "\nBank balances come from imported statements; manual items are only as"
         " current as their 'updated' date."
     )
+    fx_line = _fx_note_line(data)
+    if fx_line:
+        lines.append(fx_line)
     lines.extend(_balance_sheet_lines())
     return "\n".join(lines)
 

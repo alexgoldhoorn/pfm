@@ -170,6 +170,46 @@ def _is_loopback(url: str) -> bool:
     return host in {"127.0.0.1", "localhost", "[::1]"}
 
 
+# Deterministic "today" FX for every test. Production no longer pre-seeds the
+# per-worker FX cache (stale hard-coded rates were served as fresh after each
+# reload), so tests seed it here instead of reaching Yahoo. Tests of the FX
+# path itself clear ``portfolios._FX_L1`` and mock at the market seam.
+TEST_FX_RATES = {
+    "USD": 0.858,
+    "GBP": 1.153,
+    "SEK": 0.092,
+    "DKK": 0.134,
+    "CHF": 1.062,
+    "NOK": 0.086,
+    "JPY": 0.0059,
+}
+
+
+@pytest.fixture(autouse=True)
+def _seeded_fx_cache():
+    """Seed the router's L1 FX cache with fresh, non-stale test rates."""
+    import time
+
+    from portf_server.routers import portfolios
+
+    portfolios._FX_L1.clear()
+    expires = time.time() + 86400
+    for cur, rate in TEST_FX_RATES.items():
+        portfolios._FX_L1[cur] = (
+            expires,
+            {
+                "currency": cur,
+                "rate": rate,
+                "stale": False,
+                "as_of": "2026-01-02T12:00:00+00:00",
+                "source": "cache",
+                "reason": None,
+            },
+        )
+    yield
+    portfolios._FX_L1.clear()
+
+
 @pytest.fixture(autouse=True)
 def _no_real_network(request, monkeypatch):
     """Fail the test if it makes a real outbound HTTP call.

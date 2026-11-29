@@ -70,11 +70,10 @@ class TestFxSharedCache:
         try:
             portfolios_router.set_shared_db(db)
             # Make sure no stale in-process entry masks the test.
-            portfolios_router._FX_CACHE.pop("XYZ", None)
-            portfolios_router._FX_CACHE_TS.pop("XYZ", None)
+            portfolios_router._FX_L1.pop("XYZ", None)
 
             class _FastInfo(dict):
-                # market.get_fx_eur uses subscript access: fi["last_price"]
+                # market._fetch_fx_live uses subscript access: fi["last_price"]
                 def __init__(self):
                     super().__init__(last_price=1.25)
 
@@ -91,8 +90,7 @@ class TestFxSharedCache:
             assert cached is not None and float(cached["rate"]) == 1.25
 
             # Drop the in-process entry; a second call must hit kv_cache, not yf.
-            portfolios_router._FX_CACHE.pop("XYZ", None)
-            portfolios_router._FX_CACHE_TS.pop("XYZ", None)
+            portfolios_router._FX_L1.pop("XYZ", None)
 
             def _boom(*_a, **_k):
                 raise AssertionError("yfinance should not be called on kv_cache hit")
@@ -102,8 +100,7 @@ class TestFxSharedCache:
             assert rate2 == 1.25
         finally:
             portfolios_router.set_shared_db(None)
-            portfolios_router._FX_CACHE.pop("XYZ", None)
-            portfolios_router._FX_CACHE_TS.pop("XYZ", None)
+            portfolios_router._FX_L1.pop("XYZ", None)
             os.unlink(path)
 
     def test_eur_is_identity(self):

@@ -17,6 +17,7 @@ from portf_manager.positions import compute_positions
 from portf_manager.services.cash_ledger import cash_by_portfolio
 from portf_manager.services.movers import compute_movers
 from ..dependencies import get_database, reuses_connection
+from ..fx_context import current_scope, fx_scoped
 from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager
 
@@ -24,21 +25,16 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Module-level FX rate cache — persists across requests, refreshed every 30 min.
-# Pre-seeded with typical rates so the first request never calls yfinance live.
-_FX_CACHE: dict[str, float] = {
-    "USD": 0.858,
-    "GBP": 1.153,
-    "SEK": 0.092,
-    "DKK": 0.134,
-    "CHF": 1.062,
-    "NOK": 0.086,
-    "JPY": 0.0059,
-}
+# Per-worker L1 FX cache: currency → (expires_at epoch, info dict from
+# market.get_fx_eur_info). Never pre-seed it with hard-coded rates: they would
+# be served as fresh after every worker start. A cold start reads the shared
+# kv_cache (the last good live rate) or fetches live.
+_FX_L1: dict[str, tuple[float, dict]] = {}
 # 30 minutes
 _FX_TTL = 1800
-# Seed timestamps so pre-seeded values are valid immediately (not expired)
-_FX_CACHE_TS: dict[str, float] = {k: time.time() for k in _FX_CACHE}
+# A stale answer (Yahoo down) is kept briefly, so an outage costs one bounded
+# fetch per currency every 5 minutes rather than one per position.
+_FX_STALE_TTL = 300
 
 # Shared DB handle for the cross-worker (kv_cache) FX layer, set by the app
 # lifespan at startup. Without it, _get_fx_rate falls back to the per-worker
@@ -52,22 +48,39 @@ def set_shared_db(db: Database) -> None:
     _SHARED_DB = db
 
 
-def _get_fx_rate(currency: str) -> float:
-    """Return EUR/currency rate, cached two ways.
+def _get_fx_info(currency: str) -> dict:
+    """Today's EUR rate for *currency* with its freshness (see market.py).
 
     L1 is a per-worker in-process dict (fast, for the per-holding loops).
-    L2 + live fetching is delegated to portf_manager.market.get_fx_eur, the
-    shared read-time-freshness cache used by every consumer.
+    L2 + live fetching + the plausibility guard live in
+    ``portf_manager.market.get_fx_eur_info``, shared by every consumer.
+    Inside an FX scope (``portf_server.fx_context``) the first answer for a
+    currency is pinned for the rest of the request and recorded for the
+    response's ``fx_*`` keys.
     """
-    if currency == "EUR":
-        return 1.0
-    now = time.time()
-    if currency in _FX_CACHE and now - _FX_CACHE_TS.get(currency, 0) < _FX_TTL:
-        return _FX_CACHE[currency]
-    rate, _stale = market.get_fx_eur(_SHARED_DB, currency, max_age=_FX_TTL)
-    _FX_CACHE[currency] = rate
-    _FX_CACHE_TS[currency] = now
-    return rate
+    cur = (currency or "EUR").strip().upper()
+    scope = current_scope()
+    if scope is not None and cur in scope.rates:
+        return scope.rates[cur]
+    if cur == "EUR":
+        info = market.get_fx_eur_info(None, "EUR")
+    else:
+        now = time.time()
+        hit = _FX_L1.get(cur)
+        if hit and now < hit[0]:
+            info = hit[1]
+        else:
+            info = market.get_fx_eur_info(_SHARED_DB, cur, max_age=_FX_TTL)
+            ttl = _FX_STALE_TTL if info["stale"] else _FX_TTL
+            _FX_L1[cur] = (now + ttl, info)
+    if scope is not None:
+        scope.rates[cur] = info
+    return info
+
+
+def _get_fx_rate(currency: str) -> float:
+    """Today's EUR rate for *currency*; see :func:`_get_fx_info`."""
+    return float(_get_fx_info(currency)["rate"])
 
 
 # Historical rates are immutable — memoise per (currency, date) for the
@@ -97,7 +110,11 @@ def _get_fx_rate_on(database: Database, currency: str, on_date) -> float:
             on_date = datetime.strptime(on_date[:10], "%Y-%m-%d").date()
         except ValueError:
             on_date = None
-    if on_date is None:
+    if isinstance(on_date, datetime):
+        on_date = on_date.date()
+    # Today (or later) is "now": the request's pinned current rate, never a
+    # second lookup that could disagree with it or be memoised for good.
+    if on_date is None or on_date >= date.today():
         return _get_fx_rate(cur)
     memo_key = (cur, on_date.isoformat())
     if memo_key in _FX_HIST_MEMO:
@@ -267,6 +284,7 @@ async def list_portfolios(
 
 @router.get("/values")
 @reuses_connection
+@fx_scoped
 def get_portfolio_values(
     database: Database = Depends(get_database),
 ) -> dict:
@@ -394,6 +412,7 @@ def get_portfolio_values(
 
 @router.get("/holdings")
 @reuses_connection
+@fx_scoped
 def get_holdings(
     portfolio_id: Optional[int] = Query(
         None, description="Filter positions to a single broker/portfolio"
