@@ -187,6 +187,7 @@ def _get_performance(
             "total_gain_eur": perf["total_gain_eur"],
             "total_return_pct": perf["total_return_pct"],
             "money_weighted_irr_pct": perf["money_weighted_irr_pct"],
+            "money_weighted_irr_reason": perf["money_weighted_irr_reason"],
             "realised_gain_eur": perf["realised_pnl_eur"],
             "income_eur": perf["income_eur"],
             "inception_date": perf["inception_date"],

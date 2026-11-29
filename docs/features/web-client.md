@@ -1496,6 +1496,91 @@ moved/collapsed forms listed here.
   commit message for before/after time to first figure, settled time and
   layout shift.
 
+## Forms: number fields, validation and saves (round 9, 2026-11-29)
+
+- **Number fields are text.** Every money, quantity, price and percent field
+  (index.html and rendered rows: import previews, chat transaction cards,
+  budget overrides, deposits, Net Worth amounts, fund weights, rebalance
+  targets) is `<input type="text" inputmode="decimal" autocomplete="off"
+  data-pfm-num="money|qty|price|pct|num">`. `type="number"` dropped the comma
+  in an English browser: "12,50" was stored as 1250. Only whole-number counts
+  keep `type="number"` (months, ages, decimals, rows per page, max trades,
+  max lines, rule priority); a JS test lists them. Bounds sit in
+  `data-min`, `data-gt` (more than), `data-max` (default `PFM_MAX_MAGNITUDE`,
+  1e12), `data-integer="1"`; `step`/`min`/`max` are gone.
+- **One parser**, `pfmParseNumber(text, opts)` (pfm_core.js, pure) →
+  `{value, error}` with error `''`, `'empty'`, `'invalid'` or `'ambiguous'`.
+  It reads "1,5", "12,50", "1.234,56", "1,234.56", "12.5", "-3", "−3",
+  spaces, "€", "EUR", a trailing "%". Both marks: the later one is the
+  decimal and the other must group by three. One mark repeated: thousands.
+  One mark once: a decimal, except exactly three digits after it with 1 to 3
+  non-zero digits in front ("1.234", "1,234"): those follow the number-format
+  setting (`PREFS.numberLocale`, else the browser's), its decimal mark as a
+  decimal and its group mark as thousands; a mark the setting does not use
+  (a "." in fr-FR) is `'ambiguous'` and the field says so instead of guessing.
+  `parseEuroAmount` (Wealth Simulator balances) is the same parser with
+  `threeDigits: 'group'` (always thousands). Unreadable text is never a number.
+- **Reading a field:** `pfmUpgradeNumInput(el)` (on DOMContentLoaded, on
+  `show.bs.modal` and on the first `focusin`, so rendered rows are covered)
+  gives the input an own `value` accessor: reading returns the canonical
+  "1234.5" ('' when empty, 'NaN' when unreadable), so existing
+  `parseFloat(el.value)` call sites stay right; setting it from code shows the
+  number in the setting's format. `pfmNumText(el)` is the text as shown. On
+  blur the field is checked (`pfmNumberIssue(raw, rules)`) and, when fine,
+  reformatted (`pfmFormatNumberText`: grouping, money with two decimals).
+- **Inline errors:** `pfmSetFieldError(el, msg)` puts the message under the
+  field (`.pfm-field-error`, `.is-invalid`, `aria-invalid`, linked with
+  `aria-describedby`); typing in the field clears it. A capture-phase `submit`
+  listener runs `pfmCheckFields(form)` before any form's own handler: a bad
+  number or date (`data-pfm-date`, 1970-01-01 to today + 1 year,
+  `pfmDateIssue`) stops the save and focuses the field. Fields with
+  `data-pfm-own-errors="1"` (the Wealth Simulator rates) keep their own
+  messages. A failed save goes through `pfmShowSaveError(form, err, map,
+  what)`: the server's 422 messages land under their fields
+  (`pfmHttpError` keeps a 422 detail list as `err.fields`, from
+  `pfmFieldErrorsFromDetail`), the rest in the form's `.pfm-form-error` line
+  ("Couldn't save the transaction: <reason>.") or a toast, never raw JSON.
+- **Add transaction / Add cash movement / Add booking:** the asset and broker
+  lists are filled on every open (an asset added since shows), the date
+  defaults to today's local date (`pfmLocalDate`, never `toISOString`), the
+  asset's currency is sent with the trade (and shown next to the price), and
+  a broker is required (`create_transaction` needs `portfolio_id`; there is no
+  "None" any more). Pure rules: `transactionFormIssues(values, {edit})` and
+  `manualTransactionTotal(type, qty, price, fees)`. Quantity must be more than
+  0, price, fees and tax 0 or more; a split asks for its ratio. Dividend and
+  interest rows may have quantity 0 and a negative price (imports store a
+  reversal or a withholding that way), the same as the server. Edit
+  transaction uses the same rules. The server checks the same bounds
+  (`portf_server/schemas/bounds.py`).
+- **After a save:** one success toast ("Added buy of EXMPL.", "Saved the
+  transaction.", "Added deposit of €50.") and `pfmSaved(message, row)`
+  tints the new or edited row for 2.4 s (`.pfm-row-saved`; transaction rows
+  carry `data-tx-id`, cash rows `data-booking-id`, asset rows `data-asset-id`)
+  and focuses its first action. A new asset that the Assets filter hides is
+  announced as "It appears on Assets once it has a transaction."
+- **Focus never drops to `<body>`:** modals focus their first visible field
+  on `shown.bs.modal` (a dialog that focused something itself keeps it) and
+  return focus to their opener, or the main content, on `hidden.bs.modal`. A
+  `MutationObserver` safety net moves focus back when a save re-renders or
+  hides the focused element: to the same id, else the closest part of the page
+  still there; a save button disabled while it works gets the focus back
+  when it is enabled. Customize › Done focuses Customize.
+- **Unsaved changes:** a form with `data-pfm-guard` is dirty after typing
+  until it is sent or reset (`pfmMarkClean`). Closing the tab asks
+  (`beforeunload`), changing page asks (`pfmConfirmLeave`, a danger
+  `confirmDialog`, from `showPage`), and dismissing a modal (×, Cancel,
+  Escape, a click outside) shows a "Discard what you typed?" bar above the
+  footer instead of a second dialog. A modal form with `data-pfm-reset` starts
+  empty the next time after a dismissal.
+- **Enter submits:** Budget "Add a budget line" and "Create a budget" are real
+  `<form>`s with submit buttons.
+- **Labels** are sentence case ("Transaction type", "Price per unit", "Add
+  transaction", "Add cash movement", "Asset type", "Save changes", "Stock
+  split").
+- **Performance card:** when the server cannot solve the money-weighted IRR
+  (`money_weighted_irr_reason`), "More ways to measure this" shows "Money-
+  weighted (IRR): — . Not available: <reason>."
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this
@@ -1525,6 +1610,13 @@ Full reference (dashboard layout, chart helpers, page-by-page wiring):
   close), never a confirmation. `confirmDialog` stays for bulk and
   destructive-at-scale actions. Startup: only a 401/403 forgets the stored
   key; anything else keeps it and retries.
+- Money, quantity, price and percent inputs are `type="text"
+  inputmode="decimal" data-pfm-num="…"`, never `type="number"`, and are read
+  through the one parser (`pfmParseNumber`; the upgraded `.value` is
+  canonical). Field problems show inline (`pfmSetFieldError`), dates in forms
+  carry `data-pfm-date`, add/edit forms carry `data-pfm-guard`, and a save
+  ends with one toast plus `pfmSaved(message, row)`. See "Forms: number
+  fields, validation and saves".
 - Money via `Fmt.money(v, currency)` only — no `'€' + Fmt.num(…)` strings. Numbers
   `Fmt.num()`, dates `Fmt.date()`. A sentence the server wrote (Action Item
   title/detail, anomaly `detail`) goes through `serverTextHtml(text)`, never

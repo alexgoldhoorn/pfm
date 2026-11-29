@@ -10,6 +10,7 @@ from portf_manager.services.retirement import load_plan, readiness, save_plan
 
 from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager, get_database
+from ..schemas.bounds import Finite
 from portf_manager.database import Database
 
 router = APIRouter()
@@ -63,7 +64,7 @@ class PlanUpdate(BaseModel):
 class IncomeBody(BaseModel):
     name: str
     owner: Literal["self", "partner"]
-    monthly_eur: float = Field(ge=0)
+    monthly_eur: Finite = Field(ge=0)
     from_age: int = Field(ge=0, le=120)
     to_age: Optional[int] = Field(default=None, le=120)
     indexed: bool = True

@@ -16,6 +16,8 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -23,6 +25,7 @@ from portf_manager.auth import AuthManager
 from portf_manager.database_factory import get_database_adapter
 from .auth_middleware import APIKeyManager
 from .observability import setup_observability
+from .schemas.bounds import json_safe
 from .settings import get_settings
 
 from .routers import (
@@ -218,6 +221,19 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# FastAPI's default 422 body, made JSON-safe: a NaN sent in a number field
+# is echoed back as "nan" instead of failing to encode (a 500).
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    """422 with ``{"detail": [errors]}``, NaN/infinity inputs as strings."""
+    return JSONResponse(
+        status_code=422,
+        content={"detail": jsonable_encoder(json_safe(exc.errors()))},
+    )
 
 
 # Global exception handler

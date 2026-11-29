@@ -441,7 +441,7 @@ window.PAGE_HELP = {
     body: `
       <p>Deep-dive on any ticker: fundamentals, your position, a thesis, and an LLM valuation backed by live news.</p>
       <h3 class="h6 fw-semibold mt-3 mb-1">Portfolio Health</h3>
-      <p>Click <strong>Run Analysis</strong> to get a scored health report across five dimensions (Diversification, Risk/Return, Income, Fees, Tax Efficiency), each rated 1–10 with an explanation and a prioritised action list. Results are cached — adjust the cache duration in Settings → Portfolio Advisor.</p>
+      <p>Click <strong>Run analysis</strong> to get a scored health report across five dimensions (Diversification, Risk/Return, Income, Fees, Tax Efficiency), each rated 1–10 with an explanation and a prioritised action list. Results are cached — adjust the cache duration in Settings → Portfolio Advisor.</p>
       <h3 class="h6 fw-semibold mt-3 mb-1">Workbench</h3>
       <ul class="mb-2">
         <li>Search any symbol → see Yahoo Finance fundamentals (P/E, yield, sector), your cost basis and P/L, set fair/buy/sell prices, write a thesis and get an AI analysis with news citations.</li>

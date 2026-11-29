@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from portf_manager.services.transfer_linking import settle_after_bookings
 
 from ..dependencies import get_database
+from ..schemas.bounds import CalendarDate, Currency, Positive
 from portf_manager.database import Database
 
 router = APIRouter()
@@ -21,12 +22,18 @@ logger = logging.getLogger(__name__)
 
 
 class BookingCreate(BaseModel):
+    """A manual deposit or withdrawal.
+
+    Bounds: amount > 0 and at most 1e12, date within 1970-01-01 .. today + 1
+    year, currency a 3-letter code (upper-cased).
+    """
+
     portfolio_id: Optional[int] = None
-    date: date
+    date: CalendarDate
     # "Deposit" or "Withdrawal"
     action: str
-    amount: float
-    currency: str = "EUR"
+    amount: Positive
+    currency: Currency = "EUR"
 
 
 class BookingResponse(BaseModel):

@@ -56,9 +56,10 @@ function setupWatchlistPage() {
         try {
             await window.apiClient.addWatchlist(body);
             form.reset();
+            notify(`Added ${symbol.toUpperCase()} to the watchlist.`, 'success');
             loadWatchlist();
         } catch (err) {
-            if (status) status.innerHTML = `<span class="text-danger">Error: ${esc(err.message)}</span>`;
+            if (status) status.innerHTML = `<span class="text-danger">Couldn't add ${esc(symbol)}: ${esc(errText(err))}.</span>`;
         } finally {
             btn.disabled = false;
             btn.innerHTML = '<i class="bi bi-plus-lg me-1"></i>Add';
@@ -457,9 +458,10 @@ function setupEditGoalModal() {
         try {
             await window.apiClient.updateGoal(id, body);
             bootstrap.Modal.getInstance(document.getElementById('editGoalModal')).hide();
+            notify(body.name ? `Saved the goal "${body.name}".` : 'Saved the goal.', 'success');
             loadGoals();
         } catch (err) {
-            document.getElementById('editGoalStatus').innerHTML = `<span class="text-danger small">Error: ${esc(err.message)}</span>`;
+            document.getElementById('editGoalStatus').innerHTML = `<span class="text-danger small">Couldn't save the goal: ${esc(errText(err))}.</span>`;
         } finally {
             btn.disabled = false;
             btn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Save';
@@ -616,10 +618,10 @@ function setupDecisionsPage() {
             await window.apiClient.createDecision(body);
             form.reset();
             resetDate();
-            notify('Decision added.', 'success');
+            notify('Added the decision.', 'success');
             loadDecisions();
         } catch (err) {
-            if (status) status.innerHTML = `<span class="text-danger">Error: ${esc(err.message)}</span>`;
+            if (status) status.innerHTML = `<span class="text-danger">Couldn't add the decision: ${esc(errText(err))}.</span>`;
         } finally {
             btn.disabled = false;
         }
@@ -705,9 +707,10 @@ function setupGoalsPage() {
             await window.apiClient.createGoal(body);
             form.reset();
             document.getElementById('addGoalReturn').value = '6';
+            notify(`Added the goal "${body.name}".`, 'success');
             loadGoals();
         } catch (err) {
-            if (status) status.innerHTML = `<span class="text-danger">Error: ${esc(err.message)}</span>`;
+            if (status) status.innerHTML = `<span class="text-danger">Couldn't add the goal: ${esc(errText(err))}.</span>`;
         } finally {
             btn.disabled = false;
             btn.innerHTML = '<i class="bi bi-plus-lg me-1"></i>Add';
@@ -1464,6 +1467,16 @@ function createNavigationManager() {
             // A delete still waiting for its Undo is sent now: the next page
             // loads from the server and would show the row again.
             if (window.pfmDeletes) window.pfmDeletes.flush();
+            // Unsaved typing in a form on this page: ask before leaving it.
+            // Back / Forward already moved the address; put it back on "stay".
+            const curPageEl = document.getElementById(this.currentPage + 'Page');
+            if (!(opts && opts.force) && pageName !== this.currentPage && curPageEl && pfmDirtyForms(curPageEl).length) {
+                pfmConfirmLeave(curPageEl).then(ok => {
+                    if (ok) this.showPage(pageName, Object.assign({}, opts, { force: true }));
+                    else if (opts && opts.history === 'none') pfmRecordPage(this.currentPage, 'push');
+                });
+                return;
+            }
             const pages = ['dashboardPage', 'assetsPage', 'transactionsPage', 'analyticsPage', 'watchlistPage', 'goalsPage', 'researchPage', 'chatPage', 'importexportPage', 'portfoliosPage', 'forecastPage', 'helpPage', 'versionPage', 'aboutPage', 'resourcesPage', 'networthPage', 'diagnosticsPage', 'actionitemsPage', 'spendingPage', 'budgetPage', 'decisionsPage', 'reportsPage', 'loansPage'];
             pages.forEach(pageId => {
                 const page = document.getElementById(pageId);
@@ -2701,12 +2714,12 @@ function setupChatPage() {
                         ${['buy','sell','dividend','interest'].map(t => `<option value="${t}" ${(tx.tx_type||'') === t ? 'selected' : ''}>${txTypeLabel(t)}</option>`).join('')}
                     </select>
                 </td>
-                <td><input type="number" class="form-control form-control-sm chat-tx-qty" data-idx="${i}" value="${tx.quantity || 0}" step="any" min="0"></td>
+                <td><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="qty" data-min="0" class="form-control form-control-sm chat-tx-qty" data-idx="${i}" value="${tx.quantity || 0}"></td>
                 <td>
-                    <input type="number" class="form-control form-control-sm chat-tx-price mb-1" data-idx="${i}" value="${tx.price || 0}" step="any" min="0">
+                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="price" data-min="0" class="form-control form-control-sm chat-tx-price mb-1" data-idx="${i}" value="${tx.price || 0}">
                     <input type="text" class="form-control form-control-sm chat-tx-currency" data-idx="${i}" value="${escapeForAttr(tx.currency || 'EUR')}" maxlength="3" style="width:5ch">
                 </td>
-                <td><input type="number" class="form-control form-control-sm chat-tx-fees" data-idx="${i}" value="${parseFloat(tx.fees)||0}" step="any" min="0"></td>
+                <td><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm chat-tx-fees" data-idx="${i}" value="${parseFloat(tx.fees)||0}"></td>
             </tr>`).join('');
 
         const card = document.createElement('div');
@@ -3308,29 +3321,42 @@ function setupReportsPage() {
 function setupEditTransactionModal() {
     const form = document.getElementById('editTransactionForm');
     if (!form) return;
+    const $ = id => document.getElementById(id);
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const id = parseInt(document.getElementById('editTxId').value);
-        const portfolioRaw = document.getElementById('editTxPortfolio').value;
-        const currency = document.getElementById('editTxCurrency').value.trim().toUpperCase();
+        const id = parseInt($('editTxId').value);
+        const portfolioRaw = $('editTxPortfolio').value;
+        const currency = $('editTxCurrency').value.trim().toUpperCase();
+        const type = $('editTxType').value;
+        const issues = transactionFormIssues({
+            type, date: $('editTxDate').value,
+            quantity: pfmNumText($('editTxQty')), price: pfmNumText($('editTxPrice')),
+            fees: pfmNumText($('editTxFees')), tax: pfmNumText($('editTxTax')),
+        }, { edit: true });
+        if (currency && !/^[A-Z]{3}$/.test(currency)) issues.currency = 'Enter a three-letter currency code, for example EUR.';
+        if (!_pfmShowIssues(issues, {
+            date: 'editTxDate', type: 'editTxType', quantity: 'editTxQty', price: 'editTxPrice',
+            fees: 'editTxFees', tax: 'editTxTax', currency: 'editTxCurrency',
+        }, form)) return;
         const data = {
-            transaction_date: document.getElementById('editTxDate').value,
-            transaction_type: document.getElementById('editTxType').value,
-            quantity: parseFloat(document.getElementById('editTxQty').value),
-            price: parseFloat(document.getElementById('editTxPrice').value),
-            fees: parseFloat(document.getElementById('editTxFees').value) || 0,
-            tax: parseFloat(document.getElementById('editTxTax').value) || 0,
-            description: document.getElementById('editTxNotes').value || null,
+            transaction_date: $('editTxDate').value,
+            transaction_type: type,
+            quantity: parseFloat($('editTxQty').value),
+            price: type === 'split' ? 0 : parseFloat($('editTxPrice').value),
+            fees: parseFloat($('editTxFees').value) || 0,
+            tax: parseFloat($('editTxTax').value) || 0,
+            description: $('editTxNotes').value || null,
         };
         if (currency) data.currency = currency;
         if (portfolioRaw) data.portfolio_id = parseInt(portfolioRaw);
         try {
             await window.apiClient.updateTransaction(id, data);
-            bootstrap.Modal.getInstance(document.getElementById('editTransactionModal')).hide();
-            window.pageManager.loadTransactionsPage();
+            pfmMarkClean(form);
+            await pfmHideModal($('editTransactionModal'));
+            await _txSavedRow(`tr[data-tx-id="${id}"]`, 'Saved the transaction.');
         } catch (err) {
-            notify('Error updating transaction: ' + err.message);
+            pfmShowSaveError(form, err, TX_EDIT_FIELD_INPUTS, 'the transaction');
         }
     });
 }
@@ -3360,7 +3386,10 @@ window.openEditTransaction = async function(id) {
         sel.appendChild(opt);
     });
 
-    new bootstrap.Modal(document.getElementById('editTransactionModal')).show();
+    const form = document.getElementById('editTransactionForm');
+    pfmClearFieldErrors(form);
+    pfmMarkClean(form);
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('editTransactionModal')).show();
 };
 
 // Single-row deletes: the row goes at once with an Undo toast, the DELETE
@@ -3855,12 +3884,12 @@ function setupImportExportPage() {
                             ${['buy','sell','dividend','interest'].map(t => `<option value="${t}" ${(tx.tx_type||'') === t ? 'selected' : ''}>${txTypeLabel(t)}</option>`).join('')}
                         </select>
                     </td>
-                    <td><input type="number" class="form-control form-control-sm" id="iotx_qty_${i}" value="${tx.quantity || 0}" step="any" min="0"></td>
+                    <td><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="qty" data-min="0" class="form-control form-control-sm" id="iotx_qty_${i}" value="${tx.quantity || 0}"></td>
                     <td>
-                        <input type="number" class="form-control form-control-sm mb-1" id="iotx_price_${i}" value="${tx.price || 0}" step="any" min="0">
+                        <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="price" data-min="0" class="form-control form-control-sm mb-1" id="iotx_price_${i}" value="${tx.price || 0}">
                         <input type="text" class="form-control form-control-sm" id="iotx_currency_${i}" value="${escapeForAttr(tx.currency || 'EUR')}" maxlength="3" style="width:5ch">
                     </td>
-                    <td><input type="number" class="form-control form-control-sm" id="iotx_fees_${i}" value="${parseFloat(tx.fees)||0}" step="any" min="0"></td>
+                    <td><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm" id="iotx_fees_${i}" value="${parseFloat(tx.fees)||0}"></td>
                 </tr>`).join('');
             textPreview.innerHTML = extractedText.length === 0
                 ? (bookingsSummary + dupControl || '<div class="alert alert-warning">No transactions or cash movements could be extracted.</div>')
@@ -4115,7 +4144,7 @@ function setupImportExportPage() {
                 return;
             }
             const rows = bookings.map(b => `
-                <tr>
+                <tr data-booking-id="${b.id}">
                     <td class="pfm-date">${Fmt.date(b.date)}</td>
                     <td>${pfmTag(sentenceCase(b.action))}</td>
                     <td class="text-end">${Fmt.money(b.amount, b.currency, 2)}</td>
@@ -4156,32 +4185,45 @@ function setupImportExportPage() {
     }
     const addBookingDate = document.getElementById('addBookingDate');
     if (addBookingDate && !addBookingDate.value) {
-        addBookingDate.value = new Date().toISOString().slice(0, 10);
+        addBookingDate.value = pfmLocalDate();
+        const b = pfmDateBounds();
+        addBookingDate.min = b.min;
+        addBookingDate.max = b.max;
     }
     if (addBookingForm) {
         addBookingForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             const btn = addBookingForm.querySelector('button[type="submit"]');
+            const currency = (document.getElementById('addBookingCurrency').value || '').trim().toUpperCase();
+            const issues = {};
+            if (!addBookingPortfolio || !addBookingPortfolio.value) issues.portfolio = 'Pick the broker.';
+            if (!/^[A-Z]{3}$/.test(currency)) issues.currency = 'Enter a three-letter currency code, for example EUR.';
+            if (!_pfmShowIssues(issues, { currency: 'addBookingCurrency', portfolio: 'addBookingPortfolio' }, addBookingForm)) return;
             const payload = {
                 date: document.getElementById('addBookingDate').value,
                 action: document.getElementById('addBookingAction').value,
                 amount: parseFloat(document.getElementById('addBookingAmount').value),
-                currency: (document.getElementById('addBookingCurrency').value || 'EUR').toUpperCase(),
-                portfolio_id: addBookingPortfolio && addBookingPortfolio.value
-                    ? parseInt(addBookingPortfolio.value) : null,
+                currency,
+                portfolio_id: parseInt(addBookingPortfolio.value),
             };
-            if (!payload.date || !payload.amount || payload.amount <= 0) {
-                notify('Please enter a valid date and amount.'); return;
-            }
             btn.disabled = true;
             const orig = btn.innerHTML;
-            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span class="visually-hidden">Adding</span>';
             try {
-                await window.apiClient.createBooking(payload);
+                const res = await window.apiClient.createBooking(payload);
                 document.getElementById('addBookingAmount').value = '';
-                if (_ioDataTabLoaded) loadBookings(); else _ioDataTabLoaded = false;
+                pfmMarkClean(addBookingForm);
+                _ioDataTabLoaded = true;
+                await loadBookings();
+                const row = res && res.id != null ? document.querySelector(`#ioBookingsTable tr[data-booking-id="${res.id}"]`) : null;
+                btn.disabled = false;
+                btn.innerHTML = orig;
+                notify(`Added ${payload.action === 'Deposit' ? 'deposit' : 'withdrawal'} of ${Fmt.money(payload.amount, currency)}.`, 'success');
+                // The row flashes; focus stays in the form for the next one.
+                if (row) { row.classList.add('pfm-row-saved'); setTimeout(() => row.classList.remove('pfm-row-saved'), 2600); }
+                document.getElementById('addBookingAmount').focus();
             } catch (err) {
-                notify('Error adding booking: ' + err.message);
+                pfmShowSaveError(addBookingForm, err, { amount: 'addBookingAmount', date: 'addBookingDate', currency: 'addBookingCurrency', portfolio_id: 'addBookingPortfolio' }, 'the booking');
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = orig;
@@ -4835,32 +4877,12 @@ window.forecastTileTones = forecastTileTones;
 // Euro amount fields on the Wealth Simulator are text inputs that show
 // thousands separators ("12,345" or "12.345" by the number-format setting).
 // Pure: the typed or shown text -> a number, or null when it is not one.
-// Both "." and ",": the later one is the decimal mark. One kind repeated:
-// thousands. One mark followed by exactly three digits: thousands ("2.500",
-// "12,345"); otherwise a decimal ("1.5", "99,90").
+// The shared pfmParseNumber (pfm_core.js) with one difference: these are
+// whole-euro balances, so one mark followed by exactly three digits is
+// always thousands ("2.500", "12,345"), whatever the setting.
 function parseEuroAmount(text) {
-    let s = String(text == null ? '' : text).replace(/[\s\u00a0\u202f€]/g, '').replace(/eur$/i, '');
-    if (!s) return null;
-    let neg = false;
-    if (/^[-\u2212]/.test(s)) { neg = true; s = s.slice(1); }
-    if (!/^[\d.,]+$/.test(s) || !/\d/.test(s)) return null;
-    const dots = (s.match(/\./g) || []).length;
-    const commas = (s.match(/,/g) || []).length;
-    let norm = s;
-    if (dots && commas) {
-        const dec = s.lastIndexOf('.') > s.lastIndexOf(',') ? '.' : ',';
-        const grp = dec === '.' ? ',' : '.';
-        norm = s.split(grp).join('').replace(dec, '.');
-    } else if (dots + commas > 1) {
-        norm = s.replace(/[.,]/g, '');
-    } else if (dots + commas === 1) {
-        const sep = dots ? '.' : ',';
-        const after = s.split(sep)[1];
-        norm = after.length === 3 ? s.replace(sep, '') : s.replace(sep, '.');
-    }
-    const n = Number(norm);
-    if (!Number.isFinite(n)) return null;
-    return neg ? -n : n;
+    const p = pfmParseNumber(text, { threeDigits: 'group' });
+    return p.error ? null : p.value;
 }
 window.parseEuroAmount = parseEuroAmount;
 
@@ -6139,8 +6161,8 @@ async function setupRebalanceTargets(holdings) {
             </div>
             <div class="col-5">
                 <div class="input-group input-group-sm">
-                    <input type="number" class="form-control rebalance-target-input" data-asset-type="${type}"
-                           min="0" max="100" step="0.1" value="${savedMap[type] !== undefined ? savedMap[type] : 0}">
+                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control rebalance-target-input" data-asset-type="${type}"
+                           data-min="0" data-max="100" value="${savedMap[type] !== undefined ? savedMap[type] : 0}">
                     <span class="input-group-text">%</span>
                 </div>
             </div>
@@ -6779,21 +6801,22 @@ window.loadCapsCard = loadCapsCard;
                 max_pct: parseFloat(document.getElementById('capMax').value),
                 note: document.getElementById('capNote').value.trim() || null,
             };
-            if (!body.key || !(body.max_pct > 0 && body.max_pct <= 100)) {
-                notify('Enter a key and a max % between 0 and 100', 'warning');
-                return;
-            }
+            const keyEl = document.getElementById('capKey');
+            pfmSetFieldError(keyEl, body.key ? '' : 'Enter the symbol, sector or asset type to cap.');
+            if (!body.key) { keyEl.focus(); f.dataset.pfmDirty = '1'; return; }
+            const editing = _capState.editId != null;
             try {
-                if (_capState.editId != null) {
+                if (editing) {
                     await window.apiClient.updateCap(_capState.editId, { key: body.key, max_pct: body.max_pct, note: body.note });
-                    notify('Cap updated', 'success');
                 } else {
                     await window.apiClient.createCap(body);
-                    notify('Cap added', 'success');
                 }
                 _capResetForm();
-                loadCapsCard();
-            } catch (err) { notify(err.message, 'danger'); }
+                await loadCapsCard();
+                notify(`${editing ? 'Saved' : 'Added'} the cap on ${body.key}.`, 'success');
+            } catch (err) {
+                pfmShowSaveError(f, err, { key: 'capKey', max_pct: 'capMax', scope: 'capScope' }, 'the cap');
+            }
         });
         const can = document.getElementById('capCancel');
         if (can) can.addEventListener('click', _capResetForm);
@@ -7481,7 +7504,119 @@ function setupExportButtons() {
 // ---------------------------------------------------------------------------
 // Initialisation
 // ---------------------------------------------------------------------------
-// Manual "Add Transaction" modal — buy / sell / dividend / stock split.
+// Pure: the total a manual transaction books. Split: 0 (the ratio sits in
+// quantity); dividend: quantity × amount per unit; sell: proceeds less fees;
+// buy: cost plus fees.
+function manualTransactionTotal(type, qty, price, fees) {
+    const q = Number(qty) || 0;
+    const p = Number(price) || 0;
+    const f = Number(fees) || 0;
+    if (type === 'split') return 0;
+    if (type === 'dividend' || type === 'interest') return q * p;
+    if (type === 'sell') return q * p - f;
+    return q * p + f;
+}
+window.manualTransactionTotal = manualTransactionTotal;
+
+// Pure: inline messages for the Add / Edit transaction form, keyed by
+// field: asset, portfolio, type, date, quantity, price, fees, tax. `v` holds
+// the raw texts (quantity, price, fees, tax as typed) and ids. opts.edit:
+// asset and broker are not asked. {} when the form can be saved. The same
+// rules as the server (portf_server/schemas/bounds.py): quantity more than
+// 0 and price 0 or more, except dividend and interest rows, where imports
+// keep a reversal or a withholding as a negative price and some carry
+// quantity 0.
+function transactionFormIssues(v, opts) {
+    const o = opts || {};
+    const out = {};
+    const income = v.type === 'dividend' || v.type === 'interest';
+    if (!o.edit && !v.asset) out.asset = 'Pick the asset.';
+    if (!o.edit && !v.portfolio) out.portfolio = 'Pick the broker the trade was made in.';
+    if (!v.type) out.type = 'Pick the type.';
+    const d = pfmDateIssue(v.date, { required: true, today: o.today });
+    if (d) out.date = d;
+    const q = pfmNumberIssue(v.quantity, Object.assign({ required: true, locale: o.locale }, income ? { min: 0 } : { gt: 0 }));
+    if (q) out.quantity = v.type === 'split' && /more than/.test(q) ? 'Enter the split ratio: 2 for 2-for-1, 0.1 for 1-for-10.' : q;
+    if (v.type !== 'split') {
+        const p = pfmNumberIssue(v.price, Object.assign({ required: true, kind: 'money', locale: o.locale }, income ? {} : { min: 0 }));
+        if (p) out.price = p;
+    }
+    const f = pfmNumberIssue(v.fees, { kind: 'money', min: 0, locale: o.locale });
+    if (f) out.fees = f;
+    if (v.tax !== undefined) {
+        const t = pfmNumberIssue(v.tax, { kind: 'money', min: 0, locale: o.locale });
+        if (t) out.tax = t;
+    }
+    return out;
+}
+window.transactionFormIssues = transactionFormIssues;
+
+// Server field -> input id, for the 422 messages of POST/PUT /transactions.
+const TX_FIELD_INPUTS = {
+    asset_id: 'transactionAsset', portfolio_id: 'transactionPortfolio',
+    transaction_type: 'transactionType', transaction_date: 'transactionDate',
+    quantity: 'transactionQuantity', price: 'transactionPrice', fees: 'transactionFees',
+};
+const TX_EDIT_FIELD_INPUTS = {
+    transaction_type: 'editTxType', transaction_date: 'editTxDate', quantity: 'editTxQty',
+    price: 'editTxPrice', fees: 'editTxFees', tax: 'editTxTax', currency: 'editTxCurrency',
+};
+
+// Show `issues` ({field: message}) on the inputs `ids` maps them to and
+// clear the rest. With `form`, its number and date fields are checked too
+// (pfmCheckFields), so every message shows at once. Focus goes to the first
+// bad field in form order. true when none.
+function _pfmShowIssues(issues, ids, form) {
+    const fieldsOk = form ? pfmCheckFields(form) : true;
+    let bad = false;
+    Object.entries(ids).forEach(([field, id]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        // A field pfmCheckFields already flagged keeps its message.
+        if (issues[field] || !el.classList.contains('is-invalid') || !el.matches('[data-pfm-num], [data-pfm-date]')) {
+            pfmSetFieldError(el, issues[field] || '');
+        }
+        if (issues[field]) bad = true;
+    });
+    if (!bad && fieldsOk) return true;
+    const root = form || document;
+    const first = root.querySelector('.is-invalid');
+    if (first) first.focus();
+    // Not sent: what was typed is still unsaved.
+    const guarded = first && first.closest('form[data-pfm-guard]');
+    if (guarded) guarded.dataset.pfmDirty = '1';
+    return false;
+}
+
+// After a save: reload the Transactions page and point at the row.
+async function _txSavedRow(selector, message) {
+    if (window.pageManager && window.navigationManager && window.navigationManager.currentPage === 'transactions') {
+        await window.pageManager.loadTransactionsPage();
+    }
+    pfmSaved(message, document.querySelector(selector));
+}
+
+// Fill a broker <select> with investment accounts (bank accounts never
+// hold trades). Keeps the current choice, else the default broker.
+async function _fillBrokerSelect(sel, hintEl) {
+    const keep = sel.value;
+    sel.querySelectorAll('option:not([value=""])').forEach(o => o.remove());
+    try {
+        const pfs = (await window.apiClient.getPortfolios()).filter(p => p.account_type !== 'bank');
+        pfs.forEach(p => {
+            const o = document.createElement('option');
+            o.value = p.id; o.textContent = p.name;
+            sel.appendChild(o);
+        });
+        if (keep && sel.querySelector(`option[value="${CSS.escape(keep)}"]`)) sel.value = keep;
+        else selectDefaultBroker(sel);
+        if (!pfs.length && hintEl) hintEl.textContent = 'No broker yet: add one on the Portfolios page first.';
+    } catch (e) {
+        if (hintEl) hintEl.textContent = `Couldn't load the brokers: ${errText(e)}.`;
+    }
+}
+
+// Manual "Add transaction" modal — buy / sell / dividend / interest / split.
 function setupAddTransaction() {
     const form = document.getElementById('addTransactionForm');
     const modalEl = document.getElementById('addTransactionModal');
@@ -7490,32 +7625,48 @@ function setupAddTransaction() {
     const typeSel = $('transactionType');
     const hint = $('transactionTypeHint');
     const priceInput = $('transactionPrice');
-    let populated = false;
+    const assetSel = $('transactionAsset');
+    const curTag = $('transactionCurrency');
+    // asset id -> its currency, for the price label and the saved row.
+    const currencyOf = {};
 
+    function showCurrency() {
+        const cur = currencyOf[assetSel.value] || '';
+        curTag.textContent = cur;
+        curTag.hidden = !cur;
+    }
+
+    // Every open: the asset and broker lists as they are now (an asset added
+    // since the last open shows), and today's local date.
     async function populate() {
-        if (populated) return;
-        populated = true;
+        const keep = assetSel.value;
+        assetSel.querySelectorAll('option:not([value=""])').forEach(o => o.remove());
         try {
             const assets = await window.apiClient.getAssets();
             (assets || []).forEach(a => {
                 const o = document.createElement('option');
                 o.value = a.id; o.textContent = `${a.symbol} — ${a.name || ''}`;
-                $('transactionAsset').appendChild(o);
+                currencyOf[a.id] = a.currency || '';
+                assetSel.appendChild(o);
             });
-        } catch (e) { /* ignore */ }
-        try {
-            // Manually-added rows are investment transactions — exclude
-            // bank accounts as a target portfolio.
-            const pfs = (await window.apiClient.getPortfolios()).filter(p => p.account_type !== 'bank');
-            (pfs || []).forEach(p => {
-                const o = document.createElement('option');
-                o.value = p.id; o.textContent = p.name;
-                $('transactionPortfolio').appendChild(o);
-            });
-            selectDefaultBroker($('transactionPortfolio'));
-        } catch (e) { /* ignore */ }
+            if (keep) assetSel.value = keep;
+        } catch (e) {
+            pfmSetFieldError(assetSel, `Couldn't load the assets: ${errText(e)}.`);
+        }
+        showCurrency();
+        await _fillBrokerSelect($('transactionPortfolio'), $('transactionPortfolioHint'));
+        const b = pfmDateBounds();
+        $('transactionDate').min = b.min;
+        $('transactionDate').max = b.max;
+        if (!$('transactionDate').value) { $('transactionDate').value = pfmLocalDate(); updateDateHint($('transactionDate')); }
     }
     modalEl.addEventListener('show.bs.modal', populate);
+    assetSel.addEventListener('change', showCurrency);
+    form.addEventListener('reset', () => setTimeout(() => {
+        hint.style.display = 'none';
+        priceInput.required = true;
+        showCurrency();
+    }, 0));
 
     // Split = ratio in Quantity, price irrelevant.
     typeSel.addEventListener('change', () => {
@@ -7523,6 +7674,7 @@ function setupAddTransaction() {
             hint.textContent = 'For a split, put the ratio in Quantity (2-for-1 → 2; 1-for-10 reverse → 0.1). Price is ignored.';
             hint.style.display = '';
             priceInput.value = '0'; priceInput.required = false;
+            pfmSetFieldError(priceInput, '');
         } else {
             hint.style.display = 'none';
             priceInput.required = true;
@@ -7532,83 +7684,95 @@ function setupAddTransaction() {
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const type = typeSel.value;
-        const qty = parseFloat($('transactionQuantity').value) || 0;
-        const price = type === 'split' ? 0 : (parseFloat($('transactionPrice').value) || 0);
+        const raw = {
+            asset: assetSel.value, portfolio: $('transactionPortfolio').value, type,
+            date: $('transactionDate').value,
+            quantity: pfmNumText($('transactionQuantity')), price: pfmNumText(priceInput),
+            fees: pfmNumText($('transactionFees')),
+        };
+        const issues = transactionFormIssues(raw);
+        if (!_pfmShowIssues(issues, {
+            asset: 'transactionAsset', portfolio: 'transactionPortfolio', type: 'transactionType',
+            date: 'transactionDate', quantity: 'transactionQuantity', price: 'transactionPrice', fees: 'transactionFees',
+        }, form)) return;
+        const qty = parseFloat($('transactionQuantity').value);
+        const price = type === 'split' ? 0 : parseFloat(priceInput.value);
         const fees = parseFloat($('transactionFees').value) || 0;
-        let total;
-        if (type === 'split') total = 0;
-        else if (type === 'dividend') total = qty * price;
-        else if (type === 'sell') total = qty * price - fees;
-        else total = qty * price + fees;  // buy
         const payload = {
-            asset_id: parseInt($('transactionAsset').value),
+            asset_id: parseInt(assetSel.value),
             transaction_type: type,
             quantity: qty,
             price: price,
-            total_amount: total,
-            transaction_date: $('transactionDate').value,
-            portfolio_id: $('transactionPortfolio').value ? parseInt($('transactionPortfolio').value) : null,
+            total_amount: manualTransactionTotal(type, qty, price, fees),
+            transaction_date: raw.date,
+            portfolio_id: parseInt(raw.portfolio),
             fees: fees,
+            currency: currencyOf[assetSel.value] || null,
             description: $('transactionNotes').value || null,
         };
-        if (!payload.asset_id || !type || !payload.transaction_date || qty <= 0) {
-            notify('Asset, type, date and a positive quantity are required.'); return;
-        }
+        const btn = modalEl.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
         try {
-            await window.apiClient.createTransaction(payload);
-            bootstrap.Modal.getInstance(modalEl).hide();
-            form.reset(); hint.style.display = 'none'; priceInput.required = true;
-            if (window.pageManager) window.pageManager.loadTransactionsPage();
+            const res = await window.apiClient.createTransaction(payload);
+            const label = assetSel.selectedOptions[0] ? assetSel.selectedOptions[0].textContent.split(' — ')[0] : 'the asset';
+            pfmMarkClean(form);
+            form.reset();
+            await pfmHideModal(modalEl);
+            await _txSavedRow(`tr[data-tx-id="${res && res.id}"]`, `Added ${txTypeLabel(type).toLowerCase()} of ${label}.`);
         } catch (err) {
-            notify('Error adding transaction: ' + err.message);
+            pfmShowSaveError(form, err, TX_FIELD_INPUTS, 'the transaction');
+        } finally {
+            if (btn) btn.disabled = false;
         }
     });
 }
 
-// Manual "Add Cash" modal on the Transactions page — deposit / withdrawal booking.
+// Manual "Add cash movement" modal on the Transactions page — deposit /
+// withdrawal booking.
 function setupAddCash() {
     const form = document.getElementById('addCashForm');
     const modalEl = document.getElementById('addCashModal');
     if (!form || !modalEl) return;
     const $ = id => document.getElementById(id);
     const portfolioSel = $('cashPortfolio');
-    let populated = false;
 
     async function populate() {
-        if (populated) return;
-        populated = true;
-        try {
-            const pfs = await window.apiClient.getPortfolios();
-            (pfs || []).forEach(p => {
-                const o = document.createElement('option');
-                o.value = p.id; o.textContent = p.name;
-                portfolioSel.appendChild(o);
-            });
-            selectDefaultBroker(portfolioSel);
-        } catch (e) { /* ignore */ }
-        if (!$('cashDate').value) $('cashDate').value = new Date().toISOString().slice(0, 10);
+        await _fillBrokerSelect(portfolioSel, null);
+        const b = pfmDateBounds();
+        $('cashDate').min = b.min;
+        $('cashDate').max = b.max;
+        if (!$('cashDate').value) { $('cashDate').value = pfmLocalDate(); updateDateHint($('cashDate')); }
+        if (!$('cashCurrency').value) $('cashCurrency').value = (window.PREFS && window.PREFS.defaultCurrency) || 'EUR';
     }
     modalEl.addEventListener('show.bs.modal', populate);
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const currency = ($('cashCurrency').value || '').trim().toUpperCase();
+        const ids = { portfolio: 'cashPortfolio', currency: 'cashCurrency' };
+        const issues = {};
+        if (!portfolioSel.value) issues.portfolio = 'Pick the broker.';
+        if (!/^[A-Z]{3}$/.test(currency)) issues.currency = 'Enter a three-letter currency code, for example EUR.';
+        if (!_pfmShowIssues(issues, ids, form)) return;
         const payload = {
             date: $('cashDate').value,
             action: $('cashAction').value,
             amount: parseFloat($('cashAmount').value),
-            currency: ($('cashCurrency').value || 'EUR').toUpperCase(),
-            portfolio_id: portfolioSel.value ? parseInt(portfolioSel.value) : null,
+            currency,
+            portfolio_id: parseInt(portfolioSel.value),
         };
-        if (!payload.date || !payload.amount || payload.amount <= 0) {
-            notify('Please enter a valid date and amount.'); return;
-        }
+        const btn = modalEl.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
         try {
-            await window.apiClient.createBooking(payload);
-            bootstrap.Modal.getInstance(modalEl).hide();
+            const res = await window.apiClient.createBooking(payload);
+            pfmMarkClean(form);
             form.reset();
-            if (window.pageManager) window.pageManager.loadTransactionsPage();
+            await pfmHideModal(modalEl);
+            await _txSavedRow(`tr[data-booking-id="${res && res.id}"]`, `Added ${payload.action === 'Deposit' ? 'deposit' : 'withdrawal'} of ${Fmt.money(payload.amount, currency)}.`);
         } catch (err) {
-            notify('Error adding cash movement: ' + err.message);
+            pfmShowSaveError(form, err, { amount: 'cashAmount', date: 'cashDate', currency: 'cashCurrency', portfolio_id: 'cashPortfolio', action: 'cashAction' }, 'the cash movement');
+        } finally {
+            if (btn) btn.disabled = false;
         }
     });
 }
@@ -12676,7 +12840,7 @@ function editBudgetLineAmount(lineId) {
     if (!cell) return;
     const original = cell.dataset.value;
     const wrapper = document.createElement('span');
-    wrapper.innerHTML = `<input type="number" step="0.01" min="0" class="form-control form-control-sm d-inline-block" style="width:8rem;" value="${escapeForAttr(original)}">`;
+    wrapper.innerHTML = `<input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm d-inline-block" style="width:8rem;" value="${escapeForAttr(original)}">`;
     cell.replaceWith(wrapper);
     const input = wrapper.querySelector('input');
     input.focus();
@@ -12726,7 +12890,7 @@ function openBudgetOverrides(lineId) {
     const cells = months.map(month => `
         <div class="col-6 col-md-2">
             <label class="form-label small mb-1">${esc(Fmt.month(month))}</label>
-            <input type="number" step="0.01" min="0" class="form-control form-control-sm bg-override-input"
+            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm bg-override-input"
                    data-month="${escapeForAttr(month)}" value="${escapeForAttr(String(effective[month]))}">
         </div>`).join('');
 
@@ -12785,15 +12949,14 @@ async function _bgAddLine() {
         ? document.getElementById('bgNewLinePortfolio').value
         : _resolveCategoryInput(document.getElementById('bgNewLineRef').value.trim());
 
-    if (!refKey) {
-        _bgAddLineStatus(type === 'investment' ? 'Pick a broker.' : 'Pick a category.', 'danger');
-        return;
-    }
+    const refEl = document.getElementById(type === 'investment' ? 'bgNewLinePortfolio' : 'bgNewLineRef');
+    _bgAddLineStatus('');
+    pfmSetFieldError(refEl, refKey ? '' : (type === 'investment' ? 'Pick a broker.' : 'Pick a category.'));
+    if (!refKey) { refEl.focus(); return; }
+    const amountIssue = pfmNumberIssue(pfmNumText(amountEl), { required: true, kind: 'money', min: 0 });
+    pfmSetFieldError(amountEl, amountIssue);
+    if (amountIssue) { amountEl.focus(); return; }
     const amount = parseFloat(amountEl.value);
-    if (!Number.isFinite(amount) || amount < 0) {
-        _bgAddLineStatus('Enter a monthly amount.', 'danger');
-        return;
-    }
     // Same coverage rule the server enforces, checked here so the answer is
     // immediate and names the conflicting line.
     if (type !== 'investment') {
@@ -12802,7 +12965,8 @@ async function _bgAddLine() {
             .map(l => l.ref_key);
         const conflict = budgetCoverageConflict(window._bgCategoryTree || [], existing, refKey);
         if (conflict) {
-            _bgAddLineStatus(`"${refKey}" overlaps the budgeted category "${conflict}" — budget one or the other.`, 'danger');
+            pfmSetFieldError(refEl, `"${refKey}" overlaps the budgeted category "${conflict}". Budget one or the other.`);
+            refEl.focus();
             return;
         }
     }
@@ -12824,10 +12988,14 @@ async function _bgAddLine() {
         amountEl.value = '';
         notesEl.value = '';
         document.getElementById('bgNewLineRef').value = '';
-        _bgAddLineStatus('Line added.', 'success');
+        pfmMarkClean(document.getElementById('bgAddLineForm'));
+        _bgAddLineStatus('');
         await _refreshBudgetData();
+        notify(`Added the budget line ${refKey}.`, 'success');
+        // Focus stays in the form for the next line.
+        refEl.focus();
     } catch (err) {
-        _bgAddLineStatus(err.message, 'danger');
+        _bgAddLineStatus(`Couldn't add the line: ${errText(err)}.`, 'danger');
     }
 }
 
@@ -12898,7 +13066,7 @@ async function _bgLoadSeedProposals() {
                 <td class="text-break bg-seed-label">${esc(_bgLabel(p.label))}${already ? ` ${pfmTag('Already budgeted')}` : ''}</td>
                 <td data-label="Treat as">${typeCell}</td>
                 <td data-label="Period">${periodCell}</td>
-                <td class="text-end" data-label="Amount"><input type="number" step="0.01" min="0" class="form-control form-control-sm text-end bg-seed-amount" data-index="${i}" value="${escapeForAttr(String(startAmount))}" style="width:7rem;"></td>
+                <td class="text-end" data-label="Amount"><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm text-end bg-seed-amount" data-index="${i}" value="${escapeForAttr(String(startAmount))}" style="width:7rem;"></td>
                 <td class="text-muted small bg-seed-reason">${reasonCell}${changeCell}</td>
             </tr>`;
         }).join('')}</tbody>
@@ -12980,10 +13148,8 @@ async function _bgCreateBudget() {
     const copyEl = document.getElementById('bgNewCopyFrom');
     const statusEl = document.getElementById('bgCreateStatus');
     const name = (nameEl.value || '').trim();
-    if (!name) {
-        if (statusEl) { statusEl.className = 'small mt-2 text-danger'; statusEl.textContent = 'Give the budget a name.'; }
-        return;
-    }
+    pfmSetFieldError(nameEl, name ? '' : 'Give the budget a name.');
+    if (!name) { nameEl.focus(); return; }
     const payload = { name, description: descEl.value.trim() || null };
     if (copyEl.value) payload.copy_from_budget_id = parseInt(copyEl.value, 10);
     // The first budget becomes active automatically — otherwise the Dashboard
@@ -12995,11 +13161,15 @@ async function _bgCreateBudget() {
         nameEl.value = '';
         descEl.value = '';
         copyEl.value = '';
-        if (statusEl) { statusEl.className = 'small mt-2 text-success'; statusEl.textContent = `Created "${created.name}".`; }
+        pfmMarkClean(document.getElementById('bgCreateForm'));
+        if (statusEl) { statusEl.className = 'small mt-2'; statusEl.textContent = ''; }
         window._bgSelectedId = created.id;
         await loadBudgetPage();
+        notify(`Created the budget "${created.name}".`, 'success');
+        const sel = document.getElementById('bgBudgetSelect');
+        if (sel && _pfmVisible(sel)) sel.focus();
     } catch (err) {
-        if (statusEl) { statusEl.className = 'small mt-2 text-danger'; statusEl.textContent = err.message; }
+        if (statusEl) { statusEl.className = 'small mt-2 text-danger'; statusEl.textContent = `Couldn't create the budget: ${errText(err)}.`; }
     }
 }
 
@@ -13019,7 +13189,8 @@ function _wireBudgetPage() {
     });
     wire('bgMonthsSelect', 'change', () => _refreshBudgetData());
     wire('bgActivateBtn', 'click', () => activateBudget(window._bgSelectedId));
-    wire('bgAddLineBtn', 'click', _bgAddLine);
+    // Real forms, so Enter in any field adds the line / creates the budget.
+    wire('bgAddLineForm', 'submit', e => { e.preventDefault(); _bgAddLine(); });
     wire('bgSeedBtn', 'click', _bgLoadSeedProposals);
     wire('bgSeedApply', 'click', _bgApplySeed);
     wire('bgSeedRows', 'change', e => {
@@ -13033,7 +13204,7 @@ function _wireBudgetPage() {
         const panel = document.getElementById('bgSeedPanel');
         if (panel) panel.style.display = 'none';
     });
-    wire('bgCreateBtn', 'click', _bgCreateBudget);
+    wire('bgCreateForm', 'submit', e => { e.preventDefault(); _bgCreateBudget(); });
     wire('bgCreateFirstBtn', 'click', () => {
         const tab = document.getElementById('bgTabBtnScenarios');
         const main = document.getElementById('bgMain');
@@ -14695,10 +14866,11 @@ async function _bgPlanSubmit(e) {
         if (editId) await window.apiClient.updatePlannedItem(Number(editId), result.payload);
         else await window.apiClient.createPlannedItem(result.payload);
         _bgPlanResetForm();
-        _bgPlanStatus(editId ? 'Saved.' : 'Added.', 'success');
+        _bgPlanStatus('');
         await loadCashflowForecast();
+        notify(editId ? 'Saved the planned item.' : 'Added the planned item.', 'success');
     } catch (err) {
-        _bgPlanStatus(err.message, 'danger');
+        _bgPlanStatus(`Couldn't save the planned item: ${errText(err)}.`, 'danger');
     }
 }
 
@@ -15855,7 +16027,11 @@ function _dashLayoutWire() {
     });
     document.getElementById('dashCustomizeBtn')?.addEventListener('click', () =>
         setDashEditing(!root.classList.contains('dash-editing')));
-    document.getElementById('dashLayoutDone')?.addEventListener('click', () => setDashEditing(false));
+    // Done hides the edit bar it sits in: focus goes back to Customize.
+    document.getElementById('dashLayoutDone')?.addEventListener('click', () => {
+        setDashEditing(false);
+        document.getElementById('dashCustomizeBtn')?.focus();
+    });
     document.getElementById('dashLeadSelect')?.addEventListener('change', e => {
         _dashSetLead(e.target.value, true);
         _dashLayoutSave();

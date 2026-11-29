@@ -2329,3 +2329,32 @@ span.pfm-card-error { font-size: inherit; }
 /* Goal names and "readiness" in the Dashboard Goals card: a 24px hit area
    from padding on the inline link, so the line does not grow. */
 #dashGoalsArea a { padding-block: .3rem; }
+
+/* === Round 9, forms: number fields, inline errors, saves =================
+   Money, quantity, price and percent fields are text fields with a decimal
+   keypad (data-pfm-num); figures are tabular so columns of them line up.
+   A field's own message sits under it in the negative colour (same look as
+   the Wealth Simulator's .fc-input-error); a save error the server could not
+   pin to a field is one line at the end of the form. A row just added or
+   saved gets a short tint that fades out (none under reduced motion, where
+   the toast and the focus on the row say it). A modal dismissed with
+   unsaved typing shows the discard bar above its footer. */
+input[data-pfm-num] { font-variant-numeric: tabular-nums; }
+.pfm-field-error { display: block; width: 100%; margin-top: .25rem; font-size: .8rem; color: var(--pfm-neg); }
+.pfm-field-error[hidden] { display: none; }
+.pfm-form-error { margin-top: .5rem; font-size: .875rem; color: var(--pfm-neg); }
+.pfm-form-error[hidden] { display: none; }
+@keyframes pfm-row-saved-fade {
+    from { background-color: var(--bs-primary-bg-subtle); }
+    to { background-color: transparent; }
+}
+.pfm-row-saved, .pfm-row-saved > td { animation: pfm-row-saved-fade 2.4s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+    .pfm-row-saved, .pfm-row-saved > td { animation: none; }
+}
+.pfm-discard-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem;
+    padding: .5rem 1rem; border-top: 1px solid var(--bs-border-color);
+    background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); font-size: .875rem;
+}
+.pfm-discard-bar > span { margin-right: auto; }

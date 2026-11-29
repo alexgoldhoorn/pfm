@@ -402,6 +402,8 @@ is unchanged. Budget type tags, "Active" and the seed "Suggested: yearly" /
 
 ## Must-know gotchas before editing
 
+"Add a budget line" (`#bgAddLineForm`) and "Create a budget" (`#bgCreateForm`) are real forms: Enter submits, the handlers are wired to `submit` (not the buttons' `click`, which would run twice). A missing category/broker, amount or name is an inline field message (`pfmSetFieldError`); amount fields are `data-pfm-num` text fields read through the shared parser (web-client.md, "Forms").
+
 Variance % text comes only from `budgetVariancePctText` (threshold and cap above).
 
 _Area: Budgeting. Kept here from the CLAUDE.md feature table._

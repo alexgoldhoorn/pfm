@@ -641,7 +641,7 @@ function createPageManager() {
                 const idTitle = [row.name, row.symbol, listing].filter(Boolean).join(' · ');
                 const manual = row.auto_price === false ? `<span class="${pfmTagClass('')} me-1" title="Manual price: the daily cron will not overwrite it">Manual</span>` : '';
                 return `
-                    <tr>
+                    <tr data-asset-id="${row.id}">
                         <td class="ps-3 pfm-m-c1 pfm-asset-cell" title="${esc(idTitle)}">${assetIdentityHtml(row.name, row.symbol, { stack: true })}</td>
                         <td class="pfm-m-c1" title="${esc(listing)}"><span class="d-inline-flex align-items-center gap-1 small text-nowrap"><span class="pfm-swatch" style="background:${vizTypeColor(row.asset_type)}"></span>${esc(vizTypeLabel(row.asset_type))}</span></td>
                         <td class="text-end pfm-m-hide">${row.owned ? parseFloat(row.quantity).toLocaleString(Fmt.loc(), { maximumFractionDigits: 4 }) : dash}</td>
@@ -829,7 +829,7 @@ function createPageManager() {
                     total_amount: tx.total_amount,
                     fees: tx.fees,
                     html: `
-                        <tr>
+                        <tr data-tx-id="${tx.id}">
                             <td class="pfm-date">${Fmt.date(tx.transaction_date)}</td>
                             <td><small>${esc(tx.portfolio_name || '')}</small></td>
                             <td>${assetIdentityHtml(tx.name, tx.symbol)} ${assetLinks(tx.symbol, tx.name)}</td>
@@ -872,7 +872,7 @@ function createPageManager() {
                         total_amount: b.amount,
                         fees: null,
                         html: `
-                        <tr class="tx-cash-row">
+                        <tr class="tx-cash-row" data-booking-id="${b.id}">
                             <td class="pfm-date">${Fmt.date(b.date)}</td>
                             <td><small>${esc(b.portfolio_name || '')}</small></td>
                             <td><i class="bi bi-cash-coin me-1 text-muted"></i><span class="text-muted">Cash ${isDep ? 'in' : 'out'} (broker)</span></td>

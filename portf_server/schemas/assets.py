@@ -6,9 +6,11 @@ Pydantic models for asset-related requests and responses.
 
 from datetime import datetime, date
 from decimal import Decimal
-from typing import Optional
+from typing import Annotated, Optional
 from pydantic import BaseModel, ConfigDict, Field
 from enum import Enum
+
+from .bounds import CalendarDate, labelled, check_finite
 
 
 class AssetType(str, Enum):
@@ -89,8 +91,10 @@ class AssetResponse(BaseModel):
 class PriceCreateRequest(BaseModel):
     """Schema for price creation request."""
 
-    price: Decimal = Field(..., gt=0, description="Price value")
-    price_date: date = Field(..., description="Price date")
+    price: Annotated[Decimal, labelled(check_finite)] = Field(
+        ..., gt=0, description="Price value"
+    )
+    price_date: CalendarDate = Field(..., description="Price date")
     price_type: PriceType = Field(default=PriceType.CLOSE, description="Type of price")
     volume: Optional[int] = Field(None, ge=0, description="Trading volume")
     source: Optional[str] = Field(None, max_length=50, description="Price data source")

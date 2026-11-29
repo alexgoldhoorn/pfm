@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from portf_manager.database import Database
 from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager, get_database
+from ..schemas.bounds import DayString, NonNegative, Percent, PlanDayString
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -42,30 +43,30 @@ def _enrich(dep: dict) -> dict:
 
 class DepositBody(BaseModel):
     name: str
-    principal: float
+    principal: NonNegative
     currency: str = "EUR"
-    interest_rate: float
-    start_date: str
-    maturity_date: str
+    interest_rate: Percent
+    start_date: PlanDayString
+    maturity_date: PlanDayString
     portfolio_id: Optional[int] = None
     notes: Optional[str] = None
 
 
 class DepositUpdate(BaseModel):
     name: Optional[str] = None
-    principal: Optional[float] = None
+    principal: Optional[NonNegative] = None
     currency: Optional[str] = None
-    interest_rate: Optional[float] = None
-    start_date: Optional[str] = None
-    maturity_date: Optional[str] = None
+    interest_rate: Optional[Percent] = None
+    start_date: Optional[PlanDayString] = None
+    maturity_date: Optional[PlanDayString] = None
     portfolio_id: Optional[int] = None
     notes: Optional[str] = None
     status: Optional[str] = None
 
 
 class MatureBody(BaseModel):
-    interest_paid: float
-    date: str
+    interest_paid: NonNegative
+    date: DayString
 
 
 @router.get("/")

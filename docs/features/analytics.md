@@ -500,6 +500,8 @@ are sentence case ("Dividend income", "Portfolio comparison", "Top payers",
 
 ## Must-know gotchas before editing
 
+- IRR: `money_weighted_irr` never raises; a flow it cannot solve (a date out of range, an overflow, no sign change) gives `money_weighted_irr_pct: null` plus `money_weighted_irr_reason`, and the card shows "Money-weighted (IRR): —. Not available: <reason>." in "More ways to measure this". Never turn a failed IRR into a 500 or a 0.
+
 - Snapshot history: a new write path for `transactions` must call `db.mark_history_dirty(date)` or history goes stale again; never clear `history_dirty_from` except through `clear_history_dirty(raw)` after a successful backfill. Unpriced held positions count at cost (`price_of` returns None, never 0). Never ask Yahoo for an asset that fails `yahoo_priceable`.
 - The Performance card's top row is lifetime and money-weighted; only the second row follows the period buttons. One lead figure per section and one `<details>` that is never opened by code: put a new framing inside "More ways to measure this", not beside the leads. Keep every return label naming its method (money-weighted / time-weighted); unlabelled "Return" figures with different signs side by side were the critique's top trust issue.
 

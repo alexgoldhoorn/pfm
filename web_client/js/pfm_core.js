@@ -1539,7 +1539,7 @@ function apiErrorDetail(body, fallback = 'Request failed') {
     const detail = body && body.detail;
     if (typeof detail === 'string' && detail) return detail;
     if (Array.isArray(detail) && detail.length) {
-        return detail.map(d => (d && d.msg) || JSON.stringify(d)).join('; ');
+        return detail.map(d => (d && d.msg ? String(d.msg).replace(/^Value error, /, '') : JSON.stringify(d))).join('; ');
     }
     return fallback;
 }
@@ -1583,9 +1583,21 @@ window.pfmStatusReason = pfmStatusReason;
 
 // An Error for a failed response that keeps its HTTP status, so errText can
 // word a 500 the same whether or not the API method read the body.
+// A FastAPI 422 list as `message` keeps its per-field messages in
+// e.fields ({field: message}) and reads as their sentences, never as
+// "[object Object]".
 function pfmHttpError(response, message) {
-    const e = new Error(message == null ? '' : String(message));
+    let text = message;
+    let fields = null;
+    if (Array.isArray(message)) {
+        fields = pfmFieldErrorsFromDetail(message);
+        text = apiErrorDetail({ detail: message }, 'The server refused the values');
+    } else if (message && typeof message === 'object') {
+        text = apiErrorDetail(message, 'The server refused the request');
+    }
+    const e = new Error(text == null ? '' : String(text));
     if (response && response.status) e.status = response.status;
+    if (fields && Object.keys(fields).length) e.fields = fields;
     return e;
 }
 window.pfmHttpError = pfmHttpError;
@@ -3316,7 +3328,10 @@ function createAPIClient() {
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
                 body: JSON.stringify(data)
             });
-            if (!response.ok) throw pfmHttpError(response, await response.text());
+            if (!response.ok) {
+                const e = await response.json().catch(() => ({}));
+                throw pfmHttpError(response, e.detail || 'Failed to update the transaction');
+            }
             return response.json();
         },
 
@@ -4122,10 +4137,11 @@ function createAPIClient() {
 
                 if (response.status === 201) {
                     return response.json();
-                } else {
-                    const error = await response.text();
-                    throw new Error(`Failed to create asset: ${error}`);
                 }
+                // The server's own sentence ("Asset with symbol … already
+                // exists"), never the raw JSON body.
+                const e = await response.json().catch(() => ({}));
+                throw pfmHttpError(response, e.detail || 'Failed to create the asset');
             } catch (error) {
                 console.error('Error creating asset:', error);
                 throw error;
@@ -5374,26 +5390,47 @@ function createModalManager() {
                     description: descEl ? (descEl.value || null) : null
                 };
 
-                if (!assetData.symbol || !assetData.name || !assetData.asset_type) {
-                    notify('Please fill in all required fields (Symbol, Name, Asset Type)');
-                    return;
-                }
+                const issues = {};
+                if (!assetData.symbol) issues.symbol = 'Enter the ticker symbol.';
+                if (!assetData.name) issues.name = 'Enter a name.';
+                if (!assetData.asset_type) issues.type = 'Pick the asset type.';
+                if (!/^[A-Za-z]{3}$/.test(assetData.currency || '')) issues.currency = 'Enter a three-letter currency code, for example EUR.';
+                const ids = { symbol: 'assetSymbol', name: 'assetName', type: 'assetType', currency: 'assetCurrency' };
+                let firstBad = null;
+                Object.entries(ids).forEach(([k, id]) => {
+                    const el = document.getElementById(id);
+                    pfmSetFieldError(el, issues[k] || '');
+                    if (issues[k] && !firstBad) firstBad = el;
+                });
+                if (firstBad) { firstBad.focus(); return; }
+                assetData.currency = assetData.currency.toUpperCase();
 
                 try {
-                    await window.apiClient.createAsset(assetData);
-                    notify('Asset created successfully!');
-
-                    const modal = bootstrap.Modal.getInstance(document.getElementById('addAssetModal'));
-                    if (modal) modal.hide();
-
-                    if (window.navigationManager.currentPage === 'assets') {
-                        window.pageManager.loadAssetsPage();
-                    }
-
+                    const created = await window.apiClient.createAsset(assetData);
+                    pfmMarkClean(form);
                     form.reset();
+                    await pfmHideModal(document.getElementById('addAssetModal'));
+
+                    // The Assets table hides assets without a holding: say
+                    // where the new one shows up instead of letting it vanish.
+                    const label = assetData.symbol.toUpperCase();
+                    if (window.navigationManager.currentPage === 'assets') {
+                        await window.pageManager.loadAssetsPage();
+                        const row = created && created.id != null
+                            ? document.querySelector(`#assetsPage tr[data-asset-id="${created.id}"]`) : null;
+                        if (row && _pfmVisible(row)) { pfmSaved(`Added ${label}.`, row); return; }
+                    }
+                    notify(`Added ${label}. It appears on Assets once it has a transaction.`, 'success');
                 } catch (error) {
-                    console.error('Asset creation failed:', error);
-                    notify('Error creating asset: ' + error.message);
+                    const status = Number(error && error.status) || 0;
+                    // A duplicate symbol is the symbol field's problem.
+                    if ((status === 400 || status === 409) && /already exists/i.test(error.message || '')) {
+                        const el = document.getElementById('assetSymbol');
+                        pfmSetFieldError(el, `${errText(error)}.`);
+                        el.focus();
+                        return;
+                    }
+                    pfmShowSaveError(form, error, { symbol: 'assetSymbol', name: 'assetName', asset_type: 'assetType', currency: 'assetCurrency' }, 'the asset');
                 }
             });
         }
@@ -6723,5 +6760,627 @@ if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') 
             queued = true;
             requestAnimationFrame(() => { queued = false; labelIconControls(document.body); });
         }).observe(document.body, { childList: true, subtree: true });
+    });
+}
+
+// ===========================================================================
+// Forms (round 9): number fields, inline errors, saves, focus, dirty guard
+// ===========================================================================
+// Money, quantity, price and percent fields are <input type="text"
+// inputmode="decimal" data-pfm-num="money|qty|price|pct">, never
+// type="number": a number field in an English browser drops the comma, so
+// "12,50" was stored as 1250. Every one is read through pfmParseNumber.
+
+// Pure: the decimal and grouping marks of a number locale ('' or undefined =
+// the browser's). Falls back to "." and "," when Intl can't tell.
+function pfmNumberMarks(locale) {
+    const out = { decimal: '.', group: ',' };
+    try {
+        const parts = new Intl.NumberFormat(locale || undefined).formatToParts(12345.6);
+        const dec = parts.find(p => p.type === 'decimal');
+        const grp = parts.find(p => p.type === 'group');
+        if (dec) out.decimal = dec.value;
+        // A space-like group mark (fr-FR, sv-SE) is no mark at all once spaces
+        // are stripped.
+        out.group = grp ? grp.value : '';
+    } catch (e) { /* keep the fallback */ }
+    return out;
+}
+window.pfmNumberMarks = pfmNumberMarks;
+
+// Pure: typed number text -> {value, error}. error is '' (value is a
+// number), 'empty', 'invalid' or 'ambiguous' (value null). The rules:
+//  - spaces, "€", "$", "£", "EUR" and a trailing "%" are ignored; a leading
+//    "-", "−" or "+" is the sign; "’" and "'" are group marks (de-CH);
+//  - "." and "," both present: the later one is the decimal mark, and the
+//    other must group by three ("1.234,56", "1,234.56");
+//  - one mark repeated: thousands ("1.234.567");
+//  - one mark once: a decimal ("12,5", "12.50", "0,125", "1234.567"),
+//    except exactly three digits after it with 1 to 3 non-zero digits in
+//    front ("1.234", "1,234"). Those follow the number-format setting:
+//    its decimal mark reads as a decimal, its group mark as thousands. A
+//    mark that is neither (a "." in fr-FR) is 'ambiguous', never a guess.
+//    opts.threeDigits 'group' reads them as thousands always (whole-euro
+//    balances on the Wealth Simulator).
+// opts.locale overrides the setting (tests).
+function pfmParseNumber(text, opts) {
+    const o = opts || {};
+    let s = String(text == null ? '' : text).replace(/[\s   ’']/g, '');
+    s = s.replace(/^(€|\$|£|eur)/i, '').replace(/(€|\$|£|eur|%)$/i, '');
+    if (!s) return { value: null, error: 'empty' };
+    let neg = false;
+    if (/^[-−+]/.test(s)) { neg = /^[-−]/.test(s); s = s.slice(1); }
+    // "€-5" / "-€5": a currency sign after the minus
+    s = s.replace(/^(€|\$|£)/, '');
+    if (!/^[\d.,]+$/.test(s) || !/\d/.test(s)) return { value: null, error: 'invalid' };
+    const dots = (s.match(/\./g) || []).length;
+    const commas = (s.match(/,/g) || []).length;
+    const grouped = (intPart, mark) => {
+        const m = mark === '.' ? '\\.' : mark;
+        return new RegExp(`^\\d{1,3}(${m}\\d{2,3})*${m}\\d{3}$`).test(intPart);
+    };
+    let norm;
+    if (dots && commas) {
+        const dec = s.lastIndexOf('.') > s.lastIndexOf(',') ? '.' : ',';
+        const grp = dec === '.' ? ',' : '.';
+        const at = s.lastIndexOf(dec);
+        const intPart = s.slice(0, at);
+        const frac = s.slice(at + 1);
+        if (s.split(dec).length > 2 || frac.includes(grp) || !grouped(intPart, grp)) {
+            return { value: null, error: 'invalid' };
+        }
+        norm = intPart.split(grp).join('') + '.' + frac;
+    } else if (dots + commas > 1) {
+        const mark = dots ? '.' : ',';
+        if (!grouped(s, mark)) return { value: null, error: 'invalid' };
+        norm = s.split(mark).join('');
+    } else if (dots + commas === 1) {
+        const mark = dots ? '.' : ',';
+        const [intPart, frac] = s.split(mark);
+        const looksGrouped = frac.length === 3 && /^[1-9]\d{0,2}$/.test(intPart);
+        let thousands = false;
+        if (looksGrouped) {
+            if (o.threeDigits === 'group') thousands = true;
+            else {
+                const marks = pfmNumberMarks(o.locale !== undefined ? o.locale : (window.PREFS && window.PREFS.numberLocale));
+                if (mark === marks.group) thousands = true;
+                else if (mark !== marks.decimal) return { value: null, error: 'ambiguous' };
+            }
+        }
+        norm = thousands ? intPart + frac : (intPart || '0') + '.' + (frac || '0');
+    } else {
+        norm = s;
+    }
+    const n = Number(norm);
+    if (!Number.isFinite(n)) return { value: null, error: 'invalid' };
+    return { value: neg && n !== 0 ? -n : n, error: '' };
+}
+window.pfmParseNumber = pfmParseNumber;
+
+// Pure: a number -> the text a number field shows after it is left, in the
+// number-format setting ("1,234.5" / "1.234,5"), with grouping and no symbol.
+// opts.money: two decimals when there are any ("12,50", not "12,5").
+function pfmFormatNumberText(n, opts) {
+    const o = opts || {};
+    const v = typeof n === 'number' ? n : Number(n);
+    if (!Number.isFinite(v)) return '';
+    const frac = Math.abs(v % 1) > 0;
+    const min = o.money && frac ? 2 : 0;
+    const loc = o.locale !== undefined ? (o.locale || undefined) : Fmt.loc();
+    return pfmTrueMinus(v.toLocaleString(loc, { minimumFractionDigits: min, maximumFractionDigits: o.maxDecimals != null ? o.maxDecimals : 10 }));
+}
+window.pfmFormatNumberText = pfmFormatNumberText;
+
+// Pure: "12.50" in the decimal mark of the setting, for error examples.
+function _pfmExample(locale) {
+    return `12${pfmNumberMarks(locale).decimal}50`;
+}
+
+// Largest magnitude a form accepts; the server has the same bound.
+const PFM_MAX_MAGNITUDE = 1e12;
+window.PFM_MAX_MAGNITUDE = PFM_MAX_MAGNITUDE;
+
+// Pure: the inline message for a typed number, '' when it is fine.
+// rules: {required, min, gt (more than), max, integer, kind ('money'|...),
+// locale, threeDigits}. Bounds are shown in the number-format setting.
+function pfmNumberIssue(raw, rules) {
+    const r = rules || {};
+    const p = pfmParseNumber(raw, { locale: r.locale, threeDigits: r.threeDigits });
+    const show = v => pfmFormatNumberText(v, { locale: r.locale });
+    if (p.error === 'empty') return r.required ? (r.kind === 'money' ? 'Enter an amount.' : 'Enter a number.') : '';
+    if (p.error === 'ambiguous') {
+        const t = String(raw).trim();
+        const mark = t.includes('.') ? '.' : ',';
+        const [a, b] = t.replace(/^[-−+]/, '').split(mark);
+        const dec = pfmNumberMarks(r.locale !== undefined ? r.locale : (window.PREFS && window.PREFS.numberLocale)).decimal;
+        return `"${t}" could be ${a}${b} or ${a}${dec}${b}. Type ${a}${b} for the whole number, or ${a}${dec}${b} for the decimal.`;
+    }
+    if (p.error) return `"${String(raw).trim()}" is not a number. Use digits and one decimal mark, for example ${_pfmExample(r.locale)}.`;
+    const v = p.value;
+    if (r.integer && !Number.isInteger(v)) return 'Enter a whole number.';
+    if (r.gt != null && !(v > r.gt)) return `Must be more than ${show(r.gt)}.`;
+    if (r.min != null && v < r.min) return `Must be ${show(r.min)} or more.`;
+    const max = r.max != null ? r.max : PFM_MAX_MAGNITUDE;
+    if (v > max) return `Must be at most ${show(max)}.`;
+    if (Math.abs(v) > PFM_MAX_MAGNITUDE) return 'This number is too large.';
+    return '';
+}
+window.pfmNumberIssue = pfmNumberIssue;
+
+// Pure: a Date (default now) -> its LOCAL calendar day 'YYYY-MM-DD'.
+// toISOString() is UTC: before 01:00 in Madrid it gives yesterday.
+function pfmLocalDate(d) {
+    const x = d || new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`;
+}
+window.pfmLocalDate = pfmLocalDate;
+
+// Pure: the date range a booked date may take: 1970-01-01 to a year from
+// today (the server checks the same range).
+function pfmDateBounds(today) {
+    const t = today || new Date();
+    const max = new Date(t.getFullYear() + 1, t.getMonth(), t.getDate());
+    return { min: '1970-01-01', max: pfmLocalDate(max) };
+}
+window.pfmDateBounds = pfmDateBounds;
+
+// Pure: the inline message for a date field, '' when it is fine.
+function pfmDateIssue(value, opts) {
+    const o = opts || {};
+    const v = String(value == null ? '' : value).trim();
+    if (!v) return o.required ? 'Enter a date.' : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(new Date(v + 'T00:00:00').getTime())) return 'Enter a valid date.';
+    const b = pfmDateBounds(o.today);
+    if (v < b.min || v > b.max) return `Pick a date between ${Fmt.date(b.min)} and ${Fmt.date(b.max)}.`;
+    return '';
+}
+window.pfmDateIssue = pfmDateIssue;
+
+// Pure: FastAPI's 422 detail list -> {field: message} (the last part of
+// each `loc`), with Pydantic's "Value error, " prefix dropped. A string
+// detail -> {}.
+function pfmFieldErrorsFromDetail(detail) {
+    const out = {};
+    if (!Array.isArray(detail)) return out;
+    detail.forEach(d => {
+        if (!d || !Array.isArray(d.loc) || !d.loc.length) return;
+        const field = String(d.loc[d.loc.length - 1]);
+        const msg = String(d.msg || '').replace(/^Value error, /, '');
+        if (msg && !out[field]) out[field] = msg;
+    });
+    return out;
+}
+window.pfmFieldErrorsFromDetail = pfmFieldErrorsFromDetail;
+
+// Show `msg` under a field (empty clears it): .is-invalid, aria-invalid and
+// a message linked with aria-describedby, placed after the input group.
+function pfmSetFieldError(el, msg) {
+    if (!el) return;
+    const text = String(msg || '');
+    const msgId = (el.id || ('pfmf' + Math.random().toString(36).slice(2, 8))) + 'Err';
+    let box = document.getElementById(msgId);
+    if (text && !box) {
+        box = document.createElement('div');
+        box.id = msgId;
+        box.className = 'pfm-field-error';
+        let anchor = el.closest('.input-group') || el;
+        // A date's "= 29-11-2026" hint stays its next sibling (updateDateHint).
+        if (anchor.nextElementSibling && anchor.nextElementSibling.hasAttribute('data-date-hint')) anchor = anchor.nextElementSibling;
+        anchor.insertAdjacentElement('afterend', box);
+    }
+    if (box) {
+        box.textContent = text;
+        box.hidden = !text;
+    }
+    el.classList.toggle('is-invalid', !!text);
+    if (text) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+    const described = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(x => x && x !== msgId);
+    if (text) described.push(msgId);
+    if (described.length) el.setAttribute('aria-describedby', described.join(' '));
+    else el.removeAttribute('aria-describedby');
+}
+window.pfmSetFieldError = pfmSetFieldError;
+
+function pfmClearFieldErrors(root) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('.is-invalid').forEach(el => pfmSetFieldError(el, ''));
+    root.querySelectorAll('.pfm-form-error').forEach(el => { el.hidden = true; el.textContent = ''; });
+}
+window.pfmClearFieldErrors = pfmClearFieldErrors;
+
+// A save failed: put the server's field messages under their fields
+// (map: {server field: input id}) and the rest in the form's error line
+// (or a toast when the form has none). Focus goes to the first bad field.
+function pfmShowSaveError(form, err, map, what) {
+    const fields = (err && err.fields) || {};
+    // Not saved: what was typed is still unsaved.
+    if (form && form.matches && form.matches('[data-pfm-guard]')) form.dataset.pfmDirty = '1';
+    let first = null;
+    const rest = [];
+    Object.entries(fields).forEach(([f, msg]) => {
+        const el = map && map[f] ? document.getElementById(map[f]) : null;
+        if (el) { pfmSetFieldError(el, msg); first = first || el; } else rest.push(msg);
+    });
+    const reason = rest.length ? rest.join(' ') : (first ? '' : errText(err));
+    const line = form && form.querySelector('.pfm-form-error');
+    if (reason) {
+        const text = `Couldn't save ${what || 'this'}: ${reason.replace(/[.\s]+$/, '')}.`;
+        if (line) { line.textContent = text; line.hidden = false; } else notify(text, 'danger');
+    }
+    if (first) first.focus();
+    else if (line && !line.hidden) line.focus && line.focus();
+}
+window.pfmShowSaveError = pfmShowSaveError;
+
+// The rules a number field carries in its attributes.
+function _pfmNumRules(el) {
+    const ds = el.dataset || {};
+    const num = v => (v == null || v === '' ? null : Number(v));
+    return {
+        kind: ds.pfmNum || '',
+        required: el.required,
+        min: num(ds.min),
+        gt: num(ds.gt),
+        max: num(ds.max),
+        integer: ds.integer === '1',
+        threeDigits: ds.threeDigits || undefined,
+    };
+}
+
+// The text a number field shows (not its canonical value).
+let _pfmNativeValue = null;
+function pfmNumText(el) {
+    if (!el) return '';
+    return _pfmNativeValue ? _pfmNativeValue.get.call(el) : el.value;
+}
+window.pfmNumText = pfmNumText;
+
+// Give a number field a `value` that code can read with parseFloat: the
+// canonical "1234.5" for any typed form ("1.234,5", "1,234.50"), '' when
+// empty and 'NaN' when unreadable (never a guess). Setting `value` from
+// code shows it in the number-format setting. Idempotent.
+function pfmUpgradeNumInput(el) {
+    if (!el || el._pfmNum || typeof HTMLInputElement === 'undefined') return;
+    _pfmNativeValue = _pfmNativeValue || Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    const nat = _pfmNativeValue;
+    el._pfmNum = true;
+    Object.defineProperty(el, 'value', {
+        configurable: true,
+        get() {
+            const raw = nat.get.call(this);
+            const p = pfmParseNumber(raw, { threeDigits: this.dataset.threeDigits || undefined });
+            if (p.error === 'empty') return '';
+            return p.error ? 'NaN' : String(p.value);
+        },
+        set(v) {
+            const s = v == null ? '' : String(v);
+            // Code sets canonical numbers ("1234.5", 0.125): show them formatted.
+            if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s.trim()) && document.activeElement !== this) {
+                nat.set.call(this, pfmFormatNumberText(Number(s), { money: this.dataset.pfmNum === 'money' }));
+            } else {
+                nat.set.call(this, s);
+            }
+        },
+    });
+    // Show what is already there in the setting's format.
+    const now = nat.get.call(el);
+    if (now && /^[-+]?(\d+\.?\d*|\.\d+)$/.test(now)) el.value = now;
+}
+window.pfmUpgradeNumInput = pfmUpgradeNumInput;
+
+function pfmUpgradeNumInputs(root) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('input[data-pfm-num]').forEach(pfmUpgradeNumInput);
+}
+window.pfmUpgradeNumInputs = pfmUpgradeNumInputs;
+
+// Check one number or date field and show its message; true when it is fine.
+function pfmCheckField(el) {
+    if (!el) return true;
+    let msg = '';
+    // Fields with their own messages (the Wealth Simulator rates).
+    if (el.dataset && el.dataset.pfmOwnErrors === '1') return true;
+    if (el.matches('input[data-pfm-num]')) msg = pfmNumberIssue(pfmNumText(el), _pfmNumRules(el));
+    else if (el.matches('input[data-pfm-date]')) msg = pfmDateIssue(el.value, { required: el.required });
+    pfmSetFieldError(el, msg);
+    return !msg;
+}
+window.pfmCheckField = pfmCheckField;
+
+// Check every number and date field in `root`; focus the first bad one.
+// true when all are fine.
+function pfmCheckFields(root) {
+    if (!root || !root.querySelectorAll) return true;
+    let first = null;
+    root.querySelectorAll('input[data-pfm-num], input[data-pfm-date]').forEach(el => {
+        if (el.disabled || el.closest('[hidden]')) return;
+        if (!pfmCheckField(el)) first = first || el;
+    });
+    if (first) first.focus();
+    return !first;
+}
+window.pfmCheckFields = pfmCheckFields;
+
+// Saved: one "Added …"/"Saved …" toast, and the new or edited row (when
+// given) gets a short highlight and the focus on its first action.
+function pfmSaved(message, row) {
+    notify(message, 'success');
+    if (!row) return;
+    row.classList.remove('pfm-row-saved');
+    // Restart the animation when the same row is saved twice.
+    void row.offsetWidth;
+    row.classList.add('pfm-row-saved');
+    setTimeout(() => row.classList.remove('pfm-row-saved'), 2600);
+    // The row's own buttons (Edit) before a link in its name cell.
+    const action = row.matches('button, a, [tabindex]') ? row
+        : (row.querySelector('button:not([disabled])') || row.querySelector('a[href], [tabindex="0"]'));
+    if (action) action.focus({ preventScroll: false });
+    else { row.setAttribute('tabindex', '-1'); row.focus(); }
+}
+window.pfmSaved = pfmSaved;
+
+// Hide a modal and resolve once it is gone (Bootstrap then has given focus
+// back to its opener, so a later focus on a saved row sticks).
+function pfmHideModal(modalEl) {
+    return new Promise(resolve => {
+        if (!modalEl || typeof bootstrap === 'undefined' || !modalEl.classList.contains('show')) { resolve(); return; }
+        let done = false;
+        const finish = () => { if (!done) { done = true; resolve(); } };
+        modalEl.addEventListener('hidden.bs.modal', finish, { once: true });
+        // A modal that never finishes its transition still lets the save go on.
+        setTimeout(finish, 1500);
+        bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+    });
+}
+window.pfmHideModal = pfmHideModal;
+
+// ── Dirty forms ───────────────────────────────────────────────────────────
+// A form with data-pfm-guard is "dirty" after the user types in it until it
+// is saved or reset. Leaving the page, the app page or dismissing its modal
+// asks first.
+function pfmMarkClean(form) {
+    if (form && form.dataset) delete form.dataset.pfmDirty;
+}
+window.pfmMarkClean = pfmMarkClean;
+
+function _pfmVisible(el) {
+    return !!(el && (el.offsetParent || (el.getClientRects && el.getClientRects().length)));
+}
+
+// The dirty guarded forms inside `root` that are on screen.
+function pfmDirtyForms(root) {
+    const r = root || document;
+    if (!r.querySelectorAll) return [];
+    return Array.from(r.querySelectorAll('form[data-pfm-guard][data-pfm-dirty]')).filter(_pfmVisible);
+}
+window.pfmDirtyForms = pfmDirtyForms;
+
+function _pfmResetForm(form) {
+    if (!form) return;
+    form.reset();
+    pfmClearFieldErrors(form);
+    pfmMarkClean(form);
+}
+
+// Ask before a page change drops unsaved typing. Resolves true to go on.
+async function pfmConfirmLeave(root) {
+    const dirty = pfmDirtyForms(root);
+    if (!dirty.length) return true;
+    const ok = await confirmDialog({
+        title: 'Discard unsaved changes?',
+        message: 'You typed in a form and did not save it. Leaving this page discards what you typed.',
+        confirmLabel: 'Discard changes',
+        danger: true,
+    });
+    if (ok) dirty.forEach(_pfmResetForm);
+    return ok;
+}
+window.pfmConfirmLeave = pfmConfirmLeave;
+
+if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('DOMContentLoaded', () => pfmUpgradeNumInputs(document));
+    // Fields rendered later upgrade when first focused (before any typing).
+    document.addEventListener('focusin', e => {
+        const t = e.target;
+        if (t && t.matches && t.matches('input[data-pfm-num]')) pfmUpgradeNumInput(t);
+    });
+    // Leaving a number field: show what was read, in the setting's format,
+    // or the reason it can't be read.
+    document.addEventListener('focusout', e => {
+        const t = e.target;
+        if (!t || !t.matches) return;
+        // Going straight to a submit button: the save checks the field. A
+        // message shown now would push the button away under the pointer.
+        const toSubmit = e.relatedTarget && e.relatedTarget.matches && e.relatedTarget.matches('[type="submit"]');
+        if (toSubmit) return;
+        if (t.matches('input[data-pfm-num]')) {
+            pfmUpgradeNumInput(t);
+            const raw = pfmNumText(t);
+            if (pfmCheckField(t) && raw.trim() && _pfmNativeValue) {
+                const p = pfmParseNumber(raw, { threeDigits: t.dataset.threeDigits || undefined });
+                if (!p.error) _pfmNativeValue.set.call(t, pfmFormatNumberText(p.value, { money: t.dataset.pfmNum === 'money' }));
+            }
+        } else if (t.matches('input[data-pfm-date]') && t.value) {
+            pfmCheckField(t);
+        }
+    });
+    document.addEventListener('input', e => {
+        const t = e.target;
+        if (!t || !t.closest) return;
+        // Typing clears that field's message; the form becomes dirty.
+        if (t.classList && t.classList.contains('is-invalid')) pfmSetFieldError(t, '');
+        const form = t.closest('form[data-pfm-guard]');
+        if (form) form.dataset.pfmDirty = '1';
+    });
+    document.addEventListener('change', e => {
+        const form = e.target && e.target.closest && e.target.closest('form[data-pfm-guard]');
+        if (form && e.isTrusted) form.dataset.pfmDirty = '1';
+    });
+    document.addEventListener('reset', e => {
+        if (e.target && e.target.matches && e.target.matches('form')) {
+            const form = e.target;
+            pfmClearFieldErrors(form);
+            pfmMarkClean(form);
+            // The reset values land after this event: refresh the date hints then.
+            setTimeout(() => updateAllDateHints(form), 0);
+        }
+    }, true);
+    // Before any form's own submit handler: a bad number or date stops the
+    // save with its message next to the field.
+    document.addEventListener('submit', e => {
+        const form = e.target;
+        if (!form || !form.querySelectorAll) return;
+        // Forms that check every field themselves (so all messages show at
+        // once, selects included) call pfmCheckFields in their own handler.
+        if (form.hasAttribute('data-pfm-self-check')) return;
+        if (!pfmCheckFields(form)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            return;
+        }
+        // Sent: what was typed is no longer unsaved (a failed save shows its
+        // error in place, and typing again marks the form dirty again).
+        pfmMarkClean(form);
+    }, true);
+    if (typeof window.addEventListener === 'function') window.addEventListener('beforeunload', e => {
+        if (pfmDirtyForms(document).length) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
+
+    // ── Modals ────────────────────────────────────────────────────────────
+    // Open: focus the first field (not the dialog), remember the opener.
+    document.addEventListener('show.bs.modal', e => {
+        const m = e.target;
+        m._pfmOpener = document.activeElement;
+        m._pfmUserDismiss = false;
+        pfmUpgradeNumInputs(m);
+    });
+    document.addEventListener('shown.bs.modal', e => {
+        const m = e.target;
+        if (m.dataset.pfmNoAutofocus === '1') return;
+        // A dialog that already moved focus into itself keeps it.
+        if (m.contains(document.activeElement) && document.activeElement !== m) return;
+        // The first visible field (a login tab that is not shown is skipped).
+        const first = Array.from(m.querySelectorAll('.modal-body input:not([type=hidden]):not([disabled]):not([readonly]), .modal-body select:not([disabled]), .modal-body textarea:not([disabled])'))
+            .find(_pfmVisible);
+        if (first) first.focus();
+    });
+    // Dismissed by the user (×, Cancel, Escape, a click outside), not hidden
+    // by a save: a dirty form asks first, and an add form starts empty the
+    // next time it opens.
+    document.addEventListener('click', e => {
+        const m = e.target && e.target.closest && e.target.closest('.modal');
+        if (!m) return;
+        if (e.target === m || e.target.closest('[data-bs-dismiss="modal"]')) m._pfmUserDismiss = true;
+    }, true);
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        const m = document.querySelector('.modal.show');
+        if (m) m._pfmUserDismiss = true;
+    }, true);
+    document.addEventListener('hide.bs.modal', e => {
+        const m = e.target;
+        if (!m._pfmUserDismiss || m._pfmDiscardOk) return;
+        const dirty = Array.from(m.querySelectorAll('form[data-pfm-guard][data-pfm-dirty]'));
+        if (!dirty.length) return;
+        e.preventDefault();
+        m._pfmUserDismiss = false;
+        _pfmAskDiscardInModal(m, dirty);
+    });
+    document.addEventListener('hidden.bs.modal', e => {
+        const m = e.target;
+        if (m._pfmUserDismiss || m._pfmDiscardOk) {
+            m.querySelectorAll('form[data-pfm-reset]').forEach(_pfmResetForm);
+        }
+        const bar = m.querySelector('.pfm-discard-bar');
+        if (bar) bar.remove();
+        m._pfmUserDismiss = false;
+        m._pfmDiscardOk = false;
+        // Focus never drops to <body>.
+        if (document.activeElement === document.body || !document.activeElement) {
+            if (typeof _pfmReturnFocus === 'function') _pfmReturnFocus(m._pfmOpener);
+        }
+    });
+}
+
+// Inside a modal: "Discard what you typed?" with Discard / Keep editing,
+// instead of a second dialog on top of the first.
+function _pfmAskDiscardInModal(m, forms) {
+    const footer = m.querySelector('.modal-footer') || m.querySelector('.modal-content');
+    if (!footer) return;
+    let bar = m.querySelector('.pfm-discard-bar');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'pfm-discard-bar';
+        bar.setAttribute('role', 'alert');
+        bar.innerHTML = `<span>Discard what you typed?</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-pfm-keep>Keep editing</button>
+            <button type="button" class="btn btn-sm btn-danger" data-pfm-discard>Discard</button>`;
+        footer.insertAdjacentElement('beforebegin', bar);
+        bar.querySelector('[data-pfm-keep]').addEventListener('click', () => {
+            bar.remove();
+            const f = forms[0] && forms[0].querySelector('input, select, textarea');
+            if (f) f.focus();
+        });
+        bar.querySelector('[data-pfm-discard]').addEventListener('click', () => {
+            forms.forEach(_pfmResetForm);
+            m._pfmDiscardOk = true;
+            const inst = bootstrap.Modal.getInstance(m);
+            if (inst) inst.hide();
+        });
+    }
+    bar.querySelector('[data-pfm-keep]').focus();
+}
+
+// Focus never drops to <body> after a save re-renders or hides what had
+// it (a collapsed add form, a re-rendered list): it moves to the same
+// element again (same id), else to the closest part of the page that is
+// still there.
+const _pfmFocusTrail = { el: null, chain: [], disabled: null };
+if (typeof document !== 'undefined' && document.addEventListener && typeof MutationObserver !== 'undefined') {
+    document.addEventListener('focusin', e => {
+        const t = e.target;
+        if (!t || t === document.body) return;
+        _pfmFocusTrail.el = t;
+        _pfmFocusTrail.disabled = null;
+        const chain = [];
+        for (let p = t.parentElement; p && p !== document.body; p = p.parentElement) chain.push(p);
+        _pfmFocusTrail.chain = chain;
+    });
+    // A click elsewhere is the user's choice of focus, not a lost one.
+    document.addEventListener('pointerdown', () => { _pfmFocusTrail.el = null; _pfmFocusTrail.disabled = null; }, true);
+    document.addEventListener('DOMContentLoaded', () => {
+        let queued = false;
+        const check = () => {
+            queued = false;
+            const last = _pfmFocusTrail.el;
+            if (document.activeElement !== document.body || !last) return;
+            // An open modal handles its own focus (hidden.bs.modal above).
+            if (document.querySelector('.modal.show')) return;
+            if (last.closest && last.closest('.modal')) return;
+            if (last.isConnected && _pfmVisible(last)) {
+                // A save button disabled while it works loses focus; it gets
+                // it back when it is enabled again.
+                if (last.disabled) { _pfmFocusTrail.disabled = last; return; }
+                if (_pfmFocusTrail.disabled === last) { _pfmFocusTrail.disabled = null; last.focus({ preventScroll: true }); }
+                return;
+            }
+            const again = last.id ? document.getElementById(last.id) : null;
+            if (again && again !== last && _pfmVisible(again)) { again.focus({ preventScroll: true }); return; }
+            const near = _pfmFocusTrail.chain.find(p => p.isConnected && _pfmVisible(p));
+            if (!near) return;
+            const target = near.querySelector('button:not([disabled]), a[href], input:not([type=hidden]):not([disabled]), select, textarea, [tabindex="0"]');
+            if (target && _pfmVisible(target)) { target.focus({ preventScroll: true }); return; }
+            if (!near.hasAttribute('tabindex')) near.setAttribute('tabindex', '-1');
+            near.focus({ preventScroll: true });
+        };
+        new MutationObserver(() => {
+            if (queued) return;
+            queued = true;
+            setTimeout(check, 0);
+        }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style', 'disabled'] });
     });
 }

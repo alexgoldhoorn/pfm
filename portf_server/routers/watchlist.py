@@ -13,6 +13,7 @@ from portf_manager import market
 
 from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager, get_database
+from ..schemas.bounds import NonNegative
 from portf_manager.database import Database
 
 router = APIRouter()
@@ -37,7 +38,7 @@ class WatchlistAdd(BaseModel):
     symbol: str
     name: Optional[str] = None
     asset_type: Optional[str] = None
-    buy_below: Optional[float] = None
+    buy_below: Optional[NonNegative] = None
     notes: Optional[str] = None
 
 

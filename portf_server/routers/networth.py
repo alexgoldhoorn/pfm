@@ -21,6 +21,7 @@ from portf_manager.services import networth_history
 
 from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager, get_database
+from ..schemas.bounds import CalendarDate, Finite, Percent, PlanDate
 from ..settings import get_settings
 from .deposits import _enrich as _enrich_deposit
 from .portfolios import _get_fx_rate as _fx
@@ -40,21 +41,21 @@ async def _auth(
 class ManualAssetBody(BaseModel):
     name: str
     category: str = "other"
-    amount: float = 0.0
+    amount: Finite = 0.0
     currency: str = "EUR"
     is_liability: bool = False
     notes: Optional[str] = None
-    as_of: Optional[date] = None
+    as_of: Optional[CalendarDate] = None
 
 
 class ManualAssetUpdate(BaseModel):
     name: Optional[str] = None
     category: Optional[str] = None
-    amount: Optional[float] = None
+    amount: Optional[Finite] = None
     currency: Optional[str] = None
     is_liability: Optional[bool] = None
     notes: Optional[str] = None
-    as_of: Optional[date] = None
+    as_of: Optional[CalendarDate] = None
 
 
 _CF_INCOME_CATS = {"salary", "other_income"}
@@ -64,7 +65,7 @@ _CF_ALL_CATS = {"salary", "other_income", "mortgage", "loan", "rest"}
 class CashflowBody(BaseModel):
     label: str
     category: str
-    amount: float = 0.0
+    amount: Finite = 0.0
     currency: str = "EUR"
     notes: Optional[str] = None
 
@@ -130,15 +131,15 @@ def net_worth_eur(db: Database) -> float:
 
 class LoanBody(BaseModel):
     name: str
-    principal: float = Field(gt=0)
-    annual_rate_pct: float = Field(ge=0)
-    start_date: date
+    principal: Finite = Field(gt=0)
+    annual_rate_pct: Percent
+    start_date: PlanDate
     term_months: int = Field(gt=0)
     currency: str = "EUR"
     lender: Optional[str] = None
-    rate_as_of: Optional[date] = None
-    balance_as_of: Optional[float] = None
-    extra_payment_eur: float = 0.0
+    rate_as_of: Optional[CalendarDate] = None
+    balance_as_of: Optional[Finite] = None
+    extra_payment_eur: Finite = 0.0
     notes: Optional[str] = None
 
     def fields(self) -> dict:
@@ -157,15 +158,15 @@ class LoanUpdateBody(BaseModel):
     nullable one (lender, rate_as_of, balance_as_of, notes)."""
 
     name: Optional[str] = None
-    principal: Optional[float] = Field(default=None, gt=0)
-    annual_rate_pct: Optional[float] = Field(default=None, ge=0)
-    start_date: Optional[date] = None
+    principal: Optional[Finite] = Field(default=None, gt=0)
+    annual_rate_pct: Optional[Percent] = None
+    start_date: Optional[PlanDate] = None
     term_months: Optional[int] = Field(default=None, gt=0)
     currency: Optional[str] = None
     lender: Optional[str] = None
-    rate_as_of: Optional[date] = None
-    balance_as_of: Optional[float] = None
-    extra_payment_eur: Optional[float] = None
+    rate_as_of: Optional[CalendarDate] = None
+    balance_as_of: Optional[Finite] = None
+    extra_payment_eur: Optional[Finite] = None
     notes: Optional[str] = None
 
     def fields(self) -> dict:
@@ -332,18 +333,18 @@ def loan_what_if(
 
 
 class RatePeriodBody(BaseModel):
-    from_date: date
+    from_date: PlanDate
     annual_rate_pct: float = Field(ge=0, le=50)
-    balance_eur: Optional[float] = Field(default=None, ge=0)
+    balance_eur: Optional[Finite] = Field(default=None, ge=0)
     note: Optional[str] = None
 
 
 class RatePeriodUpdateBody(BaseModel):
     """Partial update: an omitted field stays, null clears balance_eur/note."""
 
-    from_date: Optional[date] = None
+    from_date: Optional[PlanDate] = None
     annual_rate_pct: Optional[float] = Field(default=None, ge=0, le=50)
-    balance_eur: Optional[float] = Field(default=None, ge=0)
+    balance_eur: Optional[Finite] = Field(default=None, ge=0)
     note: Optional[str] = None
 
 

@@ -100,6 +100,15 @@ listing priced in USD or GBP. `compute_positions` just adds `total_amount`, so:
 - **Thousands with no decimals**: `parsers/utils.py`'s `parse_european_number`
   and `parse_unsigned_amount` read a lone separator followed by groups of three
   as thousands (`"10.000"` = 10000, `"1.000.000"` = 1000000). Keep it that way.
+- **Numbers typed in the web client**: one parser, `pfmParseNumber`
+  (pfm_core.js). Both "." and "," present: the later one is the decimal. One
+  mark repeated: thousands. One mark once: a decimal, except a mark followed by
+  exactly three digits with 1–3 non-zero digits in front ("1.234", "1,234"):
+  that follows the user's number-format setting (decimal mark → decimal, group
+  mark → thousands) and is flagged as ambiguous when the setting uses neither
+  mark. Whole-euro balances (`parseEuroAmount`) read those as thousands
+  always, like `parse_european_number` above. Never `type="number"` for money
+  (it turned "12,50" into 1250) and never `parseFloat` on raw typed text.
 - **MyInvestor CSV**: semicolon-delimited, European numbers (comma decimal, dot
   thousands). `myinvestor_csv_parser.py` covers trades, dividends, deposits, fees
   and cash interest; LLM text import covers the rest.

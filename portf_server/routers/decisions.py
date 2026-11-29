@@ -21,6 +21,7 @@ from portf_manager.database import Database
 
 from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager, get_database
+from ..schemas.bounds import CalendarDate, NonNegative, PlanDate
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -32,25 +33,25 @@ Rating = Literal["good", "bad", "neutral", "unclear"]
 class DecisionCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
     action: Action
-    decided_on: Optional[date] = None
+    decided_on: Optional[CalendarDate] = None
     symbol: Optional[str] = None
     rationale: Optional[str] = None
     expectation: Optional[str] = None
-    review_on: Optional[date] = None
+    review_on: Optional[PlanDate] = None
     # None = the asset's latest stored price when a known symbol is given
-    price_at_decision: Optional[float] = None
+    price_at_decision: Optional[NonNegative] = None
     source: str = "web"
 
 
 class DecisionUpdate(BaseModel):
     title: Optional[str] = Field(None, min_length=1, max_length=200)
     action: Optional[Action] = None
-    decided_on: Optional[date] = None
+    decided_on: Optional[CalendarDate] = None
     symbol: Optional[str] = None
     rationale: Optional[str] = None
     expectation: Optional[str] = None
-    review_on: Optional[date] = None
-    price_at_decision: Optional[float] = None
+    review_on: Optional[PlanDate] = None
+    price_at_decision: Optional[NonNegative] = None
 
 
 class DecisionReview(BaseModel):

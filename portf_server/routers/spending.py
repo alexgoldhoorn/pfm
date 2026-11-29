@@ -60,6 +60,7 @@ from portf_manager.llm_client import get_llm_client
 from ..dependencies import get_database
 from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager
+from ..schemas.bounds import Finite, NonNegative
 from portf_manager.database import Database
 
 router = APIRouter()
@@ -193,8 +194,8 @@ class SpendingRuleBody(BaseModel):
     category: str
     portfolio_id: Optional[int] = None
     amount_sign: Optional[Literal["positive", "negative"]] = None
-    min_amount: Optional[float] = Field(default=None, ge=0)
-    max_amount: Optional[float] = Field(default=None, ge=0)
+    min_amount: Optional[NonNegative] = None
+    max_amount: Optional[NonNegative] = None
     priority: int = Field(default=100, ge=0, le=10000)
 
 
@@ -214,8 +215,8 @@ class SpendingRuleUpdateBody(BaseModel):
     category: Optional[str] = None
     portfolio_id: Optional[int] = None
     amount_sign: Optional[Literal["positive", "negative"]] = None
-    min_amount: Optional[float] = Field(default=None, ge=0)
-    max_amount: Optional[float] = Field(default=None, ge=0)
+    min_amount: Optional[NonNegative] = None
+    max_amount: Optional[NonNegative] = None
     priority: Optional[int] = Field(default=None, ge=0, le=10000)
 
 
@@ -224,8 +225,8 @@ class RulePreviewBody(BaseModel):
     category: Optional[str] = None
     portfolio_id: Optional[int] = None
     amount_sign: Optional[Literal["positive", "negative"]] = None
-    min_amount: Optional[float] = Field(default=None, ge=0)
-    max_amount: Optional[float] = Field(default=None, ge=0)
+    min_amount: Optional[NonNegative] = None
+    max_amount: Optional[NonNegative] = None
     only_uncategorized: bool = True
     exclude_ids: List[int] = []
 
@@ -930,7 +931,7 @@ class PlannedItemCreate(BaseModel):
 
     date: str
     description: str
-    amount: float
+    amount: Finite
     kind: str
     currency: str = "EUR"
     portfolio_id: Optional[int] = None
@@ -942,7 +943,7 @@ class PlannedItemUpdate(BaseModel):
 
     date: Optional[str] = None
     description: Optional[str] = None
-    amount: Optional[float] = None
+    amount: Optional[Finite] = None
     kind: Optional[str] = None
     currency: Optional[str] = None
     portfolio_id: Optional[int] = None

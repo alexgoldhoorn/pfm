@@ -171,10 +171,10 @@ test("forecastInputIssues: out-of-range rates and bad amounts are named; valid i
     assert.match(req.fcStocksAmount, /holdings did not load/);
 });
 
-test("forecastInputIssues: the rules match the number fields' min/max in index.html", () => {
+test("forecastInputIssues: the rules match the number fields' data-min/data-max in index.html", () => {
     for (const [id, r] of Object.entries(win.FORECAST_INPUT_RULES)) {
         if (r.kind !== "pct") continue;
-        const m = INDEX.match(new RegExp(`id="${id}"[^>]*min="(-?[\\d.]+)" max="(-?[\\d.]+)"`));
+        const m = INDEX.match(new RegExp(`id="${id}"[^>]*data-min="(-?[\\d.]+)" data-max="(-?[\\d.]+)"`));
         assert.ok(m, id);
         assert.equal(Number(m[1]), r.min, id);
         assert.equal(Number(m[2]), r.max, id);

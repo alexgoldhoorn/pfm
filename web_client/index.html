@@ -106,7 +106,7 @@
                         <div class="tab-pane fade" id="tabApiKey" role="tabpanel">
                             <form id="loginForm">
                                 <div class="mb-3">
-                                    <label for="apiKey" class="form-label">API Key</label>
+                                    <label for="apiKey" class="form-label">API key</label>
                                     <div class="input-group">
                                         <span class="input-group-text"><i class="bi bi-key"></i></span>
                                         <input type="password" class="form-control" id="apiKey" placeholder="Enter your API key" required>
@@ -939,20 +939,20 @@
                     <div class="row g-2 mb-3 align-items-center pfm-assets-filters">
                         <div class="col-6 col-sm-2 pfm-w-select">
                             <select class="form-select form-select-sm" id="assetTypeFilter">
-                                <option value="">All Asset Types</option>
+                                <option value="">All asset types</option>
                                 <option value="stock">Stock</option>
                                 <option value="bond">Bond</option>
                                 <option value="etf">ETF</option>
                                 <option value="index">Index fund</option>
                                 <option value="crypto">Cryptocurrency</option>
                                 <option value="commodity">Commodity</option>
-                                <option value="mutual_fund">Mutual Fund</option>
+                                <option value="mutual_fund">Mutual fund</option>
                                 <option value="cash">Cash</option>
                             </select>
                         </div>
                         <div class="col-6 col-sm-2 pfm-w-select">
                             <select class="form-select form-select-sm" id="assetPortfolioFilter">
-                                <option value="">All Brokers</option>
+                                <option value="">All brokers</option>
                             </select>
                         </div>
                         <div class="col-12 col-sm-3 position-relative pfm-w-search">
@@ -1055,10 +1055,10 @@
                                         <div class="border rounded p-3 mb-3" id="rebalanceCaps">
                                             <h2 class="h6 fw-semibold mb-2"><i class="bi bi-rulers me-2"></i>Caps <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="capsHelp"></i> <span class="small text-muted fw-normal" id="capsAsOf"></span></h2>
                                             <div id="capsBody"><p class="text-muted small mb-0"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</p></div>
-                                            <form id="capForm" class="row g-2 align-items-end mt-1">
+                                            <form id="capForm" class="row g-2 align-items-end mt-1" data-pfm-guard>
                                                 <div class="col-6 col-sm-3">
                                                     <label class="form-label small mb-1" for="capScope">Scope</label>
-                                                    <select class="form-select form-select-sm" id="capScope"><option value="symbol">symbol</option><option value="sector">sector</option><option value="asset_type">asset_type</option></select>
+                                                    <select class="form-select form-select-sm" id="capScope"><option value="symbol">Symbol</option><option value="sector">Sector</option><option value="asset_type">Asset type</option></select>
                                                 </div>
                                                 <div class="col-6 col-sm-3">
                                                     <label class="form-label small mb-1" for="capKey">Key</label>
@@ -1066,7 +1066,7 @@
                                                 </div>
                                                 <div class="col-4 col-sm-2">
                                                     <label class="form-label small mb-1" for="capMax">Max %</label>
-                                                    <input type="number" class="form-control form-control-sm" id="capMax" min="0.1" max="100" step="0.1">
+                                                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" data-gt="0" class="form-control form-control-sm" id="capMax" data-max="100" required>
                                                 </div>
                                                 <div class="col-8 col-sm-4">
                                                     <label class="form-label small mb-1" for="capNote">Note</label>
@@ -1110,7 +1110,7 @@
                                                     <div class="row g-2 mb-2">
                                                         <div class="col-6">
                                                             <label class="form-label small mb-1" for="rbpCashBudget">Cash budget (€)</label>
-                                                            <input type="number" class="form-control form-control-sm" id="rbpCashBudget" min="0" step="1" placeholder="none">
+                                                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" class="form-control form-control-sm" id="rbpCashBudget" data-min="0" placeholder="none">
                                                         </div>
                                                         <div class="col-6">
                                                             <label class="form-label small mb-1" for="rbpMaxTrades">Max trades</label>
@@ -1119,13 +1119,13 @@
                                                     </div>
                                                     <div class="mb-2">
                                                         <label class="form-label small mb-1" for="rbpMinTradeEur">Min trade (€)</label>
-                                                        <input type="number" class="form-control form-control-sm" id="rbpMinTradeEur" min="0" step="1" value="100">
+                                                        <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" class="form-control form-control-sm" id="rbpMinTradeEur" data-min="0" value="100">
                                                     </div>
                                                     <div class="mb-2">
                                                         <label class="form-label small mb-1" for="rbpMaxSellGainEur">Max sell gain (€, optional)
                                                             <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" title="Caps the total estimated realised gain from sells in the plan. Leave blank for no cap."></i>
                                                         </label>
-                                                        <input type="number" class="form-control form-control-sm" id="rbpMaxSellGainEur" min="0" step="1" placeholder="none">
+                                                        <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" class="form-control form-control-sm" id="rbpMaxSellGainEur" data-min="0" placeholder="none">
                                                     </div>
                                                     <div class="form-check form-switch mb-2">
                                                         <input class="form-check-input" type="checkbox" role="switch" id="rbpAllowSells" checked>
@@ -1192,7 +1192,7 @@
                                     <div class="col-12 col-sm-6 col-md-4">
                                         <label class="form-label small mb-1" for="neAmount">Amount to place (blank = all deployable)</label>
                                         <div class="input-group input-group-sm">
-                                            <input type="number" min="0" step="any" class="form-control" id="neAmount" placeholder="auto">
+                                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control" id="neAmount" placeholder="auto">
                                             <span class="input-group-text">€</span>
                                         </div>
                                     </div>
@@ -1208,18 +1208,18 @@
                                 <div id="neExtras"></div>
                                 <hr>
                                 <a class="small text-decoration-none" data-bs-toggle="collapse" href="#neSettingsForm" role="button" aria-expanded="false"><i class="bi bi-gear me-1"></i>Allocator settings</a>
-                                <form class="collapse mt-2" id="neSettingsForm">
+                                <form class="collapse mt-2" id="neSettingsForm" data-pfm-guard>
                                     <div class="row g-2">
-                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetBufMin">Buffer min (months)</label><input type="number" step="any" class="form-control form-control-sm" id="neSetBufMin" data-key="buffer_months_min"></div>
-                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetBufTarget">Buffer target</label><input type="number" step="any" class="form-control form-control-sm" id="neSetBufTarget" data-key="buffer_months_target"></div>
-                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetBufMax">Buffer max</label><input type="number" step="any" class="form-control form-control-sm" id="neSetBufMax" data-key="buffer_months_max"></div>
-                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetIva">IVA %</label><input type="number" step="any" class="form-control form-control-sm" id="neSetIva" data-key="iva_pct"></div>
-                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetIrpf">IRPF %</label><input type="number" step="any" class="form-control form-control-sm" id="neSetIrpf" data-key="irpf_pct"></div>
-                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetRet">Client retention %</label><input type="number" step="any" class="form-control form-control-sm" id="neSetRet" data-key="irpf_retention_pct"></div>
-                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetStock">Max single stock %</label><input type="number" step="any" class="form-control form-control-sm" id="neSetStock" data-key="max_single_stock_pct"></div>
-                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetMinLine">Min line €</label><input type="number" step="any" class="form-control form-control-sm" id="neSetMinLine" data-key="min_line_eur"></div>
+                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetBufMin">Buffer min (months)</label><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="num" class="form-control form-control-sm" id="neSetBufMin" data-key="buffer_months_min"></div>
+                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetBufTarget">Buffer target</label><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="num" class="form-control form-control-sm" id="neSetBufTarget" data-key="buffer_months_target"></div>
+                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetBufMax">Buffer max</label><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="num" class="form-control form-control-sm" id="neSetBufMax" data-key="buffer_months_max"></div>
+                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetIva">IVA %</label><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="neSetIva" data-key="iva_pct"></div>
+                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetIrpf">IRPF %</label><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="neSetIrpf" data-key="irpf_pct"></div>
+                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetRet">Client retention %</label><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="neSetRet" data-key="irpf_retention_pct"></div>
+                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetStock">Max single stock %</label><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="neSetStock" data-key="max_single_stock_pct"></div>
+                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetMinLine">Min line €</label><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" class="form-control form-control-sm" id="neSetMinLine" data-key="min_line_eur"></div>
                                         <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetMaxLines">Max lines per bucket</label><input type="number" step="1" class="form-control form-control-sm" id="neSetMaxLines" data-key="max_lines_per_bucket"></div>
-                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetTraspaso">Traspaso threshold (pp)</label><input type="number" step="any" class="form-control form-control-sm" id="neSetTraspaso" data-key="traspaso_threshold_pp"></div>
+                                        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="neSetTraspaso">Traspaso threshold (pp)</label><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="neSetTraspaso" data-key="traspaso_threshold_pp"></div>
                                     </div>
                                     <div class="mt-3">
                                         <div class="small fw-semibold mb-1">Work income merchants</div>
@@ -1260,7 +1260,7 @@
                                 </button>
                             </div>
                             <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addCashModal" title="Add a manual deposit or withdrawal">
-                                <i class="bi bi-cash-coin me-1"></i><span class="d-none d-sm-inline">Add Cash</span>
+                                <i class="bi bi-cash-coin me-1"></i><span class="d-none d-sm-inline">Add cash</span>
                             </button>
                             <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addTransactionModal" title="Add new transaction">
                                 <i class="bi bi-plus-lg me-1"></i><span class="d-none d-sm-inline">Add</span>
@@ -1272,7 +1272,7 @@
                     <div class="row g-2 mb-3">
                         <div class="col-12 col-sm-6 col-md-3">
                             <select class="form-select form-select-sm" id="txPortfolioFilter">
-                                <option value="">All Portfolios</option>
+                                <option value="">All portfolios</option>
                             </select>
                         </div>
                         <div class="col-12 col-sm-6 col-md-3 position-relative">
@@ -1281,12 +1281,12 @@
                         </div>
                         <div class="col-6 col-md-2">
                             <select class="form-select form-select-sm" id="transactionTypeFilter">
-                                <option value="">All Types</option>
+                                <option value="">All types</option>
                                 <option value="buy">Buy</option>
                                 <option value="sell">Sell</option>
                                 <option value="dividend">Dividend</option>
                                 <option value="interest">Interest</option>
-                                <option value="split">Stock Split</option>
+                                <option value="split">Stock split</option>
                                 <option value="Deposit">Deposit (cash)</option>
                                 <option value="Withdrawal">Withdrawal (cash)</option>
                             </select>
@@ -1693,7 +1693,7 @@
                             <i class="bi bi-plus-lg me-2"></i>Add to Watchlist
                         </div>
                         <div class="card-body">
-                            <form id="addWatchlistForm" class="row g-2 align-items-end">
+                            <form id="addWatchlistForm" class="row g-2 align-items-end" data-pfm-guard>
                                 <div class="col-6 col-sm-3 col-md-2 position-relative">
                                     <label for="addWatchlistSymbol" class="form-label small mb-1">Symbol *</label>
                                     <input type="text" class="form-control form-control-sm" id="addWatchlistSymbol" autocomplete="off" placeholder="e.g. AAPL" required>
@@ -1701,7 +1701,7 @@
                                 </div>
                                 <div class="col-6 col-sm-3 col-md-2">
                                     <label for="addWatchlistBuyBelow" class="form-label small mb-1">Buy below</label>
-                                    <input type="number" step="any" class="form-control form-control-sm" id="addWatchlistBuyBelow" placeholder="0.00">
+                                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="price" class="form-control form-control-sm" id="addWatchlistBuyBelow" placeholder="0.00">
                                 </div>
                                 <div class="col-12 col-sm-4 col-md-5">
                                     <label for="addWatchlistNotes" class="form-label small mb-1">Notes</label>
@@ -1721,7 +1721,7 @@
                     <div class="row g-2 mb-3">
                         <div class="col-12 col-sm-4">
                             <select class="form-select form-select-sm" id="watchlistTypeFilter">
-                                <option value="all">All Asset Types</option>
+                                <option value="all">All asset types</option>
                             </select>
                         </div>
                     </div>
@@ -1784,14 +1784,14 @@
                             <i class="bi bi-plus-lg me-2"></i>New goal
                         </div>
                         <div class="card-body">
-                            <form id="addGoalForm" class="row g-2 align-items-end">
+                            <form id="addGoalForm" class="row g-2 align-items-end" data-pfm-guard>
                                 <div class="col-12 col-sm-6 col-md-3">
                                     <label for="addGoalName" class="form-label small mb-1">Name *</label>
                                     <input type="text" class="form-control form-control-sm" id="addGoalName" placeholder="e.g. Retire at 60" required>
                                 </div>
                                 <div class="col-6 col-sm-3 col-md-2">
                                     <label for="addGoalTarget" class="form-label small mb-1">Target € *</label>
-                                    <input type="number" step="any" min="0" class="form-control form-control-sm" id="addGoalTarget" placeholder="100000" required>
+                                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm" id="addGoalTarget" placeholder="100000" required>
                                 </div>
                                 <div class="col-6 col-sm-3 col-md-2">
                                     <label for="addGoalDate" class="form-label small mb-1">Target date *</label>
@@ -1799,11 +1799,11 @@
                                 </div>
                                 <div class="col-6 col-sm-4 col-md-2">
                                     <label for="addGoalMonthly" class="form-label small mb-1">Monthly € *</label>
-                                    <input type="number" step="any" min="0" class="form-control form-control-sm" id="addGoalMonthly" placeholder="500" required>
+                                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm" id="addGoalMonthly" placeholder="500" required>
                                 </div>
                                 <div class="col-6 col-sm-3 col-md-2">
                                     <label for="addGoalReturn" class="form-label small mb-1">Return % *</label>
-                                    <input type="number" step="any" class="form-control form-control-sm" id="addGoalReturn" value="6" required>
+                                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="addGoalReturn" value="6" required>
                                 </div>
                                 <div class="col-12 col-sm-5 col-md-1">
                                     <button type="submit" class="btn btn-sm btn-primary w-100" id="addGoalBtn">
@@ -1847,7 +1847,7 @@
                         </div>
                         <div class="collapse" id="addDecisionCollapse">
                             <div class="card-body">
-                                <form id="addDecisionForm" class="row g-2">
+                                <form id="addDecisionForm" class="row g-2" data-pfm-guard>
                                     <div class="col-12 col-md-6">
                                         <label class="form-label small mb-1" for="addDecisionTitle">Title *</label>
                                         <input type="text" class="form-control form-control-sm" id="addDecisionTitle" maxlength="200" placeholder="e.g. Buy more of the world ETF" required>
@@ -1993,11 +1993,11 @@
                                     </table>
                                 </div>
                                 <div class="collapse" id="lmPeriodWrap">
-                                <form id="lmPeriodForm" class="row g-2 align-items-end">
+                                <form id="lmPeriodForm" class="row g-2 align-items-end" data-pfm-guard>
                                     <input type="hidden" id="lmPeriodId">
                                     <div class="col-6 col-md-3 pfm-w-date"><label class="form-label small mb-0" for="lmPeriodFrom">Applies from</label><input type="date" class="form-control form-control-sm" id="lmPeriodFrom" required></div>
-                                    <div class="col-6 col-md-2 pfm-w-pct"><label class="form-label small mb-0" for="lmPeriodRate">Rate %</label><input type="number" step="any" min="0" max="50" class="form-control form-control-sm" id="lmPeriodRate" required></div>
-                                    <div class="col-6 col-md-3 pfm-w-amount"><label class="form-label small mb-0" for="lmPeriodBalance">Balance then (optional)</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="lmPeriodBalance"></div>
+                                    <div class="col-6 col-md-2 pfm-w-pct"><label class="form-label small mb-0" for="lmPeriodRate">Rate %</label><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" data-min="0" data-max="50" class="form-control form-control-sm" id="lmPeriodRate" required></div>
+                                    <div class="col-6 col-md-3 pfm-w-amount"><label class="form-label small mb-0" for="lmPeriodBalance">Balance then (optional)</label><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm" id="lmPeriodBalance"></div>
                                     <div class="col-6 col-md-4 pfm-w-search"><label class="form-label small mb-0" for="lmPeriodNote">Note</label><input class="form-control form-control-sm" id="lmPeriodNote" placeholder="e.g. fixed rate"></div>
                                     <div class="col-12 d-flex gap-2 flex-wrap">
                                         <button type="submit" class="btn btn-sm btn-primary" id="lmPeriodSubmit">Add period</button>
@@ -2031,7 +2031,7 @@
                                 <div class="row g-2 mb-3">
                                     <div class="col-6 col-md-3 pfm-w-amount">
                                         <label class="form-label small mb-0" for="lmWiLump">Lump sum (€)</label>
-                                        <input type="number" class="form-control form-control-sm" id="lmWiLump" min="0" step="100" placeholder="0">
+                                        <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" class="form-control form-control-sm" id="lmWiLump" data-min="0" placeholder="0">
                                     </div>
                                     <div class="col-6 col-md-3 pfm-w-date">
                                         <label class="form-label small mb-0" for="lmWiDate">Paid on</label>
@@ -2039,7 +2039,7 @@
                                     </div>
                                     <div class="col-6 col-md-3 pfm-w-amount">
                                         <label class="form-label small mb-0" for="lmWiExtra">Extra per month (€)</label>
-                                        <input type="number" class="form-control form-control-sm" id="lmWiExtra" min="0" step="10" placeholder="0">
+                                        <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" class="form-control form-control-sm" id="lmWiExtra" data-min="0" placeholder="0">
                                     </div>
                                     <div class="col-6 col-md-3 pfm-w-select">
                                         <label class="form-label small mb-0" for="lmWiMode">Use it to</label>
@@ -2050,18 +2050,18 @@
                                     </div>
                                     <div class="col-12 col-md-6 pfm-w-search">
                                         <label class="form-label small mb-0" for="lmWiReturn">Compare with investing it at (% a year, optional)</label>
-                                        <input type="number" class="form-control form-control-sm" id="lmWiReturn" min="-50" max="50" step="0.5" placeholder="e.g. 5">
+                                        <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="lmWiReturn" data-min="-50" data-max="50" placeholder="e.g. 5">
                                     </div>
                                 </div>
                                 <div class="fw-semibold small mb-1">Or: the rate changes <span class="fw-normal text-muted">(shown on its own; clear these to use the options above)</span></div>
                                 <div class="row g-2 mb-3">
                                     <div class="col-6 col-md-3 pfm-w-pct">
                                         <label class="form-label small mb-0" for="lmWiNewRate">New rate (%)</label>
-                                        <input type="number" class="form-control form-control-sm" id="lmWiNewRate" min="0" max="100" step="0.05" placeholder="e.g. 4">
+                                        <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="lmWiNewRate" data-min="0" data-max="100" placeholder="e.g. 4">
                                     </div>
                                     <div class="col-6 col-md-3 pfm-w-pct">
                                         <label class="form-label small mb-0" for="lmWiRatePts">or change in points</label>
-                                        <input type="number" class="form-control form-control-sm" id="lmWiRatePts" min="-50" max="50" step="0.05" placeholder="e.g. 1">
+                                        <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="lmWiRatePts" data-min="-50" data-max="50" placeholder="e.g. 1">
                                     </div>
                                     <div class="col-6 col-md-3 pfm-w-date">
                                         <label class="form-label small mb-0" for="lmWiRateFrom">From</label>
@@ -2301,7 +2301,7 @@
                                         <select class="form-select form-select-sm w-auto" id="phPortfolioSelect">
                                             <option value="">All portfolios</option>
                                         </select>
-                                        <button class="btn btn-primary btn-sm" id="phRunBtn"><i class="bi bi-play-fill me-1"></i>Run Analysis</button>
+                                        <button class="btn btn-primary btn-sm" id="phRunBtn"><i class="bi bi-play-fill me-1"></i>Run analysis</button>
                                     </div>
                                 </div>
                                 <!-- Loading state -->
@@ -2412,27 +2412,27 @@
                                                 </div>
                                                 <div class="col-sm-4" data-method="pe">
                                                     <label for="rvEps" class="form-label small mb-1">EPS</label>
-                                                    <input type="number" step="0.01" class="form-control form-control-sm" id="rvEps">
+                                                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="price" class="form-control form-control-sm" id="rvEps">
                                                 </div>
                                                 <div class="col-sm-4" data-method="pe">
                                                     <label for="rvTargetPe" class="form-label small mb-1">Target P/E</label>
-                                                    <input type="number" step="0.1" class="form-control form-control-sm" id="rvTargetPe">
+                                                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="num" class="form-control form-control-sm" id="rvTargetPe">
                                                 </div>
                                                 <div class="col-sm-4" data-method="dividend_yield" style="display:none;">
                                                     <label for="rvDiv" class="form-label small mb-1">Annual dividend</label>
-                                                    <input type="number" step="0.01" class="form-control form-control-sm" id="rvDiv">
+                                                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="price" class="form-control form-control-sm" id="rvDiv">
                                                 </div>
                                                 <div class="col-sm-4" data-method="dividend_yield" style="display:none;">
                                                     <label for="rvTargetYield" class="form-label small mb-1">Target yield %</label>
-                                                    <input type="number" step="0.1" class="form-control form-control-sm" id="rvTargetYield">
+                                                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="rvTargetYield">
                                                 </div>
                                                 <div class="col-sm-4">
                                                     <label for="rvMos" class="form-label small mb-1">Margin of safety %</label>
-                                                    <input type="number" step="1" class="form-control form-control-sm" id="rvMos" value="20">
+                                                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="rvMos" value="20">
                                                 </div>
                                                 <div class="col-sm-4">
                                                     <label for="rvPremium" class="form-label small mb-1">Take-profit premium %</label>
-                                                    <input type="number" step="1" class="form-control form-control-sm" id="rvPremium" value="20">
+                                                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="rvPremium" value="20">
                                                 </div>
                                             </div>
                                             <div class="row g-2 mt-2 text-center">
@@ -2476,11 +2476,11 @@
                                                     <div class="d-flex align-items-end gap-2 mb-2 flex-wrap">
                                                         <div>
                                                             <label for="rsSellQty" class="form-label small mb-1">Shares to sell</label>
-                                                            <input type="number" step="any" class="form-control form-control-sm" id="rsSellQty" style="max-width:130px;">
+                                                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="qty" class="form-control form-control-sm" id="rsSellQty" style="max-width:130px;">
                                                         </div>
                                                         <div>
                                                             <label for="rsSellPct" class="form-label small mb-1">or % of position</label>
-                                                            <input type="number" step="any" class="form-control form-control-sm" id="rsSellPct" style="max-width:110px;" placeholder="e.g. 25">
+                                                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="rsSellPct" style="max-width:110px;" placeholder="e.g. 25">
                                                         </div>
                                                     </div>
                                                     <div class="border rounded p-2 small" id="rsSellResult"><span class="text-muted">Enter a quantity or % to see proceeds and gain/loss.</span></div>
@@ -2623,7 +2623,7 @@
                                             </div>
                                             <div class="col-5 pfm-w-pct">
                                                 <div class="input-group input-group-sm">
-                                                    <input type="number" class="form-control" id="fcCashRate" value="1.5" min="0" max="15" step="0.1">
+                                                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-own-errors="1" data-pfm-num="pct" class="form-control" id="fcCashRate" data-min="0" data-max="15" value="1.5">
                                                     <span class="input-group-text">%</span>
                                                 </div>
                                             </div>
@@ -2643,7 +2643,7 @@
                                             </div>
                                             <div class="col-5 pfm-w-pct">
                                                 <div class="input-group input-group-sm">
-                                                    <input type="number" class="form-control" id="fcStocksRate" value="8.0" min="-5" max="40" step="0.1">
+                                                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-own-errors="1" data-pfm-num="pct" class="form-control" id="fcStocksRate" data-min="-5" data-max="40" value="8.0">
                                                     <span class="input-group-text">%</span>
                                                 </div>
                                             </div>
@@ -2652,7 +2652,7 @@
                                             <div class="d-flex align-items-center gap-1">
                                                 <label class="form-text mb-0" for="fcStocksVol">Volatility</label>
                                                 <div class="input-group input-group-sm" style="width:90px;">
-                                                    <input type="number" class="form-control" id="fcStocksVol" value="16" min="0" max="100" step="1">
+                                                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-own-errors="1" data-pfm-num="pct" class="form-control" id="fcStocksVol" data-min="0" data-max="100" value="16">
                                                     <span class="input-group-text">%</span>
                                                 </div>
                                             </div>
@@ -2696,7 +2696,7 @@
                                             </div>
                                             <div class="col-5 pfm-w-pct">
                                                 <div class="input-group input-group-sm">
-                                                    <input type="number" class="form-control" id="fcBondsRate" value="4.0" min="-2" max="15" step="0.1">
+                                                    <input type="text" inputmode="decimal" autocomplete="off" data-pfm-own-errors="1" data-pfm-num="pct" class="form-control" id="fcBondsRate" data-min="-2" data-max="15" value="4.0">
                                                     <span class="input-group-text">%</span>
                                                 </div>
                                             </div>
@@ -2724,7 +2724,7 @@
                                     <div class="mb-3">
                                         <label for="fcMortgageRate" class="form-label small">Interest rate (%)</label>
                                         <div class="input-group input-group-sm pfm-w-pct">
-                                            <input type="number" class="form-control" id="fcMortgageRate" value="3.5" min="0" max="10" step="0.1">
+                                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-own-errors="1" data-pfm-num="pct" class="form-control" id="fcMortgageRate" data-min="0" data-max="10" value="3.5">
                                             <span class="input-group-text">%</span>
                                         </div>
                                     </div>
@@ -3176,10 +3176,10 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 </div>
                                 <div class="card-body">
                                     <!-- Add booking form -->
-                                    <form id="addBookingForm" class="row g-2 align-items-end mb-3">
+                                    <form id="addBookingForm" class="row g-2 align-items-end mb-3" data-pfm-guard novalidate data-pfm-self-check>
                                         <div class="col-6 col-sm-3 col-md-2">
                                             <label for="addBookingDate" class="form-label small mb-1">Date</label>
-                                            <input type="date" class="form-control form-control-sm" id="addBookingDate" required>
+                                            <input type="date" class="form-control form-control-sm" id="addBookingDate" data-pfm-date required>
                                         </div>
                                         <div class="col-6 col-sm-3 col-md-2">
                                             <label for="addBookingAction" class="form-label small mb-1">Type</label>
@@ -3190,16 +3190,16 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                         </div>
                                         <div class="col-6 col-sm-3 col-md-2">
                                             <label for="addBookingAmount" class="form-label small mb-1">Amount</label>
-                                            <input type="number" class="form-control form-control-sm" id="addBookingAmount" min="0.01" step="0.01" placeholder="0.00" required>
+                                            <input type="text" inputmode="decimal" autocomplete="off" data-gt="0" data-pfm-num="money" class="form-control form-control-sm" id="addBookingAmount" placeholder="0.00" required>
                                         </div>
                                         <div class="col-4 col-sm-2 col-md-1">
                                             <label for="addBookingCurrency" class="form-label small mb-1">Currency</label>
-                                            <input type="text" class="form-control form-control-sm" id="addBookingCurrency" value="EUR" maxlength="3">
+                                            <input type="text" class="form-control form-control-sm" id="addBookingCurrency" value="EUR" maxlength="3" autocomplete="off">
                                         </div>
                                         <div class="col-8 col-sm-4 col-md-3">
-                                            <label for="addBookingPortfolio" class="form-label small mb-1">Portfolio</label>
-                                            <select class="form-select form-select-sm" id="addBookingPortfolio">
-                                                <option value="">— None —</option>
+                                            <label for="addBookingPortfolio" class="form-label small mb-1">Broker</label>
+                                            <select class="form-select form-select-sm" id="addBookingPortfolio" required>
+                                                <option value="">Select broker</option>
                                             </select>
                                         </div>
                                         <div class="col-6 col-sm-2 col-md-2">
@@ -3207,6 +3207,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                                 <i class="bi bi-plus-lg me-1"></i>Add
                                             </button>
                                         </div>
+                                        <div class="col-12 pfm-form-error" role="alert" tabindex="-1" hidden></div>
                                     </form>
                                     <!-- Bookings table -->
                                     <div id="ioBookingsTable" class="table-responsive" style="max-height:300px;">
@@ -3677,7 +3678,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                     <div class="d-flex gap-1">
                                         <button type="button" class="btn btn-sm btn-outline-danger" id="spAmountSignNegative" title="Expenses only">&minus;</button>
                                         <button type="button" class="btn btn-sm btn-outline-success" id="spAmountSignPositive" title="Income only">+</button>
-                                        <input type="number" min="0" step="0.01" class="form-control form-control-sm" id="spMinAbsAmount" placeholder="&ge; amount">
+                                        <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm" id="spMinAbsAmount" placeholder="&ge; amount">
                                     </div>
                                 </div>
                             </div>
@@ -3789,7 +3790,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 <div class="small text-muted px-3 py-2 border-bottom"><strong>Essentiality</strong> of a spending category: <em>fixed</em> is contractual (mortgage, insurance, school), <em>flexible</em> is needed but can be reduced (groceries, energy), <em>optional</em> can stop (restaurants, subscriptions). It guides the AI Chat's "what to cut first" answers.</div>
                                 <div id="spCategoriesList" class="list-group list-group-flush"></div>
                                 <div class="card-body border-top">
-                                    <form id="spCategoryAddForm" class="row g-2 align-items-end">
+                                    <form id="spCategoryAddForm" class="row g-2 align-items-end" data-pfm-guard>
                                         <div class="col-5 col-sm-5">
                                             <label for="spCategoryNameInput" class="form-label small mb-1">New category name</label>
                                             <input class="form-control form-control-sm" id="spCategoryNameInput" placeholder="e.g. Vacation" required>
@@ -3816,7 +3817,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                     </table>
                                 </div>
                                 <div class="card-body border-top">
-                                    <form id="spRuleAddForm" class="row g-2 align-items-end">
+                                    <form id="spRuleAddForm" class="row g-2 align-items-end" data-pfm-guard>
                                         <div class="col-12 col-sm-4">
                                             <label class="form-label small mb-1" for="spRulePattern">Pattern (in description or merchant)</label>
                                             <input class="form-control form-control-sm" id="spRulePattern" placeholder="e.g. MERCADONA" required>
@@ -3847,11 +3848,11 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                         </div>
                                         <div class="col-6 col-sm-2">
                                             <label class="form-label small mb-1" for="spRuleMin">Min amount</label>
-                                            <input type="number" min="0" step="0.01" class="form-control form-control-sm" id="spRuleMin">
+                                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm" id="spRuleMin">
                                         </div>
                                         <div class="col-6 col-sm-2">
                                             <label class="form-label small mb-1" for="spRuleMax">Max amount</label>
-                                            <input type="number" min="0" step="0.01" class="form-control form-control-sm" id="spRuleMax">
+                                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm" id="spRuleMax">
                                         </div>
                                     </form>
                                     <div id="spRulePreview" class="small text-muted mt-2" aria-live="polite"></div>
@@ -3865,7 +3866,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 </div>
                                 <ul class="list-group list-group-flush" id="spOwnList"><li class="list-group-item text-muted small py-2">Nothing here yet.</li></ul>
                                 <div class="card-body border-top">
-                                    <form id="spOwnForm" class="row g-2 align-items-end">
+                                    <form id="spOwnForm" class="row g-2 align-items-end" data-pfm-guard>
                                         <div class="col-12 col-sm-8">
                                             <label class="form-label small mb-1" for="spOwnInput">Name or label as the bank prints it</label>
                                             <input class="form-control form-control-sm" id="spOwnInput" placeholder="e.g. SAM SAMPLE" autocomplete="off" required>
@@ -4317,7 +4318,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 </div>
                                 <div class="collapse" id="nwAddWrap">
                                     <div class="card-body border-top">
-                                        <form id="nwAddForm" class="row g-2 align-items-end">
+                                        <form id="nwAddForm" class="row g-2 align-items-end" data-pfm-guard>
                                             <div class="col-12 col-md-4">
                                                 <label for="nwName" class="form-label small mb-1">Name *</label>
                                                 <input class="form-control form-control-sm" id="nwName" placeholder="e.g. Emergency fund, Flat, Mortgage" required>
@@ -4346,7 +4347,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             </div>
                                             <div class="col-6 col-md-2">
                                                 <label for="nwAmount" class="form-label small mb-1">Amount</label>
-                                                <input type="number" step="any" class="form-control form-control-sm" id="nwAmount" placeholder="0.00" required>
+                                                <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" class="form-control form-control-sm" id="nwAmount" placeholder="0.00" required>
                                             </div>
                                             <div class="col-6 col-md-2">
                                                 <label for="nwCurrency" class="form-label small mb-1">Currency</label>
@@ -4388,14 +4389,14 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 </div>
                                 <div class="collapse" id="nwLoanFormWrap">
                                     <div class="card-body border-top">
-                                        <form id="nwLoanForm" class="row g-2">
+                                        <form id="nwLoanForm" class="row g-2" data-pfm-guard>
                                             <input type="hidden" id="nwLoanId">
                                             <div class="col-12 col-md-3"><label for="nwLoanName" class="form-label small mb-1">Name *</label><input class="form-control form-control-sm" id="nwLoanName" required></div>
-                                            <div class="col-6 col-md-2"><label for="nwLoanPrincipal" class="form-label small mb-1">Principal *</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="nwLoanPrincipal" required></div>
-                                            <div class="col-6 col-md-2"><label for="nwLoanRate" class="form-label small mb-1">Rate % *</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="nwLoanRate" required></div>
+                                            <div class="col-6 col-md-2"><label for="nwLoanPrincipal" class="form-label small mb-1">Principal *</label><input type="text" inputmode="decimal" autocomplete="off" data-gt="0" data-pfm-num="money" class="form-control form-control-sm" id="nwLoanPrincipal" required></div>
+                                            <div class="col-6 col-md-2"><label for="nwLoanRate" class="form-label small mb-1">Rate % *</label><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" data-min="0" class="form-control form-control-sm" id="nwLoanRate" required></div>
                                             <div class="col-6 col-md-2"><label for="nwLoanStart" class="form-label small mb-1">Start date *</label><input type="date" class="form-control form-control-sm" id="nwLoanStart" required></div>
                                             <div class="col-6 col-md-1"><label for="nwLoanTerm" class="form-label small mb-1">Months *</label><input type="number" min="1" class="form-control form-control-sm" id="nwLoanTerm" required></div>
-                                            <div class="col-12 col-md-2"><label for="nwLoanExtra" class="form-label small mb-1">Extra / month</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="nwLoanExtra" value="0"></div>
+                                            <div class="col-12 col-md-2"><label for="nwLoanExtra" class="form-label small mb-1">Extra / month</label><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm" id="nwLoanExtra" value="0"></div>
                                             <div class="col-12 col-md-3"><label for="nwLoanLender" class="form-label small mb-1">Lender</label><input class="form-control form-control-sm" id="nwLoanLender" placeholder="Optional"></div>
                                             <div class="col-12 col-md-5"><label for="nwLoanNotes" class="form-label small mb-1">Notes</label><input class="form-control form-control-sm" id="nwLoanNotes" placeholder="Optional"></div>
                                             <div class="col-12 col-md-4"><label for="nwLoanDetectCategory" class="form-label small mb-1">Bank category</label>
@@ -4407,7 +4408,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             <div class="collapse" id="nwLoanRateRow">
                                                 <div class="row g-2">
                                                     <div class="col-6 col-md-3"><label for="nwLoanRateAsOf" class="form-label small mb-1">Rate changed on</label><input type="date" class="form-control form-control-sm" id="nwLoanRateAsOf"></div>
-                                                    <div class="col-6 col-md-3"><label for="nwLoanBalanceAsOf" class="form-label small mb-1">Balance on that date</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="nwLoanBalanceAsOf"></div>
+                                                    <div class="col-6 col-md-3"><label for="nwLoanBalanceAsOf" class="form-label small mb-1">Balance on that date</label><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm" id="nwLoanBalanceAsOf"></div>
                                                 </div>
                                             </div>
                                             <div class="col-12 d-flex gap-2 flex-wrap align-items-center">
@@ -4439,7 +4440,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 </div>
                                 <div class="collapse" id="nwValFormWrap">
                                     <div class="card-body border-top">
-                                        <form id="nwValuationForm" class="row g-2 align-items-end">
+                                        <form id="nwValuationForm" class="row g-2 align-items-end" data-pfm-guard>
                                             <div class="col-12 col-md-4"><label for="nwValPortfolio" class="form-label small mb-1">Broker</label><select class="form-select form-select-sm" id="nwValPortfolio"></select></div>
                                             <div class="col-6 col-md-2"><label for="nwValProvider" class="form-label small mb-1">Provider</label><input class="form-control form-control-sm" id="nwValProvider" value="indexa" disabled></div>
                                             <div class="col-6 col-md-3"><label for="nwValAccountRef" class="form-label small mb-1">Account reference *</label><input class="form-control form-control-sm" id="nwValAccountRef" required></div>
@@ -4493,14 +4494,14 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 <!-- Add deposit form -->
                                 <div class="collapse" id="depFormWrap">
                                 <div class="card-body border-top">
-                                    <form id="nwDepositForm" class="row g-2 align-items-end">
+                                    <form id="nwDepositForm" class="row g-2 align-items-end" data-pfm-guard>
                                         <div class="col-12 col-sm-4">
                                             <label for="depName" class="form-label small mb-1">Name *</label>
                                             <input class="form-control form-control-sm" id="depName" placeholder="e.g. Superdepósito 1 mes" required>
                                         </div>
                                         <div class="col-6 col-sm-2">
                                             <label for="depPrincipal" class="form-label small mb-1">Principal *</label>
-                                            <input type="number" step="any" class="form-control form-control-sm" id="depPrincipal" placeholder="5000" required>
+                                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" class="form-control form-control-sm" id="depPrincipal" placeholder="5000" required>
                                         </div>
                                         <div class="col-6 col-sm-1">
                                             <label for="depCurrency" class="form-label small mb-1">Currency</label>
@@ -4508,7 +4509,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                         </div>
                                         <div class="col-6 col-sm-1">
                                             <label for="depRate" class="form-label small mb-1">Rate % *</label>
-                                            <input type="number" step="any" class="form-control form-control-sm" id="depRate" placeholder="4.0" required>
+                                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="depRate" placeholder="4.0" required>
                                         </div>
                                         <div class="col-6 col-sm-2">
                                             <label for="depStart" class="form-label small mb-1">Start date *</label>
@@ -4637,7 +4638,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 <!-- Add form -->
                                 <div class="collapse" id="cfFormWrap">
                                 <div class="card-body border-top">
-                                    <form id="cfAddForm" class="row g-2 align-items-end">
+                                    <form id="cfAddForm" class="row g-2 align-items-end" data-pfm-guard>
                                         <div class="col-12 col-sm-3">
                                             <label for="cfLabel" class="form-label small mb-1">Label *</label>
                                             <input class="form-control form-control-sm" id="cfLabel" placeholder="e.g. Salary, Mortgage payment" required>
@@ -4658,7 +4659,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                         </div>
                                         <div class="col-6 col-sm-2">
                                             <label for="cfAmount" class="form-label small mb-1">Amount / month *</label>
-                                            <input type="number" step="any" class="form-control form-control-sm" id="cfAmount" placeholder="0.00" required>
+                                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" class="form-control form-control-sm" id="cfAmount" placeholder="0.00" required>
                                         </div>
                                         <div class="col-4 col-sm-1">
                                             <label for="cfCurrency" class="form-label small mb-1">Currency</label>
@@ -4689,7 +4690,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                     </div>
                                     <p class="small text-muted mb-2" id="nwPlanSummary"></p>
                                     <div class="collapse" id="nwPlanWrap">
-                                        <form id="nwPlanForm" class="row g-2 pt-1"></form>
+                                        <form id="nwPlanForm" class="row g-2 pt-1" data-pfm-guard></form>
                                     </div>
                                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-4 mb-2">
                                         <h2 class="h6 mb-0">Retirement incomes</h2>
@@ -4703,11 +4704,11 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                     </div>
                                     <div id="nwIncomeQuick" class="d-flex flex-wrap gap-2 mb-2"></div>
                                     <div class="collapse" id="nwIncomeWrap">
-                                    <form id="nwIncomeForm" class="row g-2 pt-1">
+                                    <form id="nwIncomeForm" class="row g-2 pt-1" data-pfm-guard>
                                         <input type="hidden" id="nwIncId">
                                         <div class="col-12 col-md-4"><label for="nwIncName" class="form-label small mb-1">Name</label><input class="form-control form-control-sm" id="nwIncName" required></div>
                                         <div class="col-6 col-md-2"><label for="nwIncOwner" class="form-label small mb-1">Whose</label><select class="form-select form-select-sm" id="nwIncOwner"><option value="self">Me</option><option value="partner">Partner</option></select></div>
-                                        <div class="col-6 col-md-2"><label for="nwIncMonthly" class="form-label small mb-1">EUR/month</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="nwIncMonthly" required></div>
+                                        <div class="col-6 col-md-2"><label for="nwIncMonthly" class="form-label small mb-1">EUR/month</label><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm" id="nwIncMonthly" required></div>
                                         <div class="col-6 col-md-2"><label for="nwIncFrom" class="form-label small mb-1">From age</label><input type="number" min="0" max="120" class="form-control form-control-sm" id="nwIncFrom" required></div>
                                         <div class="col-6 col-md-2"><label for="nwIncTo" class="form-label small mb-1">To age</label><input type="number" min="0" max="120" class="form-control form-control-sm" id="nwIncTo"></div>
                                         <div class="col-12 col-md-4"><label for="nwIncSource" class="form-label small mb-1">Source</label><input class="form-control form-control-sm" id="nwIncSource" placeholder="e.g. simulator, letter"></div>
@@ -4852,7 +4853,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                     <span class="fw-semibold small">Add a budget line</span>
                                     <button class="btn btn-sm btn-outline-primary" id="bgSeedBtn" title="Propose lines from your last 12 months of real activity"><i class="bi bi-magic me-1"></i>Seed from actuals</button>
                                 </div>
-                                <div class="card-body py-2">
+                                <form class="card-body py-2" id="bgAddLineForm" data-pfm-guard>
                                     <div class="row g-2 align-items-end">
                                         <div class="col-6 col-md-2">
                                             <label class="form-label small mb-1" for="bgNewLineType">Type</label>
@@ -4872,14 +4873,14 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                         </div>
                                         <div class="col-6 col-md-2">
                                             <label class="form-label small mb-1" for="bgNewLineAmount" id="bgNewLineAmountLabel">€ / month</label>
-                                            <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="bgNewLineAmount" placeholder="0.00">
+                                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm" id="bgNewLineAmount" placeholder="0.00">
                                         </div>
                                         <div class="col-6 col-md-3">
                                             <label class="form-label small mb-1" for="bgNewLineNotes">Notes</label>
                                             <input type="text" class="form-control form-control-sm" id="bgNewLineNotes" placeholder="optional">
                                         </div>
                                         <div class="col-12 col-md-1 d-grid">
-                                            <button class="btn btn-sm btn-primary" id="bgAddLineBtn">Add</button>
+                                            <button type="submit" class="btn btn-sm btn-primary" id="bgAddLineBtn">Add</button>
                                         </div>
                                     </div>
                                     <div class="row g-2 align-items-center mt-1" id="bgNewLineFundRow">
@@ -4897,8 +4898,8 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             </div>
                                         </div>
                                     </div>
-                                    <div id="bgAddLineStatus" class="small mt-2"></div>
-                                </div>
+                                    <div id="bgAddLineStatus" class="small mt-2" role="status"></div>
+                                </form>
                             </div>
 
                             <div id="bgSeedPanel" class="card mb-3" style="display:none;">
@@ -4963,7 +4964,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                     </span>
                                 </div>
                                 <div class="card-body py-2">
-                                    <form id="bgPlanForm" class="row g-2 align-items-end mb-2" autocomplete="off">
+                                    <form id="bgPlanForm" class="row g-2 align-items-end mb-2" autocomplete="off" data-pfm-guard>
                                         <input type="hidden" id="bgPlanEditId" value="">
                                         <div class="col-6 col-md-2">
                                             <label class="form-label small mb-1" for="bgPlanDate">Date</label>
@@ -4975,7 +4976,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                         </div>
                                         <div class="col-6 col-md-2">
                                             <label class="form-label small mb-1" for="bgPlanAmount">Amount (EUR)</label>
-                                            <input type="number" min="0.01" step="0.01" class="form-control form-control-sm" id="bgPlanAmount" required>
+                                            <input type="text" inputmode="decimal" autocomplete="off" data-gt="0" data-pfm-num="money" class="form-control form-control-sm" id="bgPlanAmount" required>
                                         </div>
                                         <div class="col-6 col-md-2">
                                             <label class="form-label small mb-1" for="bgPlanKind">Kind</label>
@@ -5012,7 +5013,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                     <form id="bgWhatIfForm" class="row g-2 align-items-end" autocomplete="off">
                                         <div class="col-6 col-md-3">
                                             <label class="form-label small mb-1" for="bgWiAmount">Amount (EUR)</label>
-                                            <input type="number" min="0.01" step="0.01" class="form-control form-control-sm" id="bgWiAmount" required>
+                                            <input type="text" inputmode="decimal" autocomplete="off" data-gt="0" data-pfm-num="money" class="form-control form-control-sm" id="bgWiAmount" required>
                                         </div>
                                         <div class="col-6 col-md-3">
                                             <label class="form-label small mb-1" for="bgWiMonth">Month</label>
@@ -5143,7 +5144,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <div class="tab-pane fade" id="bgPaneScenarios">
                             <div class="card mb-3">
                                 <div class="card-header py-2"><span class="fw-semibold small">Create a budget</span></div>
-                                <div class="card-body py-2">
+                                <form class="card-body py-2" id="bgCreateForm" data-pfm-guard>
                                     <div class="row g-2 align-items-end">
                                         <div class="col-12 col-md-3">
                                             <label class="form-label small mb-1" for="bgNewName">Name</label>
@@ -5158,11 +5159,11 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             <select class="form-select form-select-sm" id="bgNewCopyFrom"><option value="">Empty budget</option></select>
                                         </div>
                                         <div class="col-12 col-md-2 d-grid">
-                                            <button class="btn btn-sm btn-primary" id="bgCreateBtn">Create</button>
+                                            <button type="submit" class="btn btn-sm btn-primary" id="bgCreateBtn">Create</button>
                                         </div>
                                     </div>
-                                    <div id="bgCreateStatus" class="small mt-2"></div>
-                                </div>
+                                    <div id="bgCreateStatus" class="small mt-2" role="status"></div>
+                                </form>
                             </div>
 
                             <div class="card">
@@ -5207,7 +5208,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <form id="addAssetForm">
+                    <form id="addAssetForm" data-pfm-guard data-pfm-reset novalidate data-pfm-self-check>
                         <div class="mb-3">
                             <label for="assetSymbol" class="form-label">Symbol *</label>
                             <input type="text" class="form-control" id="assetSymbol" required>
@@ -5217,7 +5218,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             <input type="text" class="form-control" id="assetName" required>
                         </div>
                         <div class="mb-3">
-                            <label for="assetType" class="form-label">Asset Type *</label>
+                            <label for="assetType" class="form-label">Asset type *</label>
                             <select class="form-select" id="assetType" required>
                                 <option value="">Select asset type</option>
                                 <option value="stock">Stock</option>
@@ -5244,6 +5245,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             <label for="assetDescription" class="form-label">Description</label>
                             <textarea class="form-control" id="assetDescription" rows="3"></textarea>
                         </div>
+                        <div class="pfm-form-error" role="alert" tabindex="-1" hidden></div>
                     </form>
                 </div>
                 <div class="modal-footer">
@@ -5263,7 +5265,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <form id="addTransactionForm">
+                    <form id="addTransactionForm" data-pfm-guard data-pfm-reset novalidate data-pfm-self-check>
                         <div class="mb-3">
                             <label for="transactionAsset" class="form-label">Asset *</label>
                             <select class="form-select" id="transactionAsset" required>
@@ -5271,49 +5273,54 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             </select>
                         </div>
                         <div class="mb-3">
-                            <label for="transactionPortfolio" class="form-label">Broker / Portfolio</label>
-                            <select class="form-select" id="transactionPortfolio">
-                                <option value="">— None —</option>
+                            <label for="transactionPortfolio" class="form-label">Broker *</label>
+                            <select class="form-select" id="transactionPortfolio" required>
+                                <option value="">Select broker</option>
                             </select>
+                            <div class="form-text" id="transactionPortfolioHint">The account the trade was made in. Its cash and value count toward that broker.</div>
                         </div>
                         <div class="mb-3">
-                            <label for="transactionType" class="form-label">Transaction Type *</label>
+                            <label for="transactionType" class="form-label">Transaction type *</label>
                             <select class="form-select" id="transactionType" required>
                                 <option value="">Select type</option>
                                 <option value="buy">Buy</option>
                                 <option value="sell">Sell</option>
                                 <option value="dividend">Dividend</option>
                                 <option value="interest">Interest</option>
-                                <option value="split">Stock Split</option>
+                                <option value="split">Stock split</option>
                             </select>
                             <div class="form-text" id="transactionTypeHint" style="display:none;"></div>
                         </div>
                         <div class="mb-3">
                             <label for="transactionDate" class="form-label">Date *</label>
-                            <input type="date" class="form-control" id="transactionDate" required>
+                            <input type="date" class="form-control" id="transactionDate" data-pfm-date required>
                             <div class="form-text" data-date-hint></div>
                         </div>
                         <div class="mb-3">
                             <label for="transactionQuantity" class="form-label">Quantity *</label>
-                            <input type="number" class="form-control" id="transactionQuantity" step="0.0001" required>
+                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="qty" class="form-control" id="transactionQuantity" required>
                         </div>
                         <div class="mb-3">
-                            <label for="transactionPrice" class="form-label">Price per Unit *</label>
-                            <input type="number" class="form-control" id="transactionPrice" step="0.01" required>
+                            <label for="transactionPrice" class="form-label">Price per unit *</label>
+                            <div class="input-group">
+                                <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="price" class="form-control" id="transactionPrice" required>
+                                <span class="input-group-text" id="transactionCurrency" hidden></span>
+                            </div>
                         </div>
                         <div class="mb-3">
                             <label for="transactionFees" class="form-label">Fees</label>
-                            <input type="number" class="form-control" id="transactionFees" step="0.01" value="0">
+                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control" id="transactionFees" value="0">
                         </div>
                         <div class="mb-3">
                             <label for="transactionNotes" class="form-label">Notes</label>
                             <textarea class="form-control" id="transactionNotes" rows="2"></textarea>
                         </div>
+                        <div class="pfm-form-error" role="alert" tabindex="-1" hidden></div>
                     </form>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" form="addTransactionForm" class="btn btn-primary">Add Transaction</button>
+                    <button type="submit" form="addTransactionForm" class="btn btn-primary">Add transaction</button>
                 </div>
             </div>
         </div>
@@ -5328,10 +5335,10 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <form id="addCashForm">
+                    <form id="addCashForm" data-pfm-guard data-pfm-reset novalidate data-pfm-self-check>
                         <div class="mb-3">
                             <label for="cashDate" class="form-label">Date *</label>
-                            <input type="date" class="form-control" id="cashDate" required>
+                            <input type="date" class="form-control" id="cashDate" data-pfm-date required>
                             <div class="form-text" data-date-hint></div>
                         </div>
                         <div class="mb-3">
@@ -5343,23 +5350,25 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         </div>
                         <div class="mb-3">
                             <label for="cashAmount" class="form-label">Amount *</label>
-                            <input type="number" class="form-control" id="cashAmount" min="0.01" step="0.01" required>
+                            <input type="text" inputmode="decimal" autocomplete="off" data-gt="0" data-pfm-num="money" class="form-control" id="cashAmount" required>
                         </div>
                         <div class="mb-3">
                             <label for="cashCurrency" class="form-label">Currency</label>
-                            <input type="text" class="form-control" id="cashCurrency" value="EUR" maxlength="3">
+                            <input type="text" class="form-control" id="cashCurrency" value="EUR" maxlength="3" autocomplete="off">
                         </div>
                         <div class="mb-3">
-                            <label for="cashPortfolio" class="form-label">Broker / Portfolio</label>
-                            <select class="form-select" id="cashPortfolio">
-                                <option value="">— None —</option>
+                            <label for="cashPortfolio" class="form-label">Broker *</label>
+                            <select class="form-select" id="cashPortfolio" required>
+                                <option value="">Select broker</option>
                             </select>
+                            <div class="form-text">The account the money went into or came out of.</div>
                         </div>
+                        <div class="pfm-form-error" role="alert" tabindex="-1" hidden></div>
                     </form>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" form="addCashForm" class="btn btn-primary">Add Cash</button>
+                    <button type="submit" form="addCashForm" class="btn btn-primary">Add cash movement</button>
                 </div>
             </div>
         </div>
@@ -5539,12 +5548,12 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <form id="editTransactionForm">
+                    <form id="editTransactionForm" data-pfm-guard novalidate data-pfm-self-check>
                         <input type="hidden" id="editTxId">
                         <div class="row g-3">
                             <div class="col-6">
                                 <label class="form-label" for="editTxDate">Date *</label>
-                                <input type="date" class="form-control" id="editTxDate" required>
+                                <input type="date" class="form-control" id="editTxDate" data-pfm-date required>
                                 <div class="form-text" data-date-hint></div>
                             </div>
                             <div class="col-6">
@@ -5554,31 +5563,31 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                     <option value="sell">Sell</option>
                                     <option value="dividend">Dividend</option>
                                     <option value="interest">Interest</option>
-                                    <option value="split">Stock Split</option>
+                                    <option value="split">Stock split</option>
                                 </select>
                             </div>
                             <div class="col-6">
                                 <label class="form-label" for="editTxQty">Quantity *</label>
-                                <input type="number" class="form-control" id="editTxQty" step="0.000001" required>
+                                <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="qty" class="form-control" id="editTxQty" required>
                             </div>
                             <div class="col-6">
-                                <label class="form-label" for="editTxPrice">Price *</label>
-                                <input type="number" class="form-control" id="editTxPrice" step="0.0001" required>
+                                <label class="form-label" for="editTxPrice">Price per unit *</label>
+                                <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="price" class="form-control" id="editTxPrice" required>
                             </div>
                             <div class="col-6">
                                 <label class="form-label" for="editTxFees">Fees</label>
-                                <input type="number" class="form-control" id="editTxFees" step="0.01" value="0">
+                                <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control" id="editTxFees" value="0">
                             </div>
                             <div class="col-6">
-                                <label class="form-label" for="editTxTax">Tax / Withholding</label>
-                                <input type="number" class="form-control" id="editTxTax" step="0.01" value="0">
+                                <label class="form-label" for="editTxTax">Tax / withholding</label>
+                                <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control" id="editTxTax" value="0">
                             </div>
                             <div class="col-6">
                                 <label class="form-label" for="editTxCurrency">Currency</label>
                                 <input type="text" class="form-control" id="editTxCurrency" maxlength="3" placeholder="EUR">
                             </div>
                             <div class="col-6">
-                                <label class="form-label" for="editTxPortfolio">Portfolio</label>
+                                <label class="form-label" for="editTxPortfolio">Broker</label>
                                 <select class="form-select" id="editTxPortfolio">
                                     <option value="">— none —</option>
                                 </select>
@@ -5588,11 +5597,12 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 <input type="text" class="form-control" id="editTxNotes">
                             </div>
                         </div>
+                        <div class="pfm-form-error mt-3" role="alert" tabindex="-1" hidden></div>
                     </form>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" form="editTransactionForm" class="btn btn-primary">Save Changes</button>
+                    <button type="submit" form="editTransactionForm" class="btn btn-primary">Save changes</button>
                 </div>
             </div>
         </div>
@@ -5716,7 +5726,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             <label class="form-label" for="setHideBelowEur">Hide positions below (EUR)
                                 <i class="bi bi-info-circle text-muted" style="cursor:help;" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Hide tiny holdings worth less than this in the Holdings table. 0 = show all."></i>
                             </label>
-                            <input type="number" class="form-control" id="setHideBelowEur" min="0" step="1">
+                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" class="form-control" id="setHideBelowEur" data-min="0">
                         </div>
 
                         <div class="col-12 mt-3"><h6 class="text-muted text-uppercase small mb-1">Notifications</h6></div>
@@ -5786,7 +5796,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <form id="decisionReviewForm">
+                    <form id="decisionReviewForm" data-pfm-guard>
                         <input type="hidden" id="decisionReviewId">
                         <p class="small text-muted mb-2" id="decisionReviewTitle"></p>
                         <div class="mb-3">
@@ -5820,7 +5830,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <form id="portfolioForm">
+                    <form id="portfolioForm" data-pfm-guard>
                         <input type="hidden" id="portfolioEditId">
                         <div class="mb-3">
                             <label class="form-label" for="portfolioName">Name *</label>
@@ -5952,14 +5962,14 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     </div>
                     <hr>
                     <h6 class="fw-semibold mb-2"><i class="bi bi-bullseye me-2"></i>Price targets</h6>
-                    <form id="researchTargetsForm" class="row g-2 align-items-end">
+                    <form id="researchTargetsForm" class="row g-2 align-items-end" data-pfm-guard>
                         <div class="col-6 col-sm-4">
                             <label class="form-label small mb-1" for="researchBuyBelow">Buy below</label>
-                            <input type="number" step="any" class="form-control form-control-sm" id="researchBuyBelow" placeholder="0.00">
+                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="price" class="form-control form-control-sm" id="researchBuyBelow" placeholder="0.00">
                         </div>
                         <div class="col-6 col-sm-4">
                             <label class="form-label small mb-1" for="researchSellAbove">Sell above</label>
-                            <input type="number" step="any" class="form-control form-control-sm" id="researchSellAbove" placeholder="0.00">
+                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="price" class="form-control form-control-sm" id="researchSellAbove" placeholder="0.00">
                         </div>
                         <div class="col-12 col-sm-4">
                             <button type="submit" class="btn btn-sm btn-primary w-100">
@@ -5987,7 +5997,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <label for="matureInterestPaid" class="form-label">Actual interest paid</label>
                         <div class="input-group">
                             <span class="input-group-text">€</span>
-                            <input type="number" step="any" class="form-control" id="matureInterestPaid" placeholder="8.35">
+                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" class="form-control" id="matureInterestPaid" placeholder="8.35">
                         </div>
                         <div class="form-text">This will be recorded as an interest transaction.</div>
                     </div>
@@ -6052,7 +6062,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <form id="editGoalForm">
+                    <form id="editGoalForm" data-pfm-guard>
                         <input type="hidden" id="editGoalId">
                         <div class="row g-3">
                             <div class="col-12">
@@ -6061,7 +6071,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             </div>
                             <div class="col-6">
                                 <label class="form-label" for="editGoalTarget">Target (€) *</label>
-                                <input type="number" step="any" min="0" class="form-control" id="editGoalTarget" required>
+                                <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control" id="editGoalTarget" required>
                             </div>
                             <div class="col-6">
                                 <label class="form-label" for="editGoalDate">Target date *</label>
@@ -6069,15 +6079,15 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             </div>
                             <div class="col-6">
                                 <label class="form-label" for="editGoalMonthly">Monthly (€) *</label>
-                                <input type="number" step="any" min="0" class="form-control" id="editGoalMonthly" required>
+                                <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control" id="editGoalMonthly" required>
                             </div>
                             <div class="col-6">
                                 <label class="form-label" for="editGoalReturn">Return % *</label>
-                                <input type="number" step="any" class="form-control" id="editGoalReturn" required>
+                                <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control" id="editGoalReturn" required>
                             </div>
                             <div class="col-12">
                                 <label class="form-label" for="editGoalStart">Net worth when set (€)</label>
-                                <input type="number" step="any" class="form-control" id="editGoalStart" placeholder="baseline for the pace">
+                                <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" class="form-control" id="editGoalStart" placeholder="baseline for the pace">
                                 <div class="form-text" id="editGoalStartHelp"></div>
                             </div>
                             <div class="col-12">
@@ -6130,7 +6140,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
             <div class="row g-3 mt-1">
               <div class="col-md-4">
                 <label class="form-label small fw-semibold" for="fpTer">Ongoing charges (TER) %</label>
-                <input type="number" class="form-control form-control-sm" id="fpTer" min="0" max="10" step="0.01" placeholder="e.g. 0.20">
+                <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="fpTer" data-min="0" data-max="10" placeholder="e.g. 0.20">
                 <div class="form-text">Per year, from the fund's KID. Leave empty if unknown.</div>
               </div>
             </div>

@@ -6,7 +6,6 @@ tool and Action Items); this module only maps HTTP to it.
 """
 
 import logging
-from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -16,6 +15,7 @@ from portf_manager.services.goals import goals_summary, list_goals_with_progress
 
 from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager, get_database
+from ..schemas.bounds import Finite, PlanDate, SignedPercent
 from .networth import net_worth_eur
 from portf_manager.database import Database
 
@@ -25,13 +25,13 @@ logger = logging.getLogger(__name__)
 
 class GoalCreate(BaseModel):
     name: str
-    target_amount_eur: float
-    target_date: date
-    monthly_contribution_eur: float = 0
-    expected_return_pct: float = 7.0
+    target_amount_eur: Finite
+    target_date: PlanDate
+    monthly_contribution_eur: Finite = 0
+    expected_return_pct: SignedPercent = 7.0
     # Baseline the pace is measured from. On create, None = today's net worth;
     # on update, None = leave unchanged (set it to reset the baseline).
-    start_networth_eur: Optional[float] = None
+    start_networth_eur: Optional[Finite] = None
     # None = leave unchanged on update; "" clears.
     notes: Optional[str] = None
 

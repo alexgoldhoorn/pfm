@@ -914,6 +914,36 @@ text fields with a decimal keypad, right-aligned tabular figures and
 thousands separators shown once the field is left ("189,024"); what is
 typed is read back in either convention.
 
+**The Typed Number Rule.** Every money, quantity, price and percent field
+is a text field with a decimal keypad (`inputmode="decimal"`), never
+`type="number"`, and reads both conventions through one parser: "12,50",
+"12.50", "1.234,56" and "1,234.56" all mean what they say. A mark followed by
+exactly three digits ("1.234") follows the number-format setting; when the
+setting uses neither mark the field asks instead of guessing. On leaving the
+field the number is shown in the setting's format (money with two decimals).
+Only whole-number counts (months, ages, rows) stay number fields.
+
+**Field errors sit at the field.** A problem with one field is a line in
+`--pfm-neg` under it (0.8rem), the field gets the invalid border, and the
+message is linked to it for screen readers; typing clears it. Saving stops at
+the first bad field and focuses it. A server refusal that names a field lands
+there too; anything else is one line at the end of the form, "Couldn't save
+<thing>: <reason>.", never JSON. A toast is never the only place a field
+problem is said. Dates a user books (trades, cash) run from 1970-01-01 to a
+year from today.
+
+**After a save** there is one success toast ("Added …", "Saved …"), the new
+or edited row gets a short primary tint that fades (none under reduced
+motion), and focus goes to that row's first action, or back to the field or
+button the user was on. A form never leaves focus on `<body>`. A modal opens
+with focus in its first field and returns it to its opener.
+
+**Unsaved typing is asked about**, not lost: leaving the page or the app page,
+or dismissing a modal with typed values, asks first (inside a modal as a
+"Discard what you typed?" bar above the footer, not a second dialog). An add
+modal dismissed without saving opens empty next time. Enter submits every
+add form (they are real forms).
+
 **Checkboxes and switches** with text are one `label.pfm-check-line` around a
 `.pfm-check-hit` (24px box, the box itself unchanged) and the text, so the
 whole line is the target.

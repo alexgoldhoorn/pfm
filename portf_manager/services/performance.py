@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import logging
 import math
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Callable, Optional
 
 from portf_manager.positions import compute_positions, positions_by_day
@@ -241,15 +241,85 @@ def snapshot_history_check(
     }
 
 
+# Short plain sentences explaining why the money-weighted IRR is missing.
+IRR_NO_FLOWS = "there are no transactions yet"
+IRR_DATE_OUT_OF_RANGE = "a transaction date is out of range"
+IRR_BAD_AMOUNT = "an amount is not a valid number"
+IRR_NO_SOLUTION = "the cash flows have no single solution"
+IRR_OVERFLOW = "the calculation overflowed"
+# Flows dated outside this window make (1 + r)^t over- or underflow.
+_IRR_MIN_DATE = date(1900, 1, 1)
+_IRR_MAX_DAYS_AHEAD = 366
+
+
+def money_weighted_irr_with_reason(
+    cash_flows: list[tuple[date, float]],
+    final_value: float,
+    today: Optional[date] = None,
+) -> tuple[Optional[float], Optional[str]]:
+    """Annualised money-weighted return (IRR) in %, or None and why.
+
+    Solves ``Σ CFᵢ / (1 + r)^tᵢ + V / (1 + r)^T = 0`` by bisection, with t in
+    years (actual days / 365.25). Never raises: a date far outside the usual
+    range, a non-finite amount or a float overflow gives ``(None, reason)``.
+
+    Args:
+        cash_flows: ``(date, amount)``; money put in is NEGATIVE, money taken
+            out (sale proceeds, dividends, interest) POSITIVE.
+        final_value: current value, treated as a final inflow today.
+        today: valuation date (defaults to today).
+
+    Returns:
+        ``(irr_pct, None)`` when solved, else ``(None, reason)`` with one of
+        the ``IRR_*`` sentences.
+    """
+    if not cash_flows:
+        return None, IRR_NO_FLOWS
+    valuation_day = today or date.today()
+    latest = valuation_day + timedelta(days=_IRR_MAX_DAYS_AHEAD)
+    if any(not _IRR_MIN_DATE <= d <= latest for d, _ in cash_flows):
+        return None, IRR_DATE_OUT_OF_RANGE
+    amounts = [amt for _, amt in cash_flows] + [final_value]
+    if any(not math.isfinite(float(a)) for a in amounts):
+        return None, IRR_BAD_AMOUNT
+    flows = sorted(cash_flows, key=lambda x: x[0])
+    t0 = flows[0][0]
+    series = flows + [(valuation_day, final_value)]
+
+    def npv(rate: float) -> float:
+        return sum(amt / ((1 + rate) ** ((d - t0).days / 365.25)) for d, amt in series)
+
+    try:
+        lo, hi = -0.99, 10.0
+        f_lo, f_hi = npv(lo), npv(hi)
+        if not (math.isfinite(f_lo) and math.isfinite(f_hi)):
+            return None, IRR_OVERFLOW
+        if f_lo * f_hi > 0:
+            return None, IRR_NO_SOLUTION
+        for _ in range(100):
+            mid = (lo + hi) / 2
+            f_mid = npv(mid)
+            if not math.isfinite(f_mid):
+                return None, IRR_OVERFLOW
+            if abs(f_mid) < 1e-6:
+                return round(mid * 100, 2), None
+            if f_lo * f_mid < 0:
+                hi = mid
+            else:
+                lo, f_lo = mid, f_mid
+    except (ZeroDivisionError, OverflowError):
+        return None, IRR_OVERFLOW
+    return round((lo + hi) / 2 * 100, 2), None
+
+
 def money_weighted_irr(
     cash_flows: list[tuple[date, float]],
     final_value: float,
     today: Optional[date] = None,
 ) -> Optional[float]:
-    """Annualised money-weighted return (IRR), in %.
+    """Annualised money-weighted return (IRR), in %; None when it can't be solved.
 
-    Solves ``Σ CFᵢ / (1 + r)^tᵢ + V / (1 + r)^T = 0`` by bisection, with t in
-    years (actual days / 365.25).
+    See :func:`money_weighted_irr_with_reason` (this drops the reason).
 
     Args:
         cash_flows: ``(date, amount)``; money put in is NEGATIVE, money taken
@@ -257,29 +327,7 @@ def money_weighted_irr(
         final_value: current value, treated as a final inflow today.
         today: valuation date (defaults to today).
     """
-    if not cash_flows:
-        return None
-    flows = sorted(cash_flows, key=lambda x: x[0])
-    t0 = flows[0][0]
-    series = flows + [(today or date.today(), final_value)]
-
-    def npv(rate: float) -> float:
-        return sum(amt / ((1 + rate) ** ((d - t0).days / 365.25)) for d, amt in series)
-
-    lo, hi = -0.99, 10.0
-    f_lo, f_hi = npv(lo), npv(hi)
-    if f_lo * f_hi > 0:
-        return None
-    for _ in range(100):
-        mid = (lo + hi) / 2
-        f_mid = npv(mid)
-        if abs(f_mid) < 1e-6:
-            return round(mid * 100, 2)
-        if f_lo * f_mid < 0:
-            hi = mid
-        else:
-            lo, f_lo = mid, f_mid
-    return round((lo + hi) / 2 * 100, 2)
+    return money_weighted_irr_with_reason(cash_flows, final_value, today)[0]
 
 
 def lifetime_twr(
@@ -421,7 +469,9 @@ def compute_performance(
         ``invested_eur`` (cost of open positions), ``capital_invested_eur``
         (all purchases), ``current_value_eur``, ``realised_pnl_eur``,
         ``income_eur`` (dividends + interest), ``total_gain_eur``,
-        ``total_return_pct``, ``money_weighted_irr_pct``, ``inception_date``,
+        ``total_return_pct``, ``money_weighted_irr_pct``,
+        ``money_weighted_irr_reason`` (why the IRR is None, else None),
+        ``inception_date``,
         plus ``cash_flows`` (for callers that need them; not JSON-ready).
     """
     txns = db.get_all_transactions(portfolio_id=portfolio_id)
@@ -461,6 +511,7 @@ def compute_performance(
 
     gain = value - cost + realised + income
     inception = min((d for d, _ in cash_flows), default=None)
+    irr, irr_reason = money_weighted_irr_with_reason(cash_flows, value)
     return {
         "invested_eur": round(cost, 2),
         "capital_invested_eur": round(bought, 2),
@@ -470,7 +521,8 @@ def compute_performance(
         "income_eur": round(income, 2),
         "total_gain_eur": round(gain, 2),
         "total_return_pct": round(gain / bought * 100, 2) if bought > 0 else None,
-        "money_weighted_irr_pct": money_weighted_irr(cash_flows, value),
+        "money_weighted_irr_pct": irr,
+        "money_weighted_irr_reason": irr_reason,
         "inception_date": inception.isoformat() if inception else None,
         "cash_flows": cash_flows,
     }

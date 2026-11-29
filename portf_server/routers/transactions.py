@@ -5,13 +5,24 @@ Handles transaction recording and retrieval.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
 from typing import List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationInfo, field_validator
+from pydantic_core import PydanticCustomError
 
 from ..dependencies import get_database
 from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager
 from portf_manager.database import Database
+from ..schemas.bounds import (
+    DateString,
+    Finite,
+    NonNegative,
+    body_error,
+    check_tx_price,
+    check_tx_quantity,
+    check_tx_type,
+)
 
 router = APIRouter()
 
@@ -81,20 +92,43 @@ async def list_transactions(
 
 
 class TransactionCreateRequest(BaseModel):
-    """Schema for creating a new transaction."""
+    """Schema for creating a new transaction.
+
+    Bounds (422 with a plain ``msg``, ``loc`` ``["body", <field>]``): quantity
+    > 0 (>= 0 for dividend/interest), price >= 0 (any sign for
+    dividend/interest: imports store reversals as a negative price), fees and
+    tax >= 0, every number finite and at most 1e12, the date within
+    1970-01-01 .. today + 1 year. ``transaction_type`` is declared before
+    quantity and price so their validators can read it.
+    """
 
     asset_id: int
     transaction_type: str
     quantity: float
     price: float
-    total_amount: float
-    transaction_date: str
+    total_amount: Finite
+    transaction_date: DateString
     portfolio_id: Optional[int] = None
-    fees: float = 0.0
-    tax: float = 0.0
+    fees: NonNegative = 0.0
+    tax: NonNegative = 0.0
     currency: Optional[str] = None
     description: Optional[str] = None
     user_id: Optional[int] = None
+
+    @field_validator("transaction_type")
+    @classmethod
+    def _type(cls, value: str) -> str:
+        return check_tx_type(value)
+
+    @field_validator("quantity")
+    @classmethod
+    def _quantity(cls, value: float, info: ValidationInfo) -> float:
+        return check_tx_quantity(value, info.data.get("transaction_type"))
+
+    @field_validator("price")
+    @classmethod
+    def _price(cls, value: float, info: ValidationInfo) -> float:
+        return check_tx_price(value, info.data.get("transaction_type"))
 
 
 @router.post("/", response_model=dict)
@@ -147,7 +181,7 @@ async def create_transaction(
             "transaction_date": request.transaction_date,
         }
 
-    except HTTPException:
+    except (HTTPException, RequestValidationError):
         raise
     except Exception as e:
         raise HTTPException(
@@ -177,17 +211,63 @@ async def get_transaction(
 
 
 class TransactionUpdateRequest(BaseModel):
-    """Schema for updating a transaction."""
+    """Schema for updating a transaction.
 
+    The create bounds apply to the fields sent. Without a type in the body,
+    quantity and price only get the loose (dividend/interest) rule here; the
+    endpoint re-checks them against the stored type.
+    """
+
+    transaction_type: Optional[str] = None
     quantity: Optional[float] = None
     price: Optional[float] = None
-    fees: Optional[float] = None
-    tax: Optional[float] = None
+    fees: Optional[NonNegative] = None
+    tax: Optional[NonNegative] = None
     currency: Optional[str] = None
-    transaction_date: Optional[str] = None
-    transaction_type: Optional[str] = None
+    transaction_date: Optional[DateString] = None
     portfolio_id: Optional[int] = None
     description: Optional[str] = None
+
+    @field_validator("transaction_type")
+    @classmethod
+    def _type(cls, value: Optional[str]) -> Optional[str]:
+        return None if value is None else check_tx_type(value)
+
+    @field_validator("quantity")
+    @classmethod
+    def _quantity(cls, value: Optional[float], info: ValidationInfo):
+        if value is None:
+            return None
+        return check_tx_quantity(value, info.data.get("transaction_type"))
+
+    @field_validator("price")
+    @classmethod
+    def _price(cls, value: Optional[float], info: ValidationInfo):
+        if value is None:
+            return None
+        return check_tx_price(value, info.data.get("transaction_type"))
+
+
+def _check_against_type(request: TransactionUpdateRequest, existing: dict) -> None:
+    """Apply the type-dependent quantity/price rules with the stored type.
+
+    Only when the body names no type (the schema already checked otherwise).
+    Raises a 422 shaped like a schema error.
+    """
+    if request.transaction_type is not None:
+        return
+    tx_type = (existing.get("transaction_type") or "").lower() or None
+    checks = (
+        ("quantity", request.quantity, check_tx_quantity),
+        ("price", request.price, check_tx_price),
+    )
+    for field, value, check in checks:
+        if value is None:
+            continue
+        try:
+            check(value, tx_type)
+        except PydanticCustomError as exc:
+            raise body_error(field, exc, value)
 
 
 @router.put("/{transaction_id}", response_model=dict)
@@ -203,6 +283,7 @@ async def update_transaction(
         existing_transaction = db.get_transaction(transaction_id)
         if not existing_transaction:
             raise HTTPException(status_code=404, detail="Transaction not found")
+        _check_against_type(request, existing_transaction)
 
         # Prepare update fields
         update_fields = {}
@@ -269,7 +350,7 @@ async def update_transaction(
             "updated_fields": list(update_fields.keys()),
         }
 
-    except HTTPException:
+    except (HTTPException, RequestValidationError):
         raise
     except Exception as e:
         raise HTTPException(

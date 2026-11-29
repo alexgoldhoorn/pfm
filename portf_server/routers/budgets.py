@@ -22,6 +22,7 @@ from portf_manager.services import budget as budget_service
 
 from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager, get_database
+from ..schemas.bounds import Finite
 from portf_manager.database import Database
 
 router = APIRouter()
@@ -78,8 +79,8 @@ class BudgetLineBody(BaseModel):
     ref_key: str
     # For a yearly line this is the YEARLY figure; each month sets aside a
     # twelfth of it.
-    monthly_amount: float = 0
-    overrides: Optional[Dict[str, float]] = None
+    monthly_amount: Finite = 0
+    overrides: Optional[Dict[str, Finite]] = None
     link_id: Optional[int] = None
     # What link_id points at: a manual liability or a loan record. Left out, a
     # bulk save keeps the stored value and a create uses 'manual'.
@@ -93,8 +94,8 @@ class BudgetLineBody(BaseModel):
 
 class BudgetLineUpdateBody(BaseModel):
     line_type: Optional[Literal["income", "spending", "debt", "investment"]] = None
-    monthly_amount: Optional[float] = None
-    overrides: Optional[Dict[str, float]] = None
+    monthly_amount: Optional[Finite] = None
+    overrides: Optional[Dict[str, Finite]] = None
     link_id: Optional[int] = None
     link_type: Optional[Literal["manual", "loan"]] = None
     notes: Optional[str] = None

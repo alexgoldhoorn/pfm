@@ -1071,7 +1071,7 @@ function _renderPlanForm(plan, categories) {
         <div class="col-6 col-md-3">
             <label class="form-label small mb-1" for="nwPlan_${f.key}">${esc(f.label)}</label>
             <input class="form-control form-control-sm" id="nwPlan_${f.key}" data-key="${f.key}" data-type="${f.type}"
-                type="${f.type === 'date' ? 'date' : 'number'}" ${f.type === 'float' ? 'step="any"' : ''}
+                ${f.type === 'date' ? 'type="date"' : (f.type === 'float' ? 'type="text" inputmode="decimal" autocomplete="off" data-pfm-num="num"' : 'type="number"')}
                 value="${escapeForAttr(_rtPlan[f.key] != null ? String(_rtPlan[f.key]) : '')}">
         </div>`).join('') + `
         <div class="col-12 col-md-6">
@@ -1450,8 +1450,9 @@ function _wireLoanForm() {
             else await window.apiClient.createLoan(payload);
             _resetLoanForm();
             status.textContent = '';
+            notify(`${editingId ? 'Saved' : 'Added'} the loan "${payload.name}".`, 'success');
             loadNetworthPage();
-        } catch (err) { status.className = 'small text-danger'; status.textContent = err.message; }
+        } catch (err) { status.className = 'small text-danger'; status.textContent = `Couldn't save the loan: ${errText(err)}.`; }
     });
     const cancel = document.getElementById('nwLoanCancel');
     if (cancel) cancel.addEventListener('click', _resetLoanForm);
@@ -1589,8 +1590,9 @@ function _wireNetworthForm() {
                 form.reset(); $('nwCurrency').value = 'EUR';
                 if ($('nwAsOf')) $('nwAsOf').value = _todayIso();
                 status.textContent = '';
+                notify(`Added ${payload.name}.`, 'success');
                 loadNetworthPage();
-            } catch (err) { status.className = 'small text-danger'; status.textContent = err.message; }
+            } catch (err) { status.className = 'small text-danger'; status.textContent = `Couldn't add ${payload.name}: ${errText(err)}.`; }
         });
     }
     const refresh = document.getElementById('refreshNetworth');
@@ -1665,7 +1667,7 @@ window.editManualAssetAmount = function (id) {
     const amount = parseFloat(cell.dataset.amount) || 0;
     const currency = cell.dataset.currency || 'EUR';
     cell.innerHTML = `<div class="input-group input-group-sm" style="max-width:160px; margin-left:auto;">
-        <input type="number" step="any" class="form-control form-control-sm text-end" id="nwAmtInput${id}" value="${amount}">
+        <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" class="form-control form-control-sm text-end" id="nwAmtInput${id}" value="${amount}">
         <span class="input-group-text">${escapeForAttr(currency)}</span>
     </div>`;
     const input = document.getElementById(`nwAmtInput${id}`);
@@ -1744,8 +1746,9 @@ function _wireDepositForm() {
                 form.reset();
                 document.getElementById('depCurrency').value = 'EUR';
                 status.textContent = '';
+                notify(`Added the deposit "${payload.name}".`, 'success');
                 loadNetworthPage();
-            } catch (err) { status.className = 'small text-danger'; status.textContent = err.message; }
+            } catch (err) { status.className = 'small text-danger'; status.textContent = `Couldn't add the deposit: ${errText(err)}.`; }
         });
     }
 
@@ -1788,9 +1791,9 @@ function _wireDepositForm() {
                             <tr class="${dep.is_duplicate ? 'table-warning' : ''}">
                                 <td><input type="checkbox" class="form-check-input dep-extract-select" data-idx="${i}" ${dep.is_duplicate ? '' : 'checked'}></td>
                                 <td><input type="text" class="form-control form-control-sm" id="dep_name_${i}" value="${escapeForAttr(dep.name)}">${dep.is_duplicate ? dupBadge : ''}</td>
-                                <td><input type="number" class="form-control form-control-sm" id="dep_principal_${i}" value="${escapeForAttr(dep.principal)}" step="0.01" min="0" style="width:9ch"></td>
+                                <td><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" class="form-control form-control-sm" id="dep_principal_${i}" value="${escapeForAttr(dep.principal)}" data-min="0" style="width:9ch"></td>
                                 <td><input type="text" class="form-control form-control-sm" id="dep_currency_${i}" value="${escapeForAttr(dep.currency)}" maxlength="3" style="width:5ch"></td>
-                                <td><input type="number" class="form-control form-control-sm" id="dep_rate_${i}" value="${escapeForAttr(dep.interest_rate)}" step="0.001" min="0" style="width:7ch"></td>
+                                <td><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" class="form-control form-control-sm" id="dep_rate_${i}" value="${escapeForAttr(dep.interest_rate)}" data-min="0" style="width:7ch"></td>
                                 <td><input type="date" class="form-control form-control-sm" id="dep_start_${i}" value="${escapeForAttr(dep.start_date)}"></td>
                                 <td><input type="date" class="form-control form-control-sm" id="dep_maturity_${i}" value="${escapeForAttr(dep.maturity_date)}"></td>
                             </tr>`).join('')}
@@ -1911,8 +1914,9 @@ function _wireCashflowForm() {
                 form.reset();
                 document.getElementById('cfCurrency').value = 'EUR';
                 status.textContent = '';
+                notify(`Added "${payload.label}" to the monthly cash flow.`, 'success');
                 loadNetworthPage();
-            } catch (err) { status.className = 'small text-danger'; status.textContent = err.message; }
+            } catch (err) { status.className = 'small text-danger'; status.textContent = `Couldn't add the entry: ${errText(err)}.`; }
         });
     }
 }
@@ -2082,7 +2086,7 @@ function _nwWizardRenderStep() {
         step.fields.map(f => `
             <div class="mb-2">
                 <label class="form-label small mb-1">${esc(f.label)}</label>
-                <input type="${f.type || 'text'}" ${f.type === 'number' ? 'step="any"' : ''} class="form-control form-control-sm" id="${f.id}" value="${esc(f.value != null ? String(f.value) : '')}">
+                <input ${f.type === 'number' ? 'type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money"' : `type="${f.type || 'text'}"`} class="form-control form-control-sm" id="${f.id}" value="${esc(f.value != null ? String(f.value) : '')}">
             </div>`).join('');
     nextBtn.onclick = async () => {
         const values = {};
@@ -2446,6 +2450,10 @@ function performanceCardHtml(d, period, benchmark, today) {
     const more = [];
     if (lead === 'total' && irrTxt) {
         more.push(`<p class="mb-1" data-testid="perfIrrLine">Money-weighted (IRR): <strong>${irrTxt} a year</strong>. With less than a year of history it is annualised from a few months, so it swings a lot.</p>`);
+    } else if (!irrTxt && d.money_weighted_irr_reason) {
+        // The server could not solve the IRR (a date or amount out of range):
+        // a dash and why, never a number.
+        more.push(`<p class="mb-1" data-testid="perfIrrLine">Money-weighted (IRR): <strong class="text-muted">—</strong>. Not available: ${esc(String(d.money_weighted_irr_reason).replace(/[.\s]+$/, ''))}.</p>`);
     }
     const otherWindow = funded ? performanceAllTimeLine(d) : performanceFundedLine(d, period);
     if (otherWindow) more.push(otherWindow);
@@ -3867,7 +3875,7 @@ function _fpWeightRows(containerId, keys, weights, labelFn) {
     container.innerHTML = keys.map(key => `
         <div class="d-flex align-items-center gap-2 mb-1">
             <label class="small flex-grow-1">${esc(labelFn(key))}</label>
-            <input type="number" min="0" max="100" step="0.1" class="form-control form-control-sm fp-weight"
+            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="pct" data-min="0" data-max="100" class="form-control form-control-sm fp-weight"
                    style="max-width:6rem" data-key="${key}" value="${((weights[key] || 0) * 100).toFixed(1)}">
         </div>`).join('');
 }
@@ -5681,7 +5689,8 @@ async function _lmSavePeriod(e) {
         else await window.apiClient.createLoanRatePeriod(_lmLoanId, r.body);
         _lmResetPeriodForm();
         await _lmLoadOverview();
-    } catch (err) { status.className = 'small text-danger'; status.textContent = err.message; }
+        notify(editing ? 'Saved the rate period.' : 'Added the rate period.', 'success');
+    } catch (err) { status.className = 'small text-danger'; status.textContent = `Couldn't save the rate period: ${errText(err)}.`; }
 }
 
 // Undo toast instead of a confirmation; btn is the row's delete button.
