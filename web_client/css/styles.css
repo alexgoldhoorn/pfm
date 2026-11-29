@@ -1871,3 +1871,110 @@ body.pfm-cmdk-open { overflow: hidden; }
     #nwBalanceSheetTable .pfm-m-c2 { text-align: right; }
     #nwBalanceSheetTable .pfm-m-c3 .btn { margin: 0; }
 }
+
+/* ───────────────────────────────────────────────────────────────────────────
+   Section: UX round 5, wide screens and accessibility (2026-11-29)
+   Wide screens (1920 / 2560) pack content instead of stretching it; 1440 and
+   390 are unchanged unless a rule says otherwise. Plus hit areas, the
+   correlation heatmap's dark-mode text and the input width utilities.
+   See docs/features/web-client.md, "Wide screens and accessibility (UX round 5)".
+   ─────────────────────────────────────────────────────────────────────────── */
+
+/* Hit areas: a checkbox or switch inside .pfm-check-hit (24px box, the box
+   itself unchanged) and its text, all in one label (.pfm-check-line), so the
+   whole line toggles it. Inside .form-switch the input keeps the switch look. */
+.pfm-check-line {
+    display: inline-flex; align-items: center; gap: .25rem;
+    min-height: 24px; margin-bottom: 0; cursor: pointer;
+}
+.pfm-check-line.form-switch { padding-left: 0; }
+.pfm-check-line .form-check-input { float: none; margin: 0; }
+.pfm-check-line.form-switch .pfm-check-hit { min-width: 2.25em; }
+/* An icon-only link button (Wealth Simulator refresh): 24px square. */
+.pfm-hit {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 24px; min-height: 24px;
+}
+/* Disclosure summaries in page content (Analytics "Why these numbers can
+   disagree", "positions valued at cost") are 24px tall. */
+.page-content summary { min-height: 24px; }
+
+/* Correlation heatmap, dark theme: the cell text is the emphasis colour (white)
+   so every step, including the darkest blue and orange, is at least 4.5:1;
+   the light theme keeps the body colour (already above 4.5:1). */
+[data-bs-theme="dark"] .pfm-corr .pfm-corr-cell:not(.pfm-corr-self) { color: var(--bs-emphasis-color); }
+
+/* Input widths by content (from 1800px; below that the grid columns decide).
+   On a .row column the class sets the column's width and the row packs to
+   the left; on an input or input group it caps the control. */
+@media (min-width: 1800px) {
+    .pfm-w-amount { --pfm-w: 13rem; }
+    .pfm-w-date { --pfm-w: 11rem; }
+    .pfm-w-pct { --pfm-w: 10rem; }
+    .pfm-w-select { --pfm-w: 16rem; }
+    .pfm-w-search { --pfm-w: 24rem; }
+    :is(.pfm-w-amount, .pfm-w-date, .pfm-w-pct, .pfm-w-select, .pfm-w-search) { max-width: var(--pfm-w); }
+    .row > :is(.pfm-w-amount, .pfm-w-date, .pfm-w-pct, .pfm-w-select, .pfm-w-search) {
+        flex: 0 0 auto; width: var(--pfm-w);
+    }
+
+    /* Wealth Simulator: the inputs column is a 30rem panel, the chart and
+       results take the rest. */
+    #forecastPage > .row > .col-lg-4 { flex: 0 0 auto; width: 30rem; }
+    #forecastPage > .row > .fc-results-col { flex: 1 1 0; width: auto; }
+
+    /* Dashboard KPI tiles: one short number each, so they pack to the left
+       at a readable width; the lead tile is wider. */
+    .dash-kpis > .col { flex: 1 1 0; width: auto; max-width: 21rem; }
+    .dash-kpis > .col:first-child { flex-grow: 1.4; max-width: 28rem; }
+
+    /* Donut legends stop growing next to the donut: label and value stay
+       within 28rem of each other, and the pair is centred in its card. */
+    .pfm-legend { max-width: 28rem; }
+
+    /* Dashboard grid rows: the two halves of a row stretch to the same
+       height (their cards fill the cell), and a block planned as tall
+       (dashGridPlan) spans two rows with the next block under its shorter
+       neighbour. .dash-measure switches the stretch off while the script
+       reads natural heights. Hidden blocks are never matched (they keep
+       display: none). */
+    #dashBlocks:not(.dash-editing):not(.dash-measure) { align-items: stretch; }
+    #dashBlocks:not(.dash-editing) > .dash-span-tall:not(.dash-span-full) { grid-row: span 2; }
+    #dashBlocks:not(.dash-editing):not(.dash-measure) > .dash-block:not(.dash-span-full):not(.dash-block-off):not(.dash-block-folded):not(.dash-block-empty) {
+        display: flex; flex-direction: column;
+    }
+    #dashBlocks:not(.dash-editing):not(.dash-measure) > .dash-block:not(.dash-span-full) > .row { flex: 1 1 auto; }
+    #dashBlocks:not(.dash-editing):not(.dash-measure) > .dash-block:not(.dash-span-full) > .row > .col-12 {
+        display: flex; flex-direction: column;
+    }
+    #dashBlocks:not(.dash-editing):not(.dash-measure) > .dash-block:not(.dash-span-full) > .row > .col-12 > .card { flex: 1 1 auto; }
+
+    /* Dashboard Upcoming: the rows flow into columns (date, item, amount
+       side by side) instead of one line 2000px long. */
+    #dashUpcomingArea .table,
+    #dashUpcomingArea .table > tbody { display: block; }
+    #dashUpcomingArea .table > tbody { columns: 3 24rem; column-gap: 2.5rem; }
+    #dashUpcomingArea .table > tbody > tr {
+        display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: .5rem;
+        break-inside: avoid; border-bottom: var(--bs-border-width) solid var(--bs-border-color);
+    }
+    #dashUpcomingArea .table > tbody > tr > td { border-bottom: 0; }
+    #dashUpcomingArea .table > tbody > tr > td.text-truncate { max-width: none !important; width: auto !important; }
+
+    /* Analytics Performance: "Your money" and "against the market" side by
+       side; the rule between them becomes a column gap. */
+    .perf-split {
+        display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        column-gap: 2.5rem; align-items: start;
+    }
+    .perf-split > .perf-split-rule { display: none; }
+    .perf-split > section + .perf-split-rule + section {
+        border-left: var(--bs-border-width) solid var(--bs-border-color); padding-left: 2.5rem;
+    }
+
+    /* Spending transactions: the card is as wide as its table; the side
+       column (To classify, Where it went) follows it. */
+    .sp-tx-split { grid-template-columns: minmax(0, max-content) minmax(24rem, 40rem); }
+    /* Budget overview: the income and spending tables fill their card. */
+    #budgetPage .bg-split-main .table { width: 100%; min-width: 0; }
+}

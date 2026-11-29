@@ -45,7 +45,7 @@ function renderDashTopPositions() {
         <tr>
             <td class="ps-3 dash-pos-name">
                 <div class="fw-semibold text-truncate" title="${esc(name)}">${esc(name)}</div>
-                <div class="small text-muted">${esc(h.symbol || '')} ${assetLinks(h.symbol)}</div>
+                <div class="small text-muted">${esc(h.symbol || '')} ${assetLinks(h.symbol, name)}</div>
             </td>
             <td class="d-none d-sm-table-cell"><span class="d-inline-flex align-items-center gap-1 small"><span class="pfm-swatch" style="background:${vizTypeColor(h.asset_type)}"></span>${esc(vizTypeLabel(h.asset_type))}</span></td>
             <td class="text-end" title="${esc(fmtEurCents(valEur))}">${Fmt.amt(esc(fmtEurWhole(valEur)))}</td>
@@ -311,7 +311,7 @@ function createPageManager() {
                         <td class="text-end fw-bold pfm-m-c2">${row.owned ? money(row.total_value, row.currency) : dash}</td>
                         <td class="text-end pfm-m-c2 ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_amount >= 0 ? '+' : '') + money(row.pnl_amount, row.currency) : dash}</td>
                         <td class="text-end pfm-m-hide ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_pct >= 0 ? '+' : '') + fmt(row.pnl_pct) + '%' : dash}</td>
-                        <td class="text-center text-nowrap pfm-m-hide">${assetLinks(row.symbol)}</td>
+                        <td class="text-center text-nowrap pfm-m-hide">${assetLinks(row.symbol, row.name)}</td>
                         <td class="text-end pe-3 pfm-m-hide">
                             <div class="btn-group btn-group-sm">
                                 <button class="btn btn-outline-primary" title="Research / Valuation" onclick="openResearchModal(${symArg}, ${nameArg})"><i class="bi bi-graph-up"></i></button>
@@ -636,7 +636,7 @@ function createPageManager() {
                         <tr>
                             <td>${Fmt.date(tx.transaction_date)}</td>
                             <td><small>${esc(tx.portfolio_name || '')}</small></td>
-                            <td>${assetIdentityHtml(tx.name, tx.symbol)} ${assetLinks(tx.symbol)}</td>
+                            <td>${assetIdentityHtml(tx.name, tx.symbol)} ${assetLinks(tx.symbol, tx.name)}</td>
                             <td>${txTypeTag(tx.transaction_type)}</td>
                             <td class="text-end">${parseFloat(tx.quantity || 0).toLocaleString(Fmt.loc(), {maximumFractionDigits: 6})}</td>
                             <td class="text-end">${fmtPrice(tx.price, tx.currency)}</td>
