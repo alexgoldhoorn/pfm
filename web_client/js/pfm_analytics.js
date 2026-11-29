@@ -458,8 +458,8 @@ function renderDashboardNetworthSparkline(area, snaps) {
             ${xLabels}
         </svg>
         <div class="d-flex gap-3 small text-muted mt-1">
-            <span><span class="pfm-swatch" style="background:var(--viz-1);height:3px;width:14px;vertical-align:middle;"></span> Value</span>
-            ${hasCost ? `<span><span class="pfm-swatch" style="background:var(--viz-cost);height:2px;width:14px;vertical-align:middle;"></span> Cost basis (dashed) · gap = unrealised gain ${Fmt.amt(esc(fmtEurWhole(last - lastCost)))}</span>` : ''}
+            <span><span class="pfm-swatch pfm-swatch-line" style="background:var(--viz-1);height:3px;width:14px;vertical-align:middle;"></span> Value</span>
+            ${hasCost ? `<span><span class="pfm-swatch pfm-swatch-line" style="background:var(--viz-cost);height:2px;width:14px;vertical-align:middle;"></span> Cost basis (dashed) · gap = unrealised gain ${Fmt.amt(esc(fmtEurWhole(last - lastCost)))}</span>` : ''}
         </div>`;
 
     const svg = area.querySelector('svg');
@@ -902,14 +902,14 @@ function _renderIncomes(incomes) {
 let _rtWired = false;
 function _wireRetirement() {
     if (_rtWired) return;
-    const toggle = document.getElementById('nwPlanToggle');
+    const editBtn = document.getElementById('nwRetirementEditBtn');
     const planForm = document.getElementById('nwPlanForm');
     const incForm = document.getElementById('nwIncomeForm');
-    if (!toggle || !planForm || !incForm) return;
+    const editCard = document.getElementById('nwRetirementEdit');
+    if (!planForm || !incForm || !editCard) return;
     _rtWired = true;
-    toggle.addEventListener('click', () => {
-        planForm.style.display = planForm.style.display === 'none' ? '' : 'none';
-    });
+    // The read-out is on the Overview, its inputs on the Manage tab.
+    if (editBtn) editBtn.addEventListener('click', () => nwShowRetirementEdit());
     planForm.addEventListener('submit', async ev => {
         ev.preventDefault();
         const changes = _collectPlanChanges();
@@ -917,7 +917,6 @@ function _wireRetirement() {
         try {
             await window.apiClient.updateRetirementPlan(changes);
             notify('Plan saved.', 'success');
-            planForm.style.display = 'none';
             loadRetirementCard();
         } catch (err) {
             notify(err.message, 'danger');
@@ -944,7 +943,7 @@ function _wireRetirement() {
             notify(err.message, 'danger');
         }
     });
-    document.getElementById('nwRetirement').addEventListener('click', async ev => {
+    editCard.addEventListener('click', async ev => {
         const t = ev.target.closest('[data-inc-edit],[data-inc-del],[data-inc-quick]');
         if (!t) return;
         if (t.dataset.incQuick != null) {
@@ -1001,8 +1000,8 @@ async function loadRetirementCard() {
         wrap.style.display = 'none';
     }
     if (readiness.status === 'needs_setup') {
-        const f = document.getElementById('nwPlanForm');
-        if (f) f.style.display = '';
+        body.insertAdjacentHTML('beforeend',
+            '<button type="button" class="btn btn-sm btn-outline-primary mt-2" onclick="window.nwShowRetirementEdit(\'nwPlan_birth_date\')">Enter your birth date</button>');
     }
     initTooltips();
 }
@@ -1253,6 +1252,29 @@ function nwShowManage() {
     if (window.bootstrap && bootstrap.Tab) bootstrap.Tab.getOrCreateInstance(btn).show();
 }
 window.nwShowManage = nwShowManage;
+
+// Overview "Edit" on Retirement: open Manage, bring the plan and incomes card
+// into view and focus a field (the first plan input unless one is named).
+function nwShowRetirementEdit(focusId) {
+    const card = document.getElementById('nwRetirementEdit');
+    if (!card) return;
+    const go = () => {
+        // focus first: a focus() during the smooth scroll stops it short
+        const el = (focusId && document.getElementById(focusId)) || card.querySelector('#nwPlanForm input, #nwPlanForm select');
+        if (el) el.focus({ preventScroll: true });
+        card.scrollIntoView({ block: 'start' });
+    };
+    const tab = document.getElementById('nwTabManage');
+    // Scroll once the Manage pane is shown (it fades in); at once if it is.
+    if (tab && !tab.classList.contains('active') && window.bootstrap) {
+        tab.addEventListener('shown.bs.tab', go, { once: true });
+        nwShowManage();
+    } else {
+        nwShowManage();
+        go();
+    }
+}
+window.nwShowRetirementEdit = nwShowRetirementEdit;
 
 // Sheet pencil: the editor lives in the manage table, so bring it into view.
 window.editManualAssetFromSheet = function (id) {
@@ -4501,13 +4523,38 @@ function loanReconHtml(recon) {
 window.loanReconHtml = loanReconHtml;
 
 /** Yearly table rows; history years are muted with a badge. */
-function loanScheduleRowsHtml(schedule) {
-    return (schedule || []).map(r => {
+/**
+ * Which yearly-table rows show before "Show all years": the current year and
+ * `around` years each side; when the current year is outside the schedule
+ * (a future or finished loan), the first `around * 2 + 1` rows. Pure.
+ */
+function loanScheduleVisible(years, currentYear, around = 2) {
+    const ys = (years || []).map(Number);
+    const idx = ys.indexOf(Number(currentYear));
+    if (idx < 0) return ys.map((_, i) => i < around * 2 + 1);
+    // keep the window full near either end of the schedule
+    let lo = Math.max(0, idx - around);
+    const hi = Math.min(ys.length - 1, lo + around * 2);
+    lo = Math.max(0, hi - around * 2);
+    return ys.map((_, i) => i >= lo && i <= hi);
+}
+window.loanScheduleVisible = loanScheduleVisible;
+
+// opts.currentYear: rows outside loanScheduleVisible() get `hidden` and
+// data-lm-extra (the "Show all years" toggle reveals them); the current year
+// is bold. Without it every row shows.
+function loanScheduleRowsHtml(schedule, opts = {}) {
+    const rows = schedule || [];
+    const cy = opts.currentYear;
+    const visible = cy != null ? loanScheduleVisible(rows.map(r => r.year), cy) : null;
+    return rows.map((r, i) => {
         const hist = !!r.history;
+        const extraAttr = visible && !visible[i] ? ' hidden data-lm-extra="1"' : '';
+        const now = cy != null && Number(r.year) === Number(cy);
         const extra = r.history_payments_count
             ? `<div class="text-muted small">incl. ${r.history_payments_count} before the recorded balance: ${fmtEurWhole(r.history_principal_paid_eur)} principal, ${fmtEurWhole(r.history_interest_paid_eur)} interest</div>`
             : '';
-        return `<tr class="${hist ? 'table-secondary text-muted' : ''}"><td>${r.year}${hist ? ' <span class="badge text-bg-secondary">history</span>' : ''}${extra}</td><td class="text-end">${fmtEurWhole(r.payments_eur)}</td><td class="text-end">${fmtEurWhole(r.principal_paid_eur)}</td><td class="text-end">${fmtEurWhole(r.interest_paid_eur)}</td><td class="text-end">${fmtEurWhole(r.balance_end_eur)}</td></tr>`;
+        return `<tr class="${hist ? 'table-secondary text-muted' : ''}${now ? ' fw-semibold' : ''}"${extraAttr}${now ? ' aria-current="date"' : ''}><td>${r.year}${hist ? ' <span class="badge text-bg-secondary">history</span>' : ''}${extra}</td><td class="text-end">${fmtEurWhole(r.payments_eur)}</td><td class="text-end">${fmtEurWhole(r.principal_paid_eur)}</td><td class="text-end">${fmtEurWhole(r.interest_paid_eur)}</td><td class="text-end">${fmtEurWhole(r.balance_end_eur)}</td></tr>`;
     }).join('');
 }
 window.loanScheduleRowsHtml = loanScheduleRowsHtml;
@@ -4678,6 +4725,25 @@ function _lmWire() {
     });
 }
 
+// "Show all N years" under the yearly table; hidden when every row shows.
+function _lmScheduleToggle() {
+    const btn = document.getElementById('lmScheduleAll');
+    const body = document.getElementById('lmScheduleBody');
+    if (!btn || !body) return;
+    const extra = body.querySelectorAll('tr[data-lm-extra]');
+    const total = body.querySelectorAll('tr').length;
+    btn.hidden = !extra.length;
+    const label = showing => (showing ? 'Show fewer years' : `Show all ${total} years`);
+    btn.textContent = label(false);
+    btn.setAttribute('aria-expanded', 'false');
+    btn.onclick = () => {
+        const showing = btn.getAttribute('aria-expanded') === 'true';
+        extra.forEach(tr => { tr.hidden = showing; });
+        btn.setAttribute('aria-expanded', String(!showing));
+        btn.textContent = label(!showing);
+    };
+}
+
 async function _lmLoadOverview() {
     const $ = id => document.getElementById(id);
     const id = _lmLoanId;
@@ -4700,7 +4766,8 @@ async function _lmLoadOverview() {
         const W = Math.max(320, $('lmBalanceChart').clientWidth || 560);
         $('lmBalanceChart').innerHTML = loanBalanceSvg(model, W);
         $('lmPaidChart').innerHTML = loanPaidSvg(model, W);
-        $('lmScheduleBody').innerHTML = loanScheduleRowsHtml(ov.schedule);
+        $('lmScheduleBody').innerHTML = loanScheduleRowsHtml(ov.schedule, { currentYear: new Date().getFullYear() });
+        _lmScheduleToggle();
         $('lmMonthlyBody').innerHTML = loanMonthlyHtml(ov.payments);
         const hasHistory = (ov.schedule || []).some(r => r.history);
         $('lmHistoryLegend').style.display = hasHistory ? 'block' : 'none';

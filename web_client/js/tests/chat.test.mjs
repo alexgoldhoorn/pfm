@@ -14,12 +14,34 @@ const MESSAGES = [
     },
 ];
 
-test("chatIsSendKey: Shift+Enter and Ctrl/Cmd+Enter send, plain Enter does not", () => {
-    assert.equal(win.chatIsSendKey({ key: "Enter", shiftKey: true }), true);
+test("chatIsSendKey: Enter and Ctrl/Cmd+Enter send, Shift+Enter does not", () => {
+    assert.equal(win.chatIsSendKey({ key: "Enter" }), true);
     assert.equal(win.chatIsSendKey({ key: "Enter", ctrlKey: true }), true);
     assert.equal(win.chatIsSendKey({ key: "Enter", metaKey: true }), true);
-    assert.equal(win.chatIsSendKey({ key: "Enter" }), false);
-    assert.equal(win.chatIsSendKey({ key: "a", shiftKey: true }), false);
+    assert.equal(win.chatIsSendKey({ key: "Enter", shiftKey: true }), false);
+    assert.equal(win.chatIsSendKey({ key: "a" }), false);
+});
+
+test("chatIsSendKey: never while an IME is composing", () => {
+    assert.equal(win.chatIsSendKey({ key: "Enter", isComposing: true }), false);
+    assert.equal(win.chatIsSendKey({ key: "Enter", keyCode: 229 }), false);
+    assert.equal(win.chatIsSendKey({ key: "Enter", ctrlKey: true, isComposing: true }), false);
+});
+
+test("chatIsSendKey: on a touch screen Enter is a newline, Ctrl/Cmd+Enter sends", () => {
+    assert.equal(win.chatIsSendKey({ key: "Enter" }, true), false);
+    assert.equal(win.chatIsSendKey({ key: "Enter", shiftKey: true }, true), false);
+    assert.equal(win.chatIsSendKey({ key: "Enter", ctrlKey: true }, true), true);
+});
+
+test("chatTierLabel: plain words per tier, guessed from the model for old messages", () => {
+    assert.equal(win.chatTierLabel("fast"), "Quick");
+    assert.equal(win.chatTierLabel("main", "x"), "Standard");
+    assert.equal(win.chatTierLabel("heavy"), "Thorough");
+    assert.equal(win.chatTierLabel(null, "claude-haiku-5"), "Quick");
+    assert.equal(win.chatTierLabel(undefined, "claude-opus-5-5"), "Thorough");
+    assert.equal(win.chatTierLabel(null, "llama3"), "");
+    assert.equal(win.chatTierLabel(), "");
 });
 
 test("chatToolsHtml: empty for no tools, a chip naming each tool otherwise", () => {

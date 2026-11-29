@@ -177,7 +177,9 @@ month's spending falls outside the budget. Silent with no active budget.
 **Web**: new top-level "Budget" page under the **Planning** nav section, tabs
 Overview / Edit / Scenarios (`#bgTabs`), plus a Dashboard card
 (`#dashBudgetCard`, `loadDashboardBudget()`) hidden unless an active budget has
-lines. Pure helpers are module-scope and `window.`-exported for the DOM-free
+lines. From 1800px the Overview is two columns: income and spending tables on
+the left, debt, investments and the monthly chart on the right
+(`budgetSectionGroups`, `.bg-split`; see `web-client.md` → UX leftovers). Pure helpers are module-scope and `window.`-exported for the DOM-free
 test runner: `budgetRowStatus` (planned-vs-actual classification, direction
 aware), `budgetMonthRange`, `expandBudgetLineMonths`, `budgetCoverageConflict`
 (client mirror of the server rule, reusing `_isDescendant`),

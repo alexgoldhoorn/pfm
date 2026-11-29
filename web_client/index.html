@@ -1924,6 +1924,7 @@
                                             <tbody id="lmScheduleBody"></tbody>
                                         </table>
                                     </div>
+                                    <button type="button" class="btn btn-sm btn-link px-0 mt-1" id="lmScheduleAll" aria-controls="lmScheduleBody" aria-expanded="false" hidden>Show all years</button>
                                 </details>
                                 <details id="lmMonthlyDetails" class="mt-2">
                                     <summary class="small fw-semibold">Monthly payments</summary>
@@ -2105,7 +2106,7 @@
                                             <input class="form-check-input" type="checkbox" role="switch" id="chatWebSearch">
                                             <label class="form-check-label small" for="chatWebSearch"><i class="bi bi-globe2"></i><span class="d-none d-sm-inline ms-1">Web search</span></label>
                                         </div>
-                                        <select class="form-select form-select-sm chat-model-select" id="chatModelSelect" title="Model used for the next answer" aria-label="Model" style="display:none;"></select>
+                                        <select class="form-select form-select-sm chat-model-select" id="chatModelSelect" title="Answer depth for the next answer" aria-label="Answer depth" style="display:none;"></select>
                                         <div class="dropdown">
                                             <button class="btn btn-sm btn-outline-secondary" id="chatExportBtn" data-bs-toggle="dropdown" aria-expanded="false" title="Export this thread" disabled>
                                                 <i class="bi bi-download"></i><span class="d-none d-sm-inline ms-1">Export</span>
@@ -2162,11 +2163,11 @@
                                     <textarea class="form-control" id="chatInput" rows="1"
                                         placeholder="Ask about your portfolio, or paste a broker statement…" aria-label="Message"></textarea>
                                     <div class="d-flex align-items-center gap-2 mt-2">
-                                        <span class="text-muted chat-hint d-none d-sm-inline">Shift+Enter to send · Enter for a new line</span>
+                                        <span class="text-muted chat-hint d-none d-sm-inline">Enter to send · Shift+Enter for a new line</span>
                                         <button class="btn btn-outline-secondary btn-sm ms-auto" id="chatExtractBtn" title="Extract buy/sell transactions from a pasted broker statement">
                                             <i class="bi bi-magic"></i><span class="d-none d-sm-inline ms-1">Extract</span>
                                         </button>
-                                        <button class="btn btn-primary btn-sm chat-send-btn" id="chatSendBtn" title="Send (Shift+Enter)" aria-label="Send">
+                                        <button class="btn btn-primary btn-sm chat-send-btn" id="chatSendBtn" title="Send (Enter)" aria-label="Send">
                                             <i class="bi bi-send-fill"></i>
                                         </button>
                                     </div>
@@ -3624,6 +3625,10 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     </ul>
                     <div class="tab-content">
                         <div class="tab-pane fade show active" id="spPaneTransactions">
+                            <!-- From 1800px: the side column (To classify, Where it went)
+                                 sits right of the transactions table; below, it stacks above. -->
+                            <div class="sp-tx-split">
+                            <div class="sp-tx-side">
                             <div class="card mb-3" id="spQueueCard">
                                 <div class="card-header fw-semibold d-flex flex-wrap align-items-center justify-content-between gap-2">
                                     <span>To classify <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="spQueueHelp"></i></span>
@@ -3631,7 +3636,15 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 </div>
                                 <div id="spQueueBody"><div class="card-body text-muted small">Loading…</div></div>
                             </div>
-                            <div class="card">
+                            <div class="card mb-3 pfm-wide-only" id="spWhereCard">
+                                <div class="card-header fw-semibold d-flex align-items-center justify-content-between gap-2">
+                                    <span>Where it went</span>
+                                    <a href="#" class="small fw-normal" id="spWhereMore">Analytics</a>
+                                </div>
+                                <div class="card-body" id="spWhereArea"><div class="text-muted small">Loading…</div></div>
+                            </div>
+                            </div><!-- /sp-tx-side -->
+                            <div class="card sp-tx-main">
                                 <div class="card-header fw-semibold d-flex align-items-center justify-content-between">
                                     <span>Transactions</span>
                                     <button class="btn btn-sm btn-outline-secondary" id="spSelectAllUncategorized" title="Filter to uncategorized rows and select them all"><i class="bi bi-check2-square me-1"></i>Select all uncategorized</button>
@@ -3678,6 +3691,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                     </select>
                                 </div>
                             </div>
+                            </div><!-- /sp-tx-split -->
                         </div>
                         <div class="tab-pane fade" id="spPaneCategories">
                             <div class="card mb-3" id="spDuplicatesCard" style="display:none;">
@@ -4162,40 +4176,19 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <div class="card-header fw-semibold d-flex align-items-center justify-content-between">
                             <span><i class="bi bi-sunset me-2"></i>Retirement
                                 <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="Can your money last? A screening estimate in today's euros, before tax on withdrawals."></i></span>
-                            <button class="btn btn-sm btn-outline-secondary" id="nwPlanToggle" type="button" title="Plan settings"><i class="bi bi-gear"></i></button>
+                            <button class="btn btn-sm btn-outline-secondary" id="nwRetirementEditBtn" type="button" title="Edit the retirement plan and incomes (Manage tab)"><i class="bi bi-pencil-square me-1"></i>Edit</button>
                         </div>
                         <div class="card-body">
                             <div id="nwRetirementBody"><span class="text-muted">Loading…</span></div>
                             <div id="nwRetirementChartWrap" class="mt-3" style="display:none;">
                                 <svg id="nwRetirementChart" width="100%" height="260" style="display:block;overflow:visible;"></svg>
                                 <div class="small text-muted mt-1">
-                                    <span style="color:var(--viz-1);">&#9632;</span> Investments
-                                    <span class="ms-2" style="color:var(--viz-2);">&#9632;</span> Cash
+                                    <span class="pfm-swatch" style="background:var(--viz-1);" aria-hidden="true"></span> Investments
+                                    <span class="pfm-swatch ms-2" style="background:var(--viz-2);" aria-hidden="true"></span> Cash
                                     <span class="ms-2">- - Loans</span>
                                     <span class="ms-2">| Retirement ages</span>
                                 </div>
                             </div>
-                            <form id="nwPlanForm" class="row g-2 mt-3 border-top pt-3" style="display:none;"></form>
-                            <h6 class="mt-4 mb-2">Retirement incomes</h6>
-                            <div class="table-responsive">
-                                <table class="table table-sm align-middle mb-2">
-                                    <thead><tr><th>Name</th><th>Whose</th><th class="text-end">EUR/month</th><th>Ages</th><th></th></tr></thead>
-                                    <tbody id="nwIncomesBody"><tr><td colspan="5" class="text-muted text-center">Loading…</td></tr></tbody>
-                                </table>
-                            </div>
-                            <div id="nwIncomeQuick" class="d-flex flex-wrap gap-2 mb-2"></div>
-                            <form id="nwIncomeForm" class="row g-2">
-                                <input type="hidden" id="nwIncId">
-                                <div class="col-12 col-md-4"><label for="nwIncName" class="form-label small mb-1">Name</label><input class="form-control form-control-sm" id="nwIncName" required></div>
-                                <div class="col-6 col-md-2"><label for="nwIncOwner" class="form-label small mb-1">Whose</label><select class="form-select form-select-sm" id="nwIncOwner"><option value="self">Me</option><option value="partner">Partner</option></select></div>
-                                <div class="col-6 col-md-2"><label for="nwIncMonthly" class="form-label small mb-1">EUR/month</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="nwIncMonthly" required></div>
-                                <div class="col-6 col-md-2"><label for="nwIncFrom" class="form-label small mb-1">From age</label><input type="number" min="0" max="120" class="form-control form-control-sm" id="nwIncFrom" required></div>
-                                <div class="col-6 col-md-2"><label for="nwIncTo" class="form-label small mb-1">To age</label><input type="number" min="0" max="120" class="form-control form-control-sm" id="nwIncTo"></div>
-                                <div class="col-12 col-md-4"><label for="nwIncSource" class="form-label small mb-1">Source</label><input class="form-control form-control-sm" id="nwIncSource" placeholder="e.g. simulator, letter"></div>
-                                <div class="col-6 col-md-3"><label for="nwIncAsOf" class="form-label small mb-1">As of</label><input type="date" class="form-control form-control-sm" id="nwIncAsOf"></div>
-                                <div class="col-6 col-md-3 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" id="nwIncIndexed" checked><label class="form-check-label small" for="nwIncIndexed">Indexed to inflation</label></div></div>
-                                <div class="col-12 col-md-2 d-flex align-items-end"><button class="btn btn-sm btn-primary w-100" type="submit" id="nwIncSubmit"><i class="bi bi-plus-lg me-1"></i>Save</button></div>
-                            </form>
                         </div>
                     </div>
 
@@ -4569,6 +4562,37 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 </div>
                             </div>
                         </div>
+                        <!-- Retirement plan and incomes (the read-out stays on the Overview) -->
+                        <div class="col-12 mt-2" id="nwRetirementEdit">
+                            <div class="card">
+                                <div class="card-header fw-semibold"><i class="bi bi-sunset me-2"></i>Retirement plan and incomes
+                                    <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="The inputs behind the Retirement read-out on the Overview tab."></i></div>
+                                <div class="card-body">
+                                    <h6 class="mb-2">Plan</h6>
+                                    <form id="nwPlanForm" class="row g-2"></form>
+                                    <h6 class="mt-4 mb-2">Retirement incomes</h6>
+                                    <div class="table-responsive">
+                                        <table class="table table-sm align-middle mb-2">
+                                            <thead><tr><th>Name</th><th>Whose</th><th class="text-end">EUR/month</th><th>Ages</th><th></th></tr></thead>
+                                            <tbody id="nwIncomesBody"><tr><td colspan="5" class="text-muted text-center">Loading…</td></tr></tbody>
+                                        </table>
+                                    </div>
+                                    <div id="nwIncomeQuick" class="d-flex flex-wrap gap-2 mb-2"></div>
+                                    <form id="nwIncomeForm" class="row g-2">
+                                        <input type="hidden" id="nwIncId">
+                                        <div class="col-12 col-md-4"><label for="nwIncName" class="form-label small mb-1">Name</label><input class="form-control form-control-sm" id="nwIncName" required></div>
+                                        <div class="col-6 col-md-2"><label for="nwIncOwner" class="form-label small mb-1">Whose</label><select class="form-select form-select-sm" id="nwIncOwner"><option value="self">Me</option><option value="partner">Partner</option></select></div>
+                                        <div class="col-6 col-md-2"><label for="nwIncMonthly" class="form-label small mb-1">EUR/month</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="nwIncMonthly" required></div>
+                                        <div class="col-6 col-md-2"><label for="nwIncFrom" class="form-label small mb-1">From age</label><input type="number" min="0" max="120" class="form-control form-control-sm" id="nwIncFrom" required></div>
+                                        <div class="col-6 col-md-2"><label for="nwIncTo" class="form-label small mb-1">To age</label><input type="number" min="0" max="120" class="form-control form-control-sm" id="nwIncTo"></div>
+                                        <div class="col-12 col-md-4"><label for="nwIncSource" class="form-label small mb-1">Source</label><input class="form-control form-control-sm" id="nwIncSource" placeholder="e.g. simulator, letter"></div>
+                                        <div class="col-6 col-md-3"><label for="nwIncAsOf" class="form-label small mb-1">As of</label><input type="date" class="form-control form-control-sm" id="nwIncAsOf"></div>
+                                        <div class="col-6 col-md-3 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" id="nwIncIndexed" checked><label class="form-check-label small" for="nwIncIndexed">Indexed to inflation</label></div></div>
+                                        <div class="col-12 col-md-2 d-flex align-items-end"><button class="btn btn-sm btn-primary w-100" type="submit" id="nwIncSubmit"><i class="bi bi-plus-lg me-1"></i>Save</button></div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     </div><!-- /nwPaneManage -->
                     </div><!-- /tab-content -->
@@ -4672,7 +4696,10 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 <div class="text-muted small">Loading…</div>
                             </div>
 
-                            <div class="card mt-3">
+                            <!-- The trend card's home; from 1800px _renderBgVariance moves it
+                                 into the side column next to the Spending table. -->
+                            <div id="bgTrendHome">
+                            <div class="card mt-3" id="bgTrendCard">
                                 <div class="card-header py-2 d-flex align-items-center justify-content-between">
                                     <span class="fw-semibold small">Spending: planned vs actual by month</span>
                                     <span class="text-muted small">Spending and debt payments. Investment contributions are shown in the table above, not here.</span>
@@ -4681,6 +4708,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                     <div class="pfm-chart" style="--pfm-chart-min:260px;"><canvas id="bgTrendChartCanvas"></canvas></div>
                                     <div id="bgTrendChartError" class="text-muted small" style="display:none;"></div>
                                 </div>
+                            </div>
                             </div>
                         </div>
 

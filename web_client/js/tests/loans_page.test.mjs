@@ -314,3 +314,25 @@ test("monthly payments are grouped by year with the next payment's year open", (
 test("monthly payments without rows say so", () => {
     assert.match(win.loanMonthlyHtml([]), /No payments/);
 });
+
+test("loanScheduleVisible: current year ± 2, kept full at the ends, first 5 otherwise", () => {
+    const ys = [2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030];
+    const shown = v => ys.filter((_, i) => v[i]);
+    assert.deepEqual(shown(win.loanScheduleVisible(ys, 2025)), [2023, 2024, 2025, 2026, 2027]);
+    assert.deepEqual(shown(win.loanScheduleVisible(ys, 2020)), [2020, 2021, 2022, 2023, 2024]);
+    assert.deepEqual(shown(win.loanScheduleVisible(ys, 2030)), [2026, 2027, 2028, 2029, 2030]);
+    assert.deepEqual(shown(win.loanScheduleVisible(ys, 2040)), [2020, 2021, 2022, 2023, 2024]);
+    assert.deepEqual(win.loanScheduleVisible([2025, 2026], 2025), [true, true]);
+    assert.deepEqual(win.loanScheduleVisible([], 2025), []);
+});
+
+test("yearly table with currentYear hides far rows and bolds this year", () => {
+    const rows = [2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029].map(year =>
+        ({ year, history: year < 2024, payments_eur: 1, principal_paid_eur: 1, interest_paid_eur: 0, balance_end_eur: 0 }));
+    const html = win.loanScheduleRowsHtml(rows, { currentYear: 2026 });
+    assert.equal((html.match(/data-lm-extra/g) || []).length, 3);
+    assert.match(html, /fw-semibold" aria-current="date"><td>2026/);
+    // history styling kept on a hidden history row
+    assert.match(html, /table-secondary text-muted" hidden data-lm-extra="1"><td>2022/);
+    assert.doesNotMatch(win.loanScheduleRowsHtml(rows), /hidden/);
+});

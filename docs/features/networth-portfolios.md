@@ -95,7 +95,7 @@ Answers one question: if the household keeps living at today's financial level, 
 
 **`GET /readiness` response:** `status` (`ok`, `needs_setup` when there is no birth date, `insufficient_data` when fewer than 6 complete imported months exist; both carry a `reason`), `as_of`, `plan`, `scenarios` (four: each `retirement_age` × `base`/`pessimistic`, with `verdict`, `lasts_until_age`, `pot_at_retirement_eur`, `pot_at_horizon_eur`, `sustainable_monthly_eur`, `gap_monthly_eur` (target minus sustainable; negative is a surplus), `extra_saving_needed_monthly_eur` and `path`, one row per year with `age`, `year`, `investments_eur`, `cash_eur`, `loans_eur`, `pensions_eur`, `withdrawal_eur`), `inputs` (`age`, `financial_assets_eur`, `investments_eur`, `cash_eur`, `spending_target_monthly_eur`, `spending_breakdown`, `spending_excluded`, `spending_months_used`, `spending_includes_loan_payments`, `savings_now_yearly_eur`, `income_monthly_eur`, `loans`, `incomes`, `stale_lines`) and `warnings` (no pension entered, stale lines counted at their stale value, partner income ignored, the loan-payment assumption, and "before tax" while the withdrawal tax is 0). The MCP tool `retirement_readiness` (read-only) prints the verdicts, lasts-until ages, gap and warnings for both ages.
 
-**UI wiring** (`web_client/js/pfm_analytics.js`): `loadNetworthPage` renders the balance sheet (`renderBalanceSheetRows`, `renderBalanceSheetTotals`), the retirement card (`loadRetirementCard` → `retirementVerdictHtml`, chart series from `retirementChartSeries`, plan form behind the gear icon, incomes list with quick-add suggestions), and the manage section (manual lines with an "as of" date, loans, valuations). Goals: a goal whose name contains "retire" shows `retirementGoalLineHtml` ("Readiness: …", linking to Net Worth) instead of a progress bar (`pfm_features.js`). Help entries: `nw_*` and `rt_*` in `help_text.js`. Action Items: see that doc. The Wealth Simulator's "Load from Net Worth" takes the mortgage balance, rate and payment from the first loan when one exists (`forecastPrefillFromLoan`).
+**UI wiring** (`web_client/js/pfm_analytics.js`): `loadNetworthPage` renders the balance sheet (`renderBalanceSheetRows`, `renderBalanceSheetTotals`), the retirement card (`loadRetirementCard` → `retirementVerdictHtml`, chart series from `retirementChartSeries`, verdict and chart on the Overview; the plan form, incomes list with quick-add suggestions and income form on the Manage tab's `#nwRetirementEdit` card, reached from the Overview's Edit button), and the manage section (manual lines with an "as of" date, loans, valuations). Goals: a goal whose name contains "retire" shows `retirementGoalLineHtml` ("Readiness: …", linking to Net Worth) instead of a progress bar (`pfm_features.js`). Help entries: `nw_*` and `rt_*` in `help_text.js`. Action Items: see that doc. The Wealth Simulator's "Load from Net Worth" takes the mortgage balance, rate and payment from the first loan when one exists (`forecastPrefillFromLoan`).
 
 **After deployment, the owner does by hand** (none of it is in the repository): add the mortgage as a loan and delete the typed liability line; set `PORTF_INDEXA_TOKEN` (read at startup, so restart the backend afterwards) and link the Indexa portfolio to its account reference; decide per brokerage portfolio whether to keep ledger cash or a synthetic cash asset (never both); enter the birth date, the expected state pension and, if wanted, the partner's details in the plan; give the home line an "as of" date; and remove typed manual lines that now duplicate a portfolio.
 
@@ -128,8 +128,12 @@ be computed between stored snapshots.
 ## Net Worth page tabs (2026-11-28)
 
 The page has two tabs. **Overview**: balance sheet, history and what changed,
-retirement. **Manage**: setup checklist, add asset/liability, the items table,
-loans, account valuations, bank accounts, fixed deposits, monthly cash flow.
+the retirement read-out (verdict and chart). **Manage**: setup checklist, add
+asset/liability, the items table, loans, account valuations, bank accounts,
+fixed deposits, monthly cash flow, and (since 2026-11-29) the *Retirement plan
+and incomes* card (`#nwRetirementEdit`: plan form, incomes table, income form).
+The Retirement card's Edit button and its needs-setup button call
+`nwShowRetirementEdit(focusId?)`, which switches to Manage and scrolls there.
 The open checklist count shows on the Manage tab (`#nwManageBadge`, set in
 `_renderChecklist`). The balance sheet's pencil calls `nwShowManage()` before
 scrolling to the editor; do the same for any new Overview → Manage jump. The

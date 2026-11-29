@@ -582,6 +582,45 @@ The wide view (1920 and 2560 px) shows more instead of stretching. Below
   Return-period select, range buttons, attention toggles and Loans summaries are
   24px tall; the select has a visible focus ring.
 
+## UX leftovers (2026-11-29)
+
+- **Chat keys:** Enter sends, Shift+Enter adds a line, Ctrl/Cmd+Enter also
+  sends. `chatIsSendKey(e, coarse)` (pfm_features.js, tested) never sends while
+  an IME is composing (`isComposing` / `keyCode 229`). On `pointer: coarse`
+  (phones, tablets) Enter stays a newline, the send button sends, and the
+  `.chat-hint` text is hidden.
+- **Chat tier words:** the picker and each answer say *Quick* / *Standard* /
+  *Thorough* (`chatTierLabel(tier, model)`, fast/main/heavy; guessed from the
+  model slug for messages stored without a tier); the exact model is only in
+  the option's and the meta's `title`. Exports (Markdown, HTML) keep the model.
+- **Net Worth retirement:** the Overview keeps the verdict and the chart;
+  the plan form, incomes table and income form are the *Retirement plan and
+  incomes* card on Manage (`#nwRetirementEdit`). The Overview's Edit button and
+  the needs-setup "Enter your birth date" button call
+  `nwShowRetirementEdit(focusId?)`: Manage tab, then (on `shown.bs.tab`) focus
+  and scroll. Focus with `preventScroll` *before* `scrollIntoView`: a focus during
+  the smooth scroll stops it short.
+- **Loans yearly table** opens on this year and two years each side
+  (`loanScheduleVisible`, kept five rows at either end; the first five when this
+  year is outside the schedule); `#lmScheduleAll` toggles the rest
+  (`tr[data-lm-extra]` with `hidden`). This year's row is bold.
+- **Legend swatches:** always a `.pfm-swatch` span (`background:` the colour,
+  `aria-hidden`), never a `&#9632;` glyph. The swatch has an inset 1px edge
+  (`rgba(0,0,0,.4)` light, `rgba(255,255,255,.4)` dark), a darker/lighter shade
+  of its own hue that is at least 4.5:1 on every card/shell background for every
+  `--viz-*` colour (WCAG 1.4.11 needs 3:1; several fills alone are 2-3:1). Line
+  swatches (2-3px tall) carry `.pfm-swatch-line` and no edge.
+- **Budget from 1800px:** `_renderBgVariance` writes `.bg-split` with
+  `.bg-split-main` (income, spending; `budgetSectionGroups`) and
+  `.bg-split-side` (debt, investment), then moves `#bgTrendCard` (the monthly
+  chart) into the side column; it is moved back to `#bgTrendHome` before each
+  re-render so the canvas survives. Below 1800px the order is unchanged.
+- **Spending from 1800px:** `#spPaneTransactions` is `.sp-tx-split`: the
+  transactions card on the left, `.sp-tx-side` (To classify, and *Where it went*,
+  the Dashboard's category donut via `renderDashboardTopCategories(by_cat,
+  'spWhereArea')`) on the right. *Where it went* is `.pfm-wide-only` (hidden below
+  1800px); below that the side column stacks above the table as before.
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this
@@ -621,6 +660,8 @@ Full reference (dashboard layout, chart helpers, page-by-page wiring):
   reference it).
 - Check new pages at 390px width for horizontal overflow. Wide tables get
   `.pfm-cardtable` with `pfm-m-*` cell classes rather than sideways scrolling.
+- Legend swatches are `.pfm-swatch` spans (edge for 3:1 contrast), never a
+  `&#9632;` glyph; a line swatch adds `.pfm-swatch-line`.
 - Charts: a Chart.js canvas goes in a `.pfm-chart` wrapper (`--pfm-chart-min`
   for the phone height), an SVG chart takes its height from `chartHeightFor()`;
   never a fixed pixel height. Chart.js animation stays off.

@@ -446,6 +446,14 @@ Spending is normal life, not an alarm, so the page is neutral by default:
   red, Came back / price up amber, price down green, the rest neutral. Unusual
   charges are all amber (the word names the kind).
 
+## Wide screens (2026-11-29)
+
+From 1800px the Transactions tab puts the table on the left and a side column
+on the right: *To classify* and *Where it went* (the Dashboard's category donut
+for the selected period, from the same `GET /spending/summary` call; hidden
+below 1800px). Below that the queue stays above the table. See `web-client.md`
+→ UX leftovers.
+
 ## Must-know gotchas before editing
 
 _Area: Spending (bank accounts). Kept here from the CLAUDE.md feature table._

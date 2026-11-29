@@ -612,7 +612,7 @@ if (typeof document !== 'undefined' && document.addEventListener) {
 function chartTipHtml(title, rows) {
     return `<div class="pfm-chart-tip-title">${esc(title)}</div>` + rows.map(r => `
         <div class="pfm-chart-tip-row">
-            ${r.color ? `<span class="pfm-swatch" style="background:${r.color}${r.dashed ? ';height:2px;border-radius:0' : ''}"></span>` : '<span></span>'}
+            ${r.color ? `<span class="pfm-swatch${r.dashed ? ' pfm-swatch-line' : ''}" style="background:${r.color}${r.dashed ? ';height:2px;border-radius:0' : ''}"></span>` : '<span></span>'}
             <span class="pfm-chart-tip-label">${esc(r.label)}</span>
             <span class="pfm-chart-tip-value">${esc(r.value)}</span>
         </div>`).join('');

@@ -1505,3 +1505,52 @@ summary.text-primary { padding-top: 2px; padding-bottom: 2px; }
     --bs-table-color: var(--bs-body-color); --bs-table-hover-color: var(--bs-body-color);
     --bs-table-border-color: var(--bs-border-color);
 }
+
+/* ==========================================================================
+   UX leftovers (2026-11-29): chat hint, legend swatches, Budget and Spending
+   on large screens.
+   ========================================================================== */
+
+/* Chat: on a touch screen Enter is a newline and the send button sends, so
+   the "Enter to send" hint would be wrong (a tablet is wider than 576px). */
+@media (pointer: coarse) {
+    .chat-hint { display: none !important; }
+}
+
+/* Legend swatches (WCAG 1.4.11, 3:1 for graphics): several palette colours
+   are 2-3:1 on the card and shell backgrounds. An inset 1px edge in a darker
+   (light theme) or lighter (dark theme) shade of the swatch's own colour
+   keeps the hue and is at least 4.5:1 on white/#f8f9fa and 5:1 on #212529/
+   #2b3035 for every --viz-* colour. Line swatches (2-3px tall) have none. */
+.pfm-swatch { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.4); }
+[data-bs-theme="dark"] .pfm-swatch { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4); }
+.pfm-swatch.pfm-swatch-line { box-shadow: none; }
+
+/* Shown only from 1800px (Spending "Where it went"). */
+.pfm-wide-only { display: none; }
+
+@media (min-width: 1800px) {
+    .pfm-wide-only { display: block; }
+
+    /* Budget overview: income and spending tables on the left; debt,
+       investments and the monthly chart beside them (bg-split from
+       _renderBgVariance; the chart card is moved into .bg-split-side). */
+    .bg-split {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        column-gap: 1.5rem;
+        align-items: start;
+    }
+    .bg-split-side > #bgTrendCard { margin-top: 0 !important; }
+
+    /* Spending transactions: the table on the left, To classify and the
+       category donut in a side column on the right. */
+    .sp-tx-split {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(24rem, 32rem);
+        column-gap: 1.5rem;
+        align-items: start;
+    }
+    .sp-tx-split > .sp-tx-side { grid-column: 2; grid-row: 1; }
+    .sp-tx-split > .sp-tx-main { grid-column: 1; grid-row: 1; }
+}

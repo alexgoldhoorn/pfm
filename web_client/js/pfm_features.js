@@ -1630,9 +1630,29 @@ function createAuthManager() {
 
 // Pure helpers (window-exported for the DOM-free tests)
 
-// Shift+Enter or Ctrl/Cmd+Enter sends; a plain Enter inserts a newline.
-function chatIsSendKey(e) {
-    return e.key === 'Enter' && !!(e.shiftKey || e.ctrlKey || e.metaKey);
+// Enter (and Ctrl/Cmd+Enter) sends; Shift+Enter inserts a newline. Never
+// while an IME is composing (Enter then confirms the candidate). On a touch
+// screen (coarse: true) Enter stays a newline, as phone keyboards expect, and
+// the send button sends; Ctrl/Cmd+Enter still works from a tablet keyboard.
+function chatIsSendKey(e, coarse = false) {
+    if (!e || e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return false;
+    if (e.ctrlKey || e.metaKey) return true;
+    if (coarse) return false;
+    return !e.shiftKey && !e.altKey;
+}
+
+// Plain words for the model tiers; the exact model goes in a tooltip only.
+const CHAT_TIER_LABELS = { fast: 'Quick', main: 'Standard', heavy: 'Thorough' };
+
+// Tier word for a tier id, or guessed from a model slug (older messages
+// stored only the model). '' when nothing fits.
+function chatTierLabel(tier, model) {
+    if (tier && CHAT_TIER_LABELS[tier]) return CHAT_TIER_LABELS[tier];
+    const m = String(model || '').toLowerCase();
+    if (m.includes('haiku')) return CHAT_TIER_LABELS.fast;
+    if (m.includes('sonnet')) return CHAT_TIER_LABELS.main;
+    if (m.includes('opus')) return CHAT_TIER_LABELS.heavy;
+    return '';
 }
 
 // "Used 2 tools" chip with the calls the model made (name, arguments, ms).
@@ -2082,6 +2102,7 @@ function chatExportFilename(name, ext) {
 }
 
 window.chatIsSendKey = chatIsSendKey;
+window.chatTierLabel = chatTierLabel;
 window.chatToolsHtml = chatToolsHtml;
 window.chatSessionToMarkdown = chatSessionToMarkdown;
 window.chatSessionToHtml = chatSessionToHtml;
@@ -2364,7 +2385,10 @@ function setupChatPage() {
         const body = isUser || isError ? escapeHtml(text) : renderMarkdown(text);
         const metaBits = [];
         if (ts) metaBits.push(`<span>${esc(Fmt.date(ts))}</span>`);
-        if (!isUser && meta.model) metaBits.push(`<span title="Model${meta.tier ? ' (' + esc(meta.tier) + ' tier)' : ''}"><i class="bi bi-cpu me-1"></i>${esc(meta.model)}</span>`);
+        if (!isUser && meta.model) {
+            const tierWord = chatTierLabel(meta.tier, meta.model) || 'Assistant';
+            metaBits.push(`<span title="${esc(tierWord)} answer, written by ${esc(meta.model)}"><i class="bi bi-cpu me-1"></i>${esc(tierWord)}</span>`);
+        }
         if (!isUser && !isError && text) {
             metaBits.push(`<button type="button" class="chat-copy" title="Copy answer" aria-label="Copy answer" data-text="${escapeForAttr(text)}"><i class="bi bi-clipboard"></i></button>`);
             metaBits.push(`<button type="button" class="chat-copy chat-save-report" title="Save as report" aria-label="Save as report"><i class="bi bi-bookmark-plus"></i></button>`);
@@ -2795,8 +2819,8 @@ function setupChatPage() {
             try { saved = localStorage.getItem(CHAT_TIER_KEY); } catch (e) { /* no storage */ }
             const current = tiers.some(t => t.tier === saved) ? saved : data.default_tier;
             modelSelect.innerHTML = tiers.map(t =>
-                `<option value="${esc(t.tier)}" ${t.tier === current ? 'selected' : ''}>${esc(t.tier)} · ${esc(t.model)}</option>`).join('');
-            modelSelect.title = tiers.map(t => `${t.tier}: ${t.description} (${t.model})`).join('\n');
+                `<option value="${esc(t.tier)}" title="${esc(t.model)}" ${t.tier === current ? 'selected' : ''}>${esc(chatTierLabel(t.tier, t.model) || t.tier)}</option>`).join('');
+            modelSelect.title = 'Answer depth for the next answer\n' + tiers.map(t => `${chatTierLabel(t.tier, t.model) || t.tier}: ${t.description} (${t.model})`).join('\n');
             modelSelect.style.display = '';
         } catch (e) {
             // No provider configured, or an old server: send without a tier.
@@ -2807,7 +2831,8 @@ function setupChatPage() {
     sendBtn.addEventListener('click', doSend);
     extractBtn.addEventListener('click', doExtract);
     inputEl.addEventListener('keydown', e => {
-        if (chatIsSendKey(e)) { e.preventDefault(); doSend(); }
+        const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        if (chatIsSendKey(e, coarse)) { e.preventDefault(); doSend(); }
     });
     inputEl.addEventListener('input', autoGrow);
     if (newBtn) newBtn.addEventListener('click', () => { hideThreadsPanel(); doNewChat(); });
@@ -8734,6 +8759,15 @@ async function loadSpendingPage() {
     }
     _wireSpendingRulesSort();
     _wireCategoriesSortToggle();
+    const whereMore = document.getElementById('spWhereMore');
+    if (whereMore && !whereMore.dataset.wired) {
+        whereMore.dataset.wired = '1';
+        whereMore.addEventListener('click', (e) => {
+            e.preventDefault();
+            const tab = document.getElementById('spTabBtnAnalytics');
+            if (tab && window.bootstrap) bootstrap.Tab.getOrCreateInstance(tab).show();
+        });
+    }
     await _refreshSpendingData();
 }
 window.loadSpendingPage = loadSpendingPage;
@@ -8752,6 +8786,8 @@ async function _refreshSpendingData() {
         if (el('spSpent')) el('spSpent').innerHTML = eur(summary.spent_eur);
         if (el('spIncome')) el('spIncome').innerHTML = eur(summary.income_eur);
         if (el('spTransferred')) el('spTransferred').innerHTML = eur(summary.transferred_eur);
+        // Wide screens only (CSS); the same donut as the Dashboard's.
+        renderDashboardTopCategories(summary.by_category_eur || {}, 'spWhereArea');
 
         window._spendingAllCategories = categories;
         window._spendingCategoryTree = categoryTree;
@@ -9089,8 +9125,9 @@ window.openSpCategoryTransactionsModal = openSpCategoryTransactionsModal;
 // (same component as Allocation by Type and Bank accounts). Categories are
 // already rolled up to their top Spend group server-side; past six slices
 // the rest fold into "Other" so no generated colours appear.
-function renderDashboardTopCategories(byCategoryEur) {
-    const area = document.getElementById('dashTopCategoriesArea');
+// Also drives Spending's wide-screen "Where it went" card (areaId).
+function renderDashboardTopCategories(byCategoryEur, areaId = 'dashTopCategoriesArea') {
+    const area = document.getElementById(areaId);
     if (!area) return;
     const { slices } = donutSlices(Object.entries(byCategoryEur || {}), 7);
     const items = slices.map(([cat, amt, folded], i) => cat === '__other__'
@@ -11088,10 +11125,25 @@ function _renderBgNetBreakdown() {
         + keptNote;
 }
 
+// Budget overview sections in two groups: the line tables people read first
+// (income, spending) and the short ones (debt, investment). From 1800px the
+// groups sit side by side and the monthly chart joins the short side. Pure.
+function budgetSectionGroups(keys) {
+    const main = ['income', 'spending'];
+    const ks = keys || [];
+    return { main: ks.filter(k => main.includes(k)), side: ks.filter(k => !main.includes(k)) };
+}
+window.budgetSectionGroups = budgetSectionGroups;
+
 function _renderBgVariance() {
     const area = document.getElementById('bgVarianceArea');
     const variance = window._bgVariance;
     if (!area || !variance) return;
+    // Bring the trend card home before the area is rewritten (its canvas
+    // holds the Chart.js instance).
+    const trendCard = document.getElementById('bgTrendCard');
+    const trendHome = document.getElementById('bgTrendHome');
+    if (trendCard && trendHome && area.contains(trendCard)) trendHome.appendChild(trendCard);
 
     const missing = budgetMonthsWithoutActivity(variance);
     const missingNote = missing.length ? `<div class="alert alert-warning py-2 small mb-3">
@@ -11118,7 +11170,7 @@ function _renderBgVariance() {
     // contradiction (a line can be over for the period yet on track this month).
     const monthCount = (variance.months || []).length;
     const periodText = monthCount === 1 ? 'this month' : `the ${monthCount} months shown`;
-    area.innerHTML = throughNote + warningsNote + missingNote + BG_SECTION_ORDER.map(key => {
+    const sectionHtml = key => {
         const section = variance.sections.find(s => s.key === key);
         if (!section || (!section.lines.length && !section.unbudgeted.length)) return '';
         const rows = section.lines.map(line => {
@@ -11174,7 +11226,7 @@ function _renderBgVariance() {
             </div>` : '';
         const tierRows = section.key === 'spending' ? tierTotalsModel(section.tier_totals) : [];
         const tierBanner = tierRows.length ? `<div class="card-body py-2 border-top small d-flex flex-wrap gap-3">
-                ${tierRows.map(t => `<span><span style="color:var(${CC_TIER_COLOR[t.tier]});">&#9632;</span> ${esc(t.label)} ${_bgEur(t.actual)}${t.planned ? ` <span class="text-muted">of ${_bgEur(t.planned)}</span>` : ''}</span>`).join('')}
+                ${tierRows.map(t => `<span><span class="pfm-swatch" style="background:var(${CC_TIER_COLOR[t.tier]});" aria-hidden="true"></span> ${esc(t.label)} ${_bgEur(t.actual)}${t.planned ? ` <span class="text-muted">of ${_bgEur(t.planned)}</span>` : ''}</span>`).join('')}
             </div>` : '';
         const sectionPlan = section.available_total != null ? section.available_total : section.planned_total;
 
@@ -11201,7 +11253,14 @@ function _renderBgVariance() {
             </div>
             ${tierBanner}
         </div>`;
-    }).join('');
+    };
+    const groups = budgetSectionGroups(BG_SECTION_ORDER);
+    area.innerHTML = throughNote + warningsNote + missingNote
+        + `<div class="bg-split"><div class="bg-split-main">${groups.main.map(sectionHtml).join('')}</div>`
+        + `<div class="bg-split-side" id="bgSplitSide">${groups.side.map(sectionHtml).join('')}</div></div>`;
+    // Same order on narrow screens as before: the chart comes last.
+    const side = document.getElementById('bgSplitSide');
+    if (trendCard && side) side.appendChild(trendCard);
 }
 
 const BG_TYPE_LABELS = { income: 'Income', spending: 'Spending', debt: 'Debt', investment: 'Investment' };
@@ -13026,7 +13085,7 @@ async function loadSpTiers() {
         const model = tierChartModel(tiers);
         if (_spTierChartInstance) { _spTierChartInstance.destroy(); _spTierChartInstance = null; }
         if (legend) {
-            legend.innerHTML = CC_TIERS.map(t => `<span><span style="color:var(${CC_TIER_COLOR[t]});">&#9632;</span> ${esc(CC_TIER_LABEL[t])}</span>`).join('')
+            legend.innerHTML = CC_TIERS.map(t => `<span><span class="pfm-swatch" style="background:var(${CC_TIER_COLOR[t]});" aria-hidden="true"></span> ${esc(CC_TIER_LABEL[t])}</span>`).join('')
                 + '<span class="text-muted">A month with no imported statement has no bar.</span>';
         }
         if (!model.hasData) {
@@ -13061,7 +13120,7 @@ async function loadSpTiers() {
             top.innerHTML = topModel ? `<div class="fw-semibold mb-1">Top categories in ${esc(monthKeyLabel(topModel.month))}${topModel.inProgress ? ' (so far)' : ''}</div>
                 <div class="row g-2">${topModel.columns.map(c => `
                     <div class="col-6 col-md-3">
-                        <div><span style="color:var(${CC_TIER_COLOR[c.tier]});">&#9632;</span> ${esc(c.label)} <span class="text-muted">${esc(ccMoney(c.amount))}</span></div>
+                        <div><span class="pfm-swatch" style="background:var(${CC_TIER_COLOR[c.tier]});" aria-hidden="true"></span> ${esc(c.label)} <span class="text-muted">${esc(ccMoney(c.amount))}</span></div>
                         ${c.items.length ? '<ul class="list-unstyled mb-0 text-muted">' + c.items.map(i => `<li>${esc(i.name)} ${esc(ccMoney(i.amount))}</li>`).join('') + '</ul>' : '<div class="text-muted">none</div>'}
                     </div>`).join('')}</div>` : '';
         }
@@ -13531,7 +13590,7 @@ function _renderBgFcExtras(fc) {
     if (_bgFcExtrasChart) { _bgFcExtrasChart.destroy(); _bgFcExtrasChart = null; }
     const model = forecastExtrasModel(fc);
     if (legend) {
-        legend.innerHTML = model.datasets.map(d => `<span><span style="color:var(${d.cssVar});">&#9632;</span> ${esc(d.label)}</span>`).join('');
+        legend.innerHTML = model.datasets.map(d => `<span><span class="pfm-swatch" style="background:var(${d.cssVar});" aria-hidden="true"></span> ${esc(d.label)}</span>`).join('');
     }
     if (!model.hasData) {
         canvas.style.display = 'none';
@@ -13947,7 +14006,7 @@ function _renderNwHistChart() {
     const m = nwHistoryModel(_nwHist.history, _nwHist.mode);
     wrap.style.display = m.hasChart ? '' : 'none';
     if (legend) legend.innerHTML = m.hasChart && _nwHist.mode === 'parts'
-        ? m.series.map(s => `<span class="me-3"><span style="color:var(${s.color});">&#9632;</span> ${esc(s.label)}</span>`).join('')
+        ? m.series.map(s => `<span class="me-3"><span class="pfm-swatch" style="background:var(${s.color});" aria-hidden="true"></span> ${esc(s.label)}</span>`).join('')
         : '';
     if (!m.hasChart) return;
     const parts = _nwHist.mode === 'parts';
