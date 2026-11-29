@@ -194,11 +194,11 @@ test("loanTimeLeftText and the Time left tile: duration first, end date under it
     assert.match(left.sub, /interest to pay/);
 });
 
-test("Dashboard price signals: Buy and Sell chips are neutral", () => {
+test("Dashboard price signals: one neutral count chip (UX round 10), Buy and Sell tags neutral", () => {
     const src = read("js/pfm_core.js");
-    const block = src.slice(src.indexOf("summaryHtml: `<span>Price signals</span>`"), src.indexOf("onDismiss: () => localStorage.setItem('pfmAlertsDismissed'"));
+    const block = src.slice(src.indexOf("summaryHtml: `<span class=\"badge pfm-chip\">${esc(dashPriceSignalsText(totalCount))}"), src.indexOf("onDismiss: () => localStorage.setItem('pfmAlertsDismissed'"));
+    assert.ok(block.length > 0);
     assert.doesNotMatch(block, /pfm-chip-good|pfm-chip-bad|'good'|'bad'/);
-    assert.match(block, /chip\(buyItems\.length, 'buy', 'pfm-chip'\)/);
     assert.doesNotMatch(src, /pfmTag\(buy \? 'Buy' : 'Sell', buy \? 'good' : 'bad'\)/);
 });
 

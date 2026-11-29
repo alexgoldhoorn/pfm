@@ -674,8 +674,9 @@ def test_cost_control3_views_render_against_real_data(page, server_url):
         open_page("dashboard")
         page.evaluate(
             """() => renderDashThisWeek({
-            top: [{id: 'x', title: 'Example item', detail: 'd', severity: 'high', link_page: 'diagnostics'}],
-            summary: {open_entries: 1}})"""
+            entries: [{id: 'x', title: 'Example item', detail: 'd', severity: 'high',
+                       link_page: 'diagnostics', context: {days_left: 2}}],
+            excludeIds: [], stripCount: 0})"""
         )
         assert "Example item" in page.locator("#dashThisWeekArea").inner_text()
         no_overflow("dashboard this week")
