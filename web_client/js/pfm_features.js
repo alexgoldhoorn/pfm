@@ -4869,12 +4869,10 @@ function setupForecastPage() {
                 return;
             }
             goalsListEl.innerHTML = _fcGoalsCache.map((g, i) => `
-                <div class="form-check">
-                    <input class="form-check-input fc-goal-check" type="checkbox" value="${g.id}" id="fcGoal${g.id}">
-                    <label class="form-check-label" for="fcGoal${g.id}">
-                        ${esc(g.name || 'Goal')} <span class="text-muted">(${anFmtEur(g.target_amount_eur)} by ${g.target_date ? Fmt.date(g.target_date) : '—'})</span>
-                    </label>
-                </div>`).join('');
+                <label class="pfm-check-line d-flex">
+                    <span class="pfm-check-hit"><input class="form-check-input fc-goal-check" type="checkbox" value="${g.id}" id="fcGoal${g.id}"></span>
+                    <span>${esc(g.name || 'Goal')} <span class="text-muted">(${anFmtEur(g.target_amount_eur)} by ${g.target_date ? Fmt.date(g.target_date) : '—'})</span></span>
+                </label>`).join('');
         } catch (e) {
             goalsListEl.innerHTML = `<span class="text-danger">Could not load goals: ${esc(e.message)}</span>`;
         }
@@ -4984,10 +4982,14 @@ function setupForecastPage() {
         let payoffLine = '';
         if (mortgagePaidOffYear !== null && mortgagePaidOffYear <= years) {
             const px = xScale(mortgagePaidOffYear);
+            const payoffText = `Paid off Yr ${mortgagePaidOffYear}`;
+            // Near the right edge (a phone, a payoff late in the horizon) the
+            // label flips to the line's left so it stays inside the chart.
+            const payoffAt = svgLabelPlace(px, payoffText, PAD.left + innerW);
             payoffLine = `
                 <line x1="${px.toFixed(1)}" y1="${PAD.top}" x2="${px.toFixed(1)}" y2="${(PAD.top + innerH).toFixed(1)}"
                       style="stroke:var(--viz-good)" stroke-width="1.5" stroke-dasharray="6 4"/>
-                <text x="${(px + 4).toFixed(1)}" y="${(PAD.top + 14).toFixed(1)}" font-size="10" style="fill:var(--viz-good)">Paid off Yr ${mortgagePaidOffYear}</text>
+                <text x="${payoffAt.x.toFixed(1)}" y="${(PAD.top + 14).toFixed(1)}" text-anchor="${payoffAt.anchor}" font-size="10" style="fill:var(--viz-good)">${esc(payoffText)}</text>
             `;
         }
 
@@ -7044,7 +7046,7 @@ window.openResearchModal = async function(symbol, name) {
     const symEl = document.getElementById('researchModalSymbol');
     if (symEl) symEl.textContent = name ? `${name} (${symbol})` : symbol;
     const linksEl = document.getElementById('researchModalLinks');
-    if (linksEl) linksEl.innerHTML = assetLinks(symbol);
+    if (linksEl) linksEl.innerHTML = assetLinks(symbol, name);
     const statusEl = document.getElementById('researchTargetsStatus');
     if (statusEl) statusEl.textContent = '';
     const buyEl = document.getElementById('researchBuyBelow');
@@ -13485,10 +13487,10 @@ function _renderSpQueue() {
             ${g.samples.length ? `<ul class="small text-muted mb-2 ps-3">${g.samples.map(t => `<li class="text-break">${esc(t)}</li>`).join('')}</ul>` : ''}
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <input type="text" list="spCategoryList" class="form-control form-control-sm w-auto sp-queue-cat" data-index="${g.index}" placeholder="Category" aria-label="Category for ${escapeForAttr(g.merchant)}">
-                <span class="form-check mb-0 small">
-                    <input type="checkbox" class="form-check-input sp-queue-rule" id="spQueueRule${g.index}" data-index="${g.index}" ${g.pattern ? 'checked' : ''}>
-                    <label class="form-check-label" for="spQueueRule${g.index}">Also add a rule</label>
-                </span>
+                <label class="pfm-check-line small mb-0">
+                    <span class="pfm-check-hit"><input type="checkbox" class="form-check-input sp-queue-rule" id="spQueueRule${g.index}" data-index="${g.index}" ${g.pattern ? 'checked' : ''}></span>
+                    <span>Also add a rule</span>
+                </label>
                 <input type="text" class="form-control form-control-sm w-auto sp-queue-pattern" data-index="${g.index}" value="${escapeForAttr(g.pattern)}" placeholder="Text to match" aria-label="Rule pattern" style="max-width:100%;${g.pattern ? '' : 'display:none;'}">
                 <button type="button" class="btn btn-sm btn-primary sp-queue-apply" data-index="${g.index}">Apply</button>
             </div>
@@ -14911,6 +14913,39 @@ function dashGridFullIds(entries) {
 }
 window.dashGridFullIds = dashGridFullIds;
 
+/**
+ * The wide grid's plan from the shown blocks in layout order, with their
+ * natural heights ([{id, wide, h}]): `full` as dashGridFullIds, and `tall`,
+ * blocks that span two grid rows. When the two halves of a row differ in
+ * height by at least half of the next half block, the taller one spans two
+ * rows and that next block sits under the shorter one (CSS auto-placement
+ * puts it there without reordering), so a short block beside a tall one
+ * leaves no hole. Without heights (h 0) the plan is dashGridFullIds.
+ */
+function dashGridPlan(entries) {
+    const list = entries || [];
+    const full = [];
+    const tall = [];
+    for (let i = 0; i < list.length; i++) {
+        const a = list[i];
+        const b = list[i + 1];
+        if (a.wide) { full.push(a.id); continue; }
+        if (!b || b.wide) { full.push(a.id); continue; }
+        const c = list[i + 2];
+        const ha = Number(a.h) || 0;
+        const hb = Number(b.h) || 0;
+        const hc = c && !c.wide ? Number(c.h) || 0 : 0;
+        if (ha && hb && hc && Math.abs(ha - hb) >= hc / 2) {
+            tall.push(ha > hb ? a.id : b.id);
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    return { full, tall };
+}
+window.dashGridPlan = dashGridPlan;
+
 // A block whose every top-level element is hidden inline (its loader found
 // nothing to show) takes no grid cell.
 function _dashBlockEmpty(el) {
@@ -14919,17 +14954,35 @@ function _dashBlockEmpty(el) {
 }
 
 function _dashApplyGrid() {
+    const root = document.getElementById('dashBlocks');
     const els = _dashBlockEls();
+    const wideGrid = !!(window.matchMedia && window.matchMedia(DASH_WIDE_QUERY).matches)
+        && root && !root.classList.contains('dash-editing');
+    // Natural heights: .dash-measure turns off the row stretch for one
+    // synchronous layout (no paint in between).
+    if (wideGrid) root.classList.add('dash-measure');
     const entries = [];
     els.forEach(el => {
         const empty = _dashBlockEmpty(el);
         el.classList.toggle('dash-block-empty', empty);
         const shown = !empty && !el.classList.contains('dash-block-off')
             && !el.classList.contains('dash-block-folded');
-        if (shown) entries.push({ id: el.dataset.block, wide: DASH_WIDE_BLOCKS.includes(el.dataset.block) });
+        if (shown) {
+            entries.push({
+                id: el.dataset.block,
+                wide: DASH_WIDE_BLOCKS.includes(el.dataset.block),
+                h: wideGrid ? el.offsetHeight : 0,
+            });
+        }
     });
-    const full = new Set(dashGridFullIds(entries));
-    els.forEach(el => el.classList.toggle('dash-span-full', full.has(el.dataset.block)));
+    if (wideGrid) root.classList.remove('dash-measure');
+    const plan = dashGridPlan(entries);
+    const full = new Set(plan.full);
+    const tall = new Set(plan.tall);
+    els.forEach(el => {
+        el.classList.toggle('dash-span-full', full.has(el.dataset.block));
+        el.classList.toggle('dash-span-tall', tall.has(el.dataset.block));
+    });
 }
 
 // Loaders show and hide cards after the layout is applied: re-pair the grid
@@ -14944,6 +14997,20 @@ function _dashWatchGrid() {
         requestAnimationFrame(() => { queued = false; _dashApplyGrid(); });
     });
     root._gridWatch.observe(root, { subtree: true, attributes: true, attributeFilter: ['style'] });
+    // Cards change height as their loaders fill them: re-plan the wide grid
+    // (which block spans two rows) when a block's content resizes. The plan
+    // reads natural heights, so its own stretch does not feed back.
+    if (window.ResizeObserver) {
+        const ro = new ResizeObserver(() => {
+            if (queued || !(window.matchMedia && window.matchMedia(DASH_WIDE_QUERY).matches)) return;
+            queued = true;
+            requestAnimationFrame(() => { queued = false; _dashApplyGrid(); });
+        });
+        // The card bodies' children: the cards themselves stretch with the row.
+        root.querySelectorAll(':scope > .dash-block .card-body > *, :scope > .dash-block > :not(.row)')
+            .forEach(el => ro.observe(el));
+        root._gridResize = ro;
+    }
     // Crossing the grid breakpoint changes how many blocks stay above the fold.
     const mq = window.matchMedia && window.matchMedia(DASH_WIDE_QUERY);
     if (mq && mq.addEventListener) mq.addEventListener('change', () => _dashApplyFold());
@@ -15809,6 +15876,41 @@ function pfmPaletteStep(active, n, dir) {
 }
 window.pfmPaletteStep = pfmPaletteStep;
 
+// Pure: what the palette footer says Enter does, from the active option and
+// the number of options. 'open' (an option is active), 'pick' (nothing
+// active but Ask AI is there: ↓ first), 'none' (no option at all).
+function pfmPaletteEnterHint(active, n) {
+    if (active >= 0 && active < n) return 'open';
+    return n > 0 ? 'pick' : 'none';
+}
+window.pfmPaletteEnterHint = pfmPaletteEnterHint;
+
+// Pure: where focus goes when an overlay closes without navigating. The
+// element that had focus when it opened, if it is still in the page and
+// visible; else a fresh element with the same id (a list re-rendered while
+// the overlay was open); else `fallback` (the main content), so focus never
+// drops to <body>. `prev` and the results of `byId` are element-like objects
+// ({id, isConnected, tagName, hidden?}); `visible(el)` says whether it shows.
+function pfmFocusReturnTarget(prev, byId, fallback, visible) {
+    const usable = el => !!el && el.isConnected !== false && el.tagName !== 'BODY'
+        && el.tagName !== 'HTML' && (!visible || visible(el));
+    if (usable(prev)) return prev;
+    if (prev && prev.id && byId) {
+        const again = byId(prev.id);
+        if (usable(again)) return again;
+    }
+    return fallback || null;
+}
+window.pfmFocusReturnTarget = pfmFocusReturnTarget;
+
+// Browser side of pfmFocusReturnTarget: focus without scrolling the page.
+function _pfmReturnFocus(prev) {
+    const main = document.getElementById('mainContent');
+    const target = pfmFocusReturnTarget(prev, id => document.getElementById(id), main,
+        el => !!(el.offsetParent || el.getClientRects().length));
+    if (target && target.focus) target.focus({ preventScroll: true });
+}
+
 // Move `id` to the front of the recent list, keeping at most `max`.
 function pfmPushRecent(list, id, max) {
     const out = [id].concat((Array.isArray(list) ? list : []).filter(x => x !== id));
@@ -15971,7 +16073,7 @@ function _cmdkBuild() {
             <ul id="pfmCmdkList" class="pfm-cmdk-list" role="listbox" aria-label="Results"></ul>
             <div class="pfm-cmdk-foot" aria-hidden="true">
                 <span><kbd class="pfm-kbd">↑</kbd><kbd class="pfm-kbd">↓</kbd> move</span>
-                <span><kbd class="pfm-kbd">Enter</kbd> open</span>
+                <span id="pfmCmdkEnterHint"><kbd class="pfm-kbd">Enter</kbd> open</span>
                 <span><kbd class="pfm-kbd">Esc</kbd> close</span>
             </div>
             <div id="pfmCmdkCount" class="visually-hidden" role="status" aria-live="polite"></div>
@@ -16035,6 +16137,15 @@ function _cmdkPaintActive(scroll) {
     });
     if (activeId) input.setAttribute('aria-activedescendant', activeId);
     else input.removeAttribute('aria-activedescendant');
+    // The footer names what Enter does now: nothing while no option is active.
+    const hint = document.getElementById('pfmCmdkEnterHint');
+    if (hint) {
+        const mode = pfmPaletteEnterHint(_cmdk.active, _cmdk.results.length);
+        hint.hidden = mode === 'none';
+        hint.innerHTML = mode === 'pick'
+            ? '<kbd class="pfm-kbd">↓</kbd> then <kbd class="pfm-kbd">Enter</kbd> ask AI'
+            : '<kbd class="pfm-kbd">Enter</kbd> open';
+    }
 }
 
 function _cmdkRender() {
@@ -16103,8 +16214,12 @@ function closeCommandPalette(navigated) {
     if (!_cmdk.el || _cmdk.el.hidden) return;
     _cmdk.el.hidden = true;
     document.body.classList.remove('pfm-cmdk-open');
-    const back = navigated ? document.getElementById('mainContent') : _cmdk.returnFocus;
-    if (back && back.focus && document.contains(back)) back.focus({ preventScroll: !!navigated });
+    if (navigated) {
+        const main = document.getElementById('mainContent');
+        if (main) main.focus({ preventScroll: true });
+    } else {
+        _pfmReturnFocus(_cmdk.returnFocus);
+    }
     _cmdk.returnFocus = null;
 }
 window.closeCommandPalette = closeCommandPalette;
@@ -16151,8 +16266,8 @@ function openShortcutsHelp() {
         const close = () => {
             wrap.hidden = true;
             document.body.classList.remove('pfm-cmdk-open');
-            const back = wrap._returnFocus;
-            if (back && back.focus && document.contains(back)) back.focus();
+            _pfmReturnFocus(wrap._returnFocus);
+            wrap._returnFocus = null;
         };
         wrap._close = close;
         wrap.querySelector('#pfmKeysClose').addEventListener('click', close);

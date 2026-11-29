@@ -2118,6 +2118,7 @@ function performanceCardHtml(d, period, benchmark) {
     }
     const note = performanceTimingNote(d);
     return `
+        <div class="perf-split">
         <section aria-labelledby="perfMoneyHead">
             <h2 class="h6 text-muted mb-2" id="perfMoneyHead">Your money, ${since}</h2>
             <div class="row g-3 align-items-end mb-1">
@@ -2140,7 +2141,7 @@ function performanceCardHtml(d, period, benchmark) {
                 </div>
             </div>
         </section>
-        <hr class="my-3">
+        <hr class="my-3 perf-split-rule">
         <section aria-labelledby="perfMarketHead">
             <h2 class="h6 text-muted mb-2" id="perfMarketHead">Your investments against the market, ${marketWindow}, time-weighted</h2>
             <div class="row g-3">
@@ -2161,6 +2162,7 @@ function performanceCardHtml(d, period, benchmark) {
             </div>
             ${funded ? performanceAllTimeLine(d) : performanceFundedLine(d, period)}
         </section>
+        </div>
         <details class="mt-3 small"${performanceNeedsExplaining(d) ? ' open' : ''}>
             <summary class="text-primary">Why these numbers can disagree</summary>
             <p class="mt-2 mb-1">The top row is <strong>money-weighted</strong>: it counts when you added money, gains on positions you already sold, and dividends. The comparison with the market is <strong>time-weighted</strong>: it measures the holdings as if one euro had been invested from the start, which is how funds and indices report.</p>
@@ -2761,10 +2763,10 @@ async function loadAnalyticsTax() {
             <div class="row g-3 mb-3 row-cols-2 row-cols-md-3">
                 ${tiles.map(t => `<div class="col">${t}</div>`).join('')}
             </div>
-            <h6 class="fw-semibold mb-2">
+            <h2 class="h6 fw-semibold mb-2">
                 Realised gains / losses ${esc(String(year))}
                 <i class="bi bi-info-circle text-muted ms-1" style="cursor:help;" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.realisedGain)}"></i>
-            </h6>
+            </h2>
             <div class="table-responsive">
                 <table class="table table-sm table-hover mb-3 w-auto pfm-tax-table">
                     <thead>
@@ -2776,7 +2778,7 @@ async function loadAnalyticsTax() {
                     <tbody>${realisedRows}</tbody>
                 </table>
             </div>
-            <h6 class="fw-semibold mb-2">Tax-loss harvesting</h6>
+            <h2 class="h6 fw-semibold mb-2">Tax-loss harvesting</h2>
             ${taxHarvestPointerHtml(d.harvest_candidates)}
             ${d.note ? `<p class="text-muted small mt-2 mb-0"><em>${esc(d.note)}</em></p>` : ''}`;
         const jump = body.querySelector('.pfm-tax-jump');
@@ -3053,9 +3055,9 @@ function stressSummaryHtml(r) {
         </div>
         ${stressRetirementHtml(r.retirement_after)}
         <div class="pfm-stress-grid">
-            <div><h6 class="dash-section-label">By asset type</h6>
+            <div><h2 class="h6 dash-section-label">By asset type</h2>
                 <div class="table-responsive"><table class="table table-sm mb-0 w-auto"><thead><tr><th>Type</th><th class="text-end">Value</th><th class="text-end">Loss</th><th class="text-end">%</th></tr></thead><tbody>${types || '<tr><td colspan="4" class="text-muted">Nothing held.</td></tr>'}</tbody></table></div></div>
-            <div><h6 class="dash-section-label">Top losers</h6>
+            <div><h2 class="h6 dash-section-label">Top losers</h2>
                 <div class="table-responsive"><table class="table table-sm mb-0 w-auto"><thead><tr><th>Holding</th><th class="text-end">Loss</th><th class="text-end">%</th></tr></thead><tbody>${losers || '<tr><td colspan="3" class="text-muted">None.</td></tr>'}</tbody></table></div></div>
         </div>${assumed}`;
 }
@@ -3261,7 +3263,7 @@ function ongoingChargesHtml(oc) {
             <span class="text-muted">${anFmtEur(f.value_eur)}</span>
         </li>`).join('');
     return `
-        <h6 class="fw-semibold small text-muted text-uppercase mt-4 mb-2">Ongoing charges (TER)</h6>
+        <h2 class="h6 fw-semibold small text-muted text-uppercase mt-4 mb-2">Ongoing charges (TER)</h2>
         <div class="row g-3 mb-3">
             <div class="col-6 col-md-3">
                 <div class="border rounded p-3 h-100">
@@ -3366,7 +3368,7 @@ function renderOverlapCard(groups) {
             </div>
         </div>`;
     return `
-        <h6 class="fw-semibold small text-muted text-uppercase mt-4 mb-2">Funds holding the same exposure</h6>
+        <h2 class="h6 fw-semibold small text-muted text-uppercase mt-4 mb-2">Funds holding the same exposure</h2>
         ${primary.map(row).join('')}
         ${nested.length ? `
             <button class="btn btn-sm btn-link p-0" type="button" data-bs-toggle="collapse" data-bs-target="#anOverlapNested">
@@ -3418,7 +3420,7 @@ async function loadAnalyticsDiversification() {
         ];
         const cols = blocks.map(b => `
             <div class="col-12 col-md-6 col-lg-3">
-                <h6 class="fw-semibold small text-muted text-uppercase mb-2">${b.title}</h6>
+                <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">${b.title}</h2>
                 ${renderDiversificationBars(b.data, b.upper)}
             </div>`).join('');
 
@@ -4198,9 +4200,9 @@ async function _loadCorrelationHeatmap(parentEl) {
                 </div>
                 <div class="pfm-corr-side">
                     ${corrLegendHtml()}
-                    <h6 class="dash-section-label mt-3">Move most together</h6>
+                    <h2 class="h6 dash-section-label mt-3">Move most together</h2>
                     <ul class="pfm-corr-pairs list-unstyled small mb-3">${high.map(pairRow).join('')}</ul>
-                    ${low.length ? `<h6 class="dash-section-label">Move least together</h6>
+                    ${low.length ? `<h2 class="h6 dash-section-label">Move least together</h2>
                     <ul class="pfm-corr-pairs list-unstyled small mb-0">${low.map(pairRow).join('')}</ul>` : ''}
                 </div>
             </div>
@@ -4569,8 +4571,8 @@ async function loadWatchlist() {
                 ? `<span class="${inZone ? 'text-success fw-semibold' : ''}">${(dist >= 0 ? '+' : '') + dist.toFixed(1)}%</span>`
                 : '—';
             const symCell = inZone
-                ? `<strong>${esc(w.symbol)}</strong> <span class="badge pfm-chip pfm-tag pfm-chip-good">Buy zone</span> ${assetLinks(w.symbol)}`
-                : `<strong>${esc(w.symbol)}</strong> ${assetLinks(w.symbol)}`;
+                ? `<strong>${esc(w.symbol)}</strong> <span class="badge pfm-chip pfm-tag pfm-chip-good">Buy zone</span> ${assetLinks(w.symbol, w.name)}`
+                : `<strong>${esc(w.symbol)}</strong> ${assetLinks(w.symbol, w.name)}`;
             return `
                 <tr class="${inZone ? 'table-success' : ''}">
                     <td class="ps-3">${symCell}</td>

@@ -751,11 +751,9 @@ same apart from the fixes below.
 - **Headings:** each page title is a real `<h1 class="h4 mb-0">` (same size as
   the old `h4`); headings inside a page's content are `h2` styled `.h5`/`.h6`,
   and the help texts' sub-headings `h3.h6` (under the Help page's `h2`
-  accordion headers). Card headers are not headings. Left as `h5`/`h6` for
-  now because parallel work owns them: the Tax tab (`loadAnalyticsTax`), the
-  Risk & Diversification pane (stress summary, ongoing charges, overlap,
-  diversification blocks) and the Wealth Simulator's method notes; convert
-  them to `h2` the same way.
+  accordion headers). Card headers are not headings. The Tax tab, the Risk &
+  Diversification pane and the Wealth Simulator's method notes followed in
+  UX round 5 (see below); only modal headings stay `h5`/`h6`.
 - **Command palette, no match:** `pfmPaletteResults(ranked, query)` (pure)
   adds "Ask AI" last from three letters, and when nothing else matches leaves
   no option active (`active` -1, no `aria-activedescendant`) under a "No page,
@@ -914,6 +912,80 @@ the end of `styles.css`.
 - Tests: `js/tests/ux5_manage.test.mjs`; `loans_page.test.mjs` updated for
   the new cell classes.
 
+## Wide screens and accessibility (UX round 5, 2026-11-29)
+
+CSS is the "UX round 5, wide screens and accessibility" block at the end of
+`styles.css`; tests in `js/tests/ux5_wide.test.mjs`. Below 1800px the layout is
+unchanged apart from the hit areas.
+
+- **Dashboard grid plan:** `dashGridPlan(entries)` (pure, tested) takes the
+  shown blocks with their natural heights (`[{id, wide, h}]`) and returns
+  `{full, tall}`. `full` is what `dashGridFullIds` gives; a block in `tall`
+  gets `.dash-span-tall` (`grid-row: span 2`) when the two halves of a row
+  differ by at least half the height of the next half block, which CSS
+  auto-placement then puts under the shorter one (no reordering, no
+  `grid-auto-flow: dense`, saved order untouched). The grid rows stretch:
+  the two halves' cards fill the row to the same height. `_dashApplyGrid()`
+  reads natural heights by adding `.dash-measure` (stretch off) for one
+  synchronous layout; it re-runs from the existing MutationObserver and from
+  a ResizeObserver on the cards' content (loaders change heights after the
+  plan). Edit mode, hide, fold and Customize are unaffected (all rules sit
+  under `:not(.dash-editing)` and skip hidden blocks).
+- **Dashboard pieces from 1800px:** the KPI row (`.dash-kpis`) packs left,
+  tiles at most 21rem, the lead tile 28rem and grows 1.4x; donut legends stop
+  at 28rem (label and value stay close, the donut and legend centre in the
+  card); the Upcoming table flows its rows into columns (`columns: 3 24rem`,
+  each row date / item / amount).
+- **Input widths** (from 1800px): `.pfm-w-amount` 13rem, `.pfm-w-date` 11rem,
+  `.pfm-w-pct` 10rem, `.pfm-w-select` 16rem, `.pfm-w-search` 24rem (also free
+  text and long-label fields). On a `.row` column the class sets the
+  column's width (the row packs left); on an input or input group it caps
+  it. Used on the Spending filters, the Loans rate-history and what-if forms
+  and the Wealth Simulator, whose inputs column is a 30rem panel there.
+- **Wide cards:** Analytics Performance puts "Your money" and "against the
+  market" side by side (`.perf-split`, the `hr.perf-split-rule` hides, a
+  hairline between); the Spending transactions card is as wide as its table
+  (`.sp-tx-split` first column `max-content`); Budget's income and spending
+  tables fill their card.
+- **Heatmap contrast:** dark-mode correlation cells use
+  `--bs-emphasis-color` (white): every step is at least 6:1 in both themes
+  (light keeps the body colour). The legend has no text, so it is unchanged.
+- **Headings:** the Risk pane ("Move most together", "Move least together",
+  ongoing charges, overlap, diversification blocks, stress "By asset type" /
+  "Top losers"), the Tax tab ("Realised gains / losses", "Tax-loss
+  harvesting") and the Wealth Simulator method notes are `h2` with the old
+  look as a class (`h2.h6`, Bootstrap styles `h6` and `.h6` the same).
+- **SVG labels:** `svgLabelPlace(x, text, right, {gap, fontSize})` (pfm_core,
+  pure) returns `{x, anchor}`: right of a marker, or flipped to end left of
+  it when the estimated width would pass the plot edge. The Wealth Simulator
+  "Paid off Yr N" label uses it (it ran 9px past the right edge at 390px).
+- **Hit areas:** `.pfm-check-line` is one label around `.pfm-check-hit` (24px
+  box, the checkbox unchanged) and the text, so the whole line toggles it;
+  with `.form-switch` it keeps the switch look. Used for Action Items "Show
+  checked & snoozed", Assets "Show assets with no holding", the Wealth
+  Simulator goal checkboxes and Spending "Also add a rule". `.pfm-hit` makes
+  an icon-only link button 24px square (Wealth Simulator refresh);
+  `summary` in page content is at least 24px tall.
+- **Focus return:** `pfmFocusReturnTarget(prev, byId, fallback, visible)`
+  (pure) picks where focus goes when the palette or the shortcut list closes
+  without navigating: the element focused before it opened, a re-rendered
+  element with the same id, else `#mainContent`, never `<body>` (Esc with
+  nothing focused used to leave focus on BODY). After navigating the palette
+  still focuses `#mainContent`.
+- **Palette footer:** `pfmPaletteEnterHint(active, n)` (pure): "Enter open"
+  while an option is active, "↓ then Enter ask AI" in the no-match state with
+  Ask AI available, hidden with no option at all (`#pfmCmdkEnterHint`,
+  refreshed in `_cmdkPaintActive`).
+- **Accessible names:** the attention strip's toggle and dismiss per group
+  come from `dashAttnLabels(slotId, open)` ("Show price signal details",
+  "Dismiss action items until something changes"; the dismiss tooltip says
+  the group comes back by itself when there is something new); the toggle's
+  title follows the open state. The Dashboard section links are "Progress
+  details" / "Risk details" (`aria-label`, the visible word kept).
+  `assetLinks(symbol, name)` names the asset in both links ("View <name> on
+  Yahoo Finance", "Search for <name> on Simply Wall St"); callers pass the
+  name.
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this
@@ -983,7 +1055,12 @@ Full reference (dashboard layout, chart helpers, page-by-page wiring):
 - Motion: anything that moves stops under `prefers-reduced-motion`; script
   scrolls use `pfmScrollBehavior()`.
 - Icon-only buttons need a `title` (it becomes the `aria-label`); tap targets
-  at least 24px.
+  at least 24px (a checkbox or switch with its text: `label.pfm-check-line`
+  around `.pfm-check-hit`). Repeated controls (one per row or group) carry
+  the row's name in their accessible name.
+- Wide screens (from 1800px): inputs take a width by content
+  (`.pfm-w-amount`/`-date`/`-pct`/`-select`/`-search`), cards and tables size
+  to their content or sit side by side; nothing just stretches.
 - Every page has an address (`?page=<name>[&tab=<pane id>]`): navigate with
   `navigationManager.showPage(name)` so history and Back work; never strip
   `?page=` from the address. Page titles are the page's one `h1`; headings in

@@ -943,9 +943,26 @@ function chartHeightFor(width, opts) {
     return Math.round(Math.min(max, Math.max(min, w / ratio)));
 }
 
+/**
+ * Where to put an SVG text label next to a marker at `x` so it stays inside
+ * the plot (`right` is the plot's right edge): `gap` px right of the marker,
+ * or flipped to end `gap` px left of it when the text would run past the
+ * edge. The width is estimated from the text length (no DOM needed).
+ * Returns {x, anchor} for the text's x and text-anchor.
+ */
+function svgLabelPlace(x, text, right, opts) {
+    const o = opts || {};
+    const gap = o.gap === undefined ? 4 : o.gap;
+    const fontSize = o.fontSize || 10;
+    const w = String(text || '').length * fontSize * 0.6;
+    if (x + gap + w > right) return { x: x - gap, anchor: 'end' };
+    return { x: x + gap, anchor: 'start' };
+}
+
 Object.assign(window, {
     vizColor, vizTypeColor, vizTypeLabel, spCategoryLabel, fmtEurWhole, fmtEurCents, donutSlices,
     nearestIndex, chartTipHtml, attachLineHover, renderDonut, applyChartJsDefaults, chartHeightFor,
+    svgLabelPlace, assetLinks,
 });
 
 // Dashboard "Needs attention" strip: one slim line that summarises price
@@ -954,6 +971,26 @@ Object.assign(window, {
 // the × hides that group until its content changes (signature-keyed).
 // slotId: 'dashAlerts' | 'dashActionItems'. part = null hides the slot.
 const _dashAttn = { open: null, detail: {} };
+
+// What each strip group is called in its control names, so the three
+// toggle / dismiss pairs are told apart by a screen reader.
+const DASH_ATTN_NAMES = {
+    dashAlerts: ['price signal', 'price signals'],
+    dashActionItems: ['action item', 'action items'],
+    dashNextEuro: ['next euro', 'the next-euro suggestion'],
+};
+
+/** Accessible names for a strip group's toggle and dismiss button (pure). */
+function dashAttnLabels(slotId, open) {
+    const [one, many] = DASH_ATTN_NAMES[slotId] || ['group', 'this group'];
+    return {
+        toggle: `${open ? 'Hide' : 'Show'} ${one} details`,
+        dismiss: `Dismiss ${many} until something changes`,
+        dismissTip: `Hide ${many} until something changes; the group comes back by itself when there is something new.`,
+    };
+}
+window.dashAttnLabels = dashAttnLabels;
+
 function dashAttentionSet(slotId, part) {
     const slot = document.getElementById(slotId);
     const wrap = document.getElementById('dashAttention');
@@ -967,13 +1004,14 @@ function dashAttentionSet(slotId, part) {
     } else {
         _dashAttn.detail[slotId] = part.detailHtml;
         slot.style.display = '';
+        const names = dashAttnLabels(slotId, _dashAttn.open === slotId);
         slot.innerHTML = `
             <span class="pfm-attn-group">
-                <button type="button" class="pfm-attn-toggle" aria-expanded="${_dashAttn.open === slotId}" title="Show details">
+                <button type="button" class="pfm-attn-toggle" aria-expanded="${_dashAttn.open === slotId}" title="${esc(names.toggle)}">
                     ${part.summaryHtml}
-                    <i class="bi bi-chevron-${_dashAttn.open === slotId ? 'up' : 'down'} small"></i>
+                    <i class="bi bi-chevron-${_dashAttn.open === slotId ? 'up' : 'down'} small" aria-hidden="true"></i>
                 </button>
-                <button type="button" class="btn-close" style="font-size:.65rem;padding:.5rem;" aria-label="Dismiss" title="Hide until something changes"></button>
+                <button type="button" class="btn-close" style="font-size:.65rem;padding:.5rem;" aria-label="${esc(names.dismiss)}" title="${esc(names.dismissTip)}"></button>
             </span>`;
         slot.querySelector('.pfm-attn-toggle').addEventListener('click', () => {
             _dashAttn.open = _dashAttn.open === slotId ? null : slotId;
@@ -1001,11 +1039,12 @@ function _dashAttentionRender() {
     detail.style.display = open ? '' : 'none';
     detail.innerHTML = open || '';
     if (bar) bar.classList.toggle('has-open', !!open);
-    ['dashAlerts', 'dashActionItems'].forEach(id => {
+    ['dashAlerts', 'dashActionItems', 'dashNextEuro'].forEach(id => {
         const t = document.querySelector(`#${id} .pfm-attn-toggle`);
         if (!t) return;
         const isOpen = _dashAttn.open === id;
         t.setAttribute('aria-expanded', String(isOpen));
+        t.setAttribute('title', dashAttnLabels(id, isOpen).toggle);
         const ic = t.querySelector('.bi-chevron-down, .bi-chevron-up');
         if (ic) ic.className = `bi bi-chevron-${isOpen ? 'up' : 'down'} small`;
     });
@@ -2445,12 +2484,15 @@ function fmtPrice(amount, currency) {
 // Simply Wall St has no ticker-only deep link (its asset URLs need a
 // country/sector/exchange/company-name slug we don't store), so this routes
 // through a Google site-search instead of guessing a URL that would 404.
-function assetLinks(symbol) {
+// `name` (or the symbol) goes into each link's accessible name, so a table of
+// assets does not read as a column of identical "View on Yahoo Finance" links.
+function assetLinks(symbol, name) {
     if (!symbol) return '';
     const s = encodeURIComponent(symbol);
+    const who = esc(String(name || symbol).trim());
     return `
-      <a href="https://finance.yahoo.com/quote/${s}" target="_blank" rel="noopener" class="text-decoration-none pfm-icon-link me-1" title="View on Yahoo Finance"><i class="bi bi-graph-up"></i></a>
-      <a href="https://www.google.com/search?q=${s}+site:simplywall.st" target="_blank" rel="noopener" class="text-decoration-none pfm-icon-link" title="Search for this asset on Simply Wall St"><i class="bi bi-search"></i></a>`;
+      <a href="https://finance.yahoo.com/quote/${s}" target="_blank" rel="noopener" class="text-decoration-none pfm-icon-link me-1" title="View on Yahoo Finance" aria-label="View ${who} on Yahoo Finance"><i class="bi bi-graph-up" aria-hidden="true"></i></a>
+      <a href="https://www.google.com/search?q=${s}+site:simplywall.st" target="_blank" rel="noopener" class="text-decoration-none pfm-icon-link" title="Search for this asset on Simply Wall St" aria-label="Search for ${who} on Simply Wall St"><i class="bi bi-search" aria-hidden="true"></i></a>`;
 }
 
 // Where an asset trades, as one muted phrase ("Nasdaq · USD"). The Assets

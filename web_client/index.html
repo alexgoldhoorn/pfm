@@ -323,7 +323,7 @@
                     </div>
 
                     <!-- Row 1: KPI tiles -->
-                    <div class="row g-3 mb-3 row-cols-2 row-cols-md-3 row-cols-xl-5">
+                    <div class="row g-3 mb-3 row-cols-2 row-cols-md-3 row-cols-xl-5 dash-kpis">
                         <div class="col">
                             <div class="card kpi-card kpi-card-lead h-100">
                                 <div class="card-body py-3">
@@ -425,7 +425,7 @@
                     <div id="dashProgress" class="mb-4" aria-busy="true">
                         <div class="dash-section-label">
                             Your progress
-                            <a href="#" class="ms-2 text-decoration-none text-lowercase fw-normal" onclick="openAnalyticsTab('progress'); return false;">details <i class="bi bi-arrow-right-short"></i></a>
+                            <a href="#" class="ms-2 text-decoration-none text-lowercase fw-normal" onclick="openAnalyticsTab('progress'); return false;" aria-label="Progress details">details <i class="bi bi-arrow-right-short"></i></a>
                         </div>
                         <div class="row g-3 row-cols-2 row-cols-md-4" id="dashProgressTiles"><!-- Skeleton tiles of the final size, so the row does not push the page down when it arrives. --><div class="col"><div class="pfm-metric pfm-metric-skel" aria-hidden="true"><div class="pfm-metric-label"><span class="pfm-skel" style="width:60%"></span></div><div class="pfm-metric-value"><span class="pfm-skel" style="width:45%"></span></div><div class="pfm-metric-rating"><span class="pfm-skel" style="width:35%"></span></div><div class="pfm-metric-sub"><span class="pfm-skel" style="width:75%"></span></div></div></div><div class="col"><div class="pfm-metric pfm-metric-skel" aria-hidden="true"><div class="pfm-metric-label"><span class="pfm-skel" style="width:60%"></span></div><div class="pfm-metric-value"><span class="pfm-skel" style="width:45%"></span></div><div class="pfm-metric-rating"><span class="pfm-skel" style="width:35%"></span></div><div class="pfm-metric-sub"><span class="pfm-skel" style="width:75%"></span></div></div></div><div class="col"><div class="pfm-metric pfm-metric-skel" aria-hidden="true"><div class="pfm-metric-label"><span class="pfm-skel" style="width:60%"></span></div><div class="pfm-metric-value"><span class="pfm-skel" style="width:45%"></span></div><div class="pfm-metric-rating"><span class="pfm-skel" style="width:35%"></span></div><div class="pfm-metric-sub"><span class="pfm-skel" style="width:75%"></span></div></div></div><div class="col"><div class="pfm-metric pfm-metric-skel" aria-hidden="true"><div class="pfm-metric-label"><span class="pfm-skel" style="width:60%"></span></div><div class="pfm-metric-value"><span class="pfm-skel" style="width:45%"></span></div><div class="pfm-metric-rating"><span class="pfm-skel" style="width:35%"></span></div><div class="pfm-metric-sub"><span class="pfm-skel" style="width:75%"></span></div></div></div><span class="visually-hidden"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading progress…</span></div>
                         <div class="small text-muted mt-2" id="dashProgressNote"></div>
@@ -438,7 +438,7 @@
                     <div id="dashRisk" class="mb-4" aria-busy="true">
                         <div class="dash-section-label">
                             Risk · last 12 months
-                            <a href="#" class="ms-2 text-decoration-none text-lowercase fw-normal" onclick="openAnalyticsRisk(); return false;">details <i class="bi bi-arrow-right-short"></i></a>
+                            <a href="#" class="ms-2 text-decoration-none text-lowercase fw-normal" onclick="openAnalyticsRisk(); return false;" aria-label="Risk details">details <i class="bi bi-arrow-right-short"></i></a>
                         </div>
                         <div class="row g-3 row-cols-2 row-cols-md-4" id="dashRiskTiles"><!-- Skeleton tiles of the final size, so the row does not push the page down when it arrives. --><div class="col"><div class="pfm-metric pfm-metric-skel" aria-hidden="true"><div class="pfm-metric-label"><span class="pfm-skel" style="width:60%"></span></div><div class="pfm-metric-value"><span class="pfm-skel" style="width:45%"></span></div><div class="pfm-metric-rating"><span class="pfm-skel" style="width:35%"></span></div><div class="pfm-metric-sub"><span class="pfm-skel" style="width:75%"></span></div></div></div><div class="col"><div class="pfm-metric pfm-metric-skel" aria-hidden="true"><div class="pfm-metric-label"><span class="pfm-skel" style="width:60%"></span></div><div class="pfm-metric-value"><span class="pfm-skel" style="width:45%"></span></div><div class="pfm-metric-rating"><span class="pfm-skel" style="width:35%"></span></div><div class="pfm-metric-sub"><span class="pfm-skel" style="width:75%"></span></div></div></div><div class="col"><div class="pfm-metric pfm-metric-skel" aria-hidden="true"><div class="pfm-metric-label"><span class="pfm-skel" style="width:60%"></span></div><div class="pfm-metric-value"><span class="pfm-skel" style="width:45%"></span></div><div class="pfm-metric-rating"><span class="pfm-skel" style="width:35%"></span></div><div class="pfm-metric-sub"><span class="pfm-skel" style="width:75%"></span></div></div></div><div class="col"><div class="pfm-metric pfm-metric-skel" aria-hidden="true"><div class="pfm-metric-label"><span class="pfm-skel" style="width:60%"></span></div><div class="pfm-metric-value"><span class="pfm-skel" style="width:45%"></span></div><div class="pfm-metric-rating"><span class="pfm-skel" style="width:35%"></span></div><div class="pfm-metric-sub"><span class="pfm-skel" style="width:75%"></span></div></div></div><span class="visually-hidden"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading risk metrics…</span></div>
                         <div class="small text-muted mt-2" id="dashRiskNote"></div>
@@ -948,10 +948,10 @@
                             <div id="assetSuggest" class="list-group position-absolute w-100 shadow-sm" style="z-index:1050; display:none; max-height:260px; overflow-y:auto;"></div>
                         </div>
                         <div class="col-12 col-sm">
-                            <div class="form-check mb-0">
-                                <input class="form-check-input" type="checkbox" id="assetShowZeroHoldings">
-                                <label class="form-check-label small" for="assetShowZeroHoldings">Show assets with no holding</label>
-                            </div>
+                            <label class="pfm-check-line small">
+                                <span class="pfm-check-hit"><input class="form-check-input" type="checkbox" id="assetShowZeroHoldings"></span>
+                                <span>Show assets with no holding</span>
+                            </label>
                         </div>
                         <div class="col-12 col-sm-auto d-flex gap-2">
                             <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="refreshAssets" title="Reload assets and holdings">
@@ -1951,10 +1951,10 @@
                                 </div>
                                 <form id="lmPeriodForm" class="row g-2 align-items-end">
                                     <input type="hidden" id="lmPeriodId">
-                                    <div class="col-6 col-md-3"><label class="form-label small mb-0" for="lmPeriodFrom">Applies from</label><input type="date" class="form-control form-control-sm" id="lmPeriodFrom" required></div>
-                                    <div class="col-6 col-md-2"><label class="form-label small mb-0" for="lmPeriodRate">Rate %</label><input type="number" step="any" min="0" max="50" class="form-control form-control-sm" id="lmPeriodRate" required></div>
-                                    <div class="col-6 col-md-3"><label class="form-label small mb-0" for="lmPeriodBalance">Balance then (optional)</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="lmPeriodBalance"></div>
-                                    <div class="col-6 col-md-4"><label class="form-label small mb-0" for="lmPeriodNote">Note</label><input class="form-control form-control-sm" id="lmPeriodNote" placeholder="e.g. fixed rate"></div>
+                                    <div class="col-6 col-md-3 pfm-w-date"><label class="form-label small mb-0" for="lmPeriodFrom">Applies from</label><input type="date" class="form-control form-control-sm" id="lmPeriodFrom" required></div>
+                                    <div class="col-6 col-md-2 pfm-w-pct"><label class="form-label small mb-0" for="lmPeriodRate">Rate %</label><input type="number" step="any" min="0" max="50" class="form-control form-control-sm" id="lmPeriodRate" required></div>
+                                    <div class="col-6 col-md-3 pfm-w-amount"><label class="form-label small mb-0" for="lmPeriodBalance">Balance then (optional)</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="lmPeriodBalance"></div>
+                                    <div class="col-6 col-md-4 pfm-w-search"><label class="form-label small mb-0" for="lmPeriodNote">Note</label><input class="form-control form-control-sm" id="lmPeriodNote" placeholder="e.g. fixed rate"></div>
                                     <div class="col-12 d-flex gap-2 flex-wrap">
                                         <button type="submit" class="btn btn-sm btn-primary" id="lmPeriodSubmit">Add period</button>
                                         <button type="button" class="btn btn-sm btn-outline-secondary" id="lmPeriodCancel">Clear</button>
@@ -1984,41 +1984,41 @@
                             <div class="card-header fw-semibold"><i class="bi bi-calculator me-2"></i>What if I pay extra, or the rate changes?</div>
                             <div class="card-body">
                                 <div class="row g-2 mb-3">
-                                    <div class="col-6 col-md-3">
+                                    <div class="col-6 col-md-3 pfm-w-amount">
                                         <label class="form-label small mb-0" for="lmWiLump">Lump sum (€)</label>
                                         <input type="number" class="form-control form-control-sm" id="lmWiLump" min="0" step="100" placeholder="0">
                                     </div>
-                                    <div class="col-6 col-md-3">
+                                    <div class="col-6 col-md-3 pfm-w-date">
                                         <label class="form-label small mb-0" for="lmWiDate">Paid on</label>
                                         <input type="date" class="form-control form-control-sm" id="lmWiDate">
                                     </div>
-                                    <div class="col-6 col-md-3">
+                                    <div class="col-6 col-md-3 pfm-w-amount">
                                         <label class="form-label small mb-0" for="lmWiExtra">Extra per month (€)</label>
                                         <input type="number" class="form-control form-control-sm" id="lmWiExtra" min="0" step="10" placeholder="0">
                                     </div>
-                                    <div class="col-6 col-md-3">
+                                    <div class="col-6 col-md-3 pfm-w-select">
                                         <label class="form-label small mb-0" for="lmWiMode">Use it to</label>
                                         <select class="form-select form-select-sm" id="lmWiMode">
                                             <option value="term">Finish sooner</option>
                                             <option value="payment">Lower the payment</option>
                                         </select>
                                     </div>
-                                    <div class="col-12 col-md-6">
+                                    <div class="col-12 col-md-6 pfm-w-search">
                                         <label class="form-label small mb-0" for="lmWiReturn">Compare with investing it at (% a year, optional)</label>
                                         <input type="number" class="form-control form-control-sm" id="lmWiReturn" min="-50" max="50" step="0.5" placeholder="e.g. 5">
                                     </div>
                                 </div>
                                 <div class="fw-semibold small mb-1">Or: the rate changes <span class="fw-normal text-muted">(shown on its own; clear these to use the options above)</span></div>
                                 <div class="row g-2 mb-3">
-                                    <div class="col-6 col-md-3">
+                                    <div class="col-6 col-md-3 pfm-w-pct">
                                         <label class="form-label small mb-0" for="lmWiNewRate">New rate (%)</label>
                                         <input type="number" class="form-control form-control-sm" id="lmWiNewRate" min="0" max="100" step="0.05" placeholder="e.g. 4">
                                     </div>
-                                    <div class="col-6 col-md-3">
+                                    <div class="col-6 col-md-3 pfm-w-pct">
                                         <label class="form-label small mb-0" for="lmWiRatePts">or change in points</label>
                                         <input type="number" class="form-control form-control-sm" id="lmWiRatePts" min="-50" max="50" step="0.05" placeholder="e.g. 1">
                                     </div>
-                                    <div class="col-6 col-md-3">
+                                    <div class="col-6 col-md-3 pfm-w-date">
                                         <label class="form-label small mb-0" for="lmWiRateFrom">From</label>
                                         <input type="date" class="form-control form-control-sm" id="lmWiRateFrom">
                                     </div>
@@ -2549,7 +2549,7 @@
                                 </div>
                                 <div class="card-body">
                                     <div id="fcScenariosList" class="small mb-2">Loading…</div>
-                                    <div class="input-group input-group-sm">
+                                    <div class="input-group input-group-sm pfm-w-search">
                                         <input type="text" class="form-control" id="fcScenarioName" placeholder="Name, e.g. Base case" maxlength="80" aria-label="Scenario name">
                                         <button type="button" class="btn btn-outline-primary" id="fcScenarioSaveBtn" title="Save the current inputs as a new scenario (today becomes its baseline)"><i class="bi bi-plus-lg me-1"></i>Save</button>
                                     </div>
@@ -2569,13 +2569,13 @@
                                     <div class="mb-3">
                                         <label for="fcCashAmount" class="form-label fw-semibold text-muted small text-uppercase">Cash / Savings</label>
                                         <div class="row g-2">
-                                            <div class="col-7">
+                                            <div class="col-7 pfm-w-amount">
                                                 <div class="input-group input-group-sm">
                                                     <span class="input-group-text"><i class="bi bi-currency-euro"></i></span>
                                                     <input type="number" class="form-control" id="fcCashAmount" value="0" min="0" step="1000" placeholder="0">
                                                 </div>
                                             </div>
-                                            <div class="col-5">
+                                            <div class="col-5 pfm-w-pct">
                                                 <div class="input-group input-group-sm">
                                                     <input type="number" class="form-control" id="fcCashRate" value="1.5" min="0" max="15" step="0.1">
                                                     <span class="input-group-text">%</span>
@@ -2589,13 +2589,13 @@
                                     <div class="mb-3">
                                         <label for="fcStocksAmount" class="form-label fw-semibold text-muted small text-uppercase">Stocks / ETFs</label>
                                         <div class="row g-2">
-                                            <div class="col-7">
+                                            <div class="col-7 pfm-w-amount">
                                                 <div class="input-group input-group-sm">
                                                     <span class="input-group-text"><i class="bi bi-currency-euro"></i></span>
                                                     <input type="number" class="form-control" id="fcStocksAmount" value="0" min="0" step="1000" placeholder="Loading…">
                                                 </div>
                                             </div>
-                                            <div class="col-5">
+                                            <div class="col-5 pfm-w-pct">
                                                 <div class="input-group input-group-sm">
                                                     <input type="number" class="form-control" id="fcStocksRate" value="8.0" min="-5" max="40" step="0.1">
                                                     <span class="input-group-text">%</span>
@@ -2610,7 +2610,7 @@
                                                     <span class="input-group-text">%</span>
                                                 </div>
                                             </div>
-                                            <button class="btn btn-link btn-sm p-0 text-muted" id="fcRefreshBtn" title="Reload stocks value from current holdings">
+                                            <button class="btn btn-link btn-sm p-0 text-muted pfm-hit" id="fcRefreshBtn" title="Reload stocks value from current holdings">
                                                 <i class="bi bi-arrow-clockwise"></i>
                                             </button>
                                         </div>
@@ -2619,7 +2619,7 @@
                                             <div class="col-7">
                                                 <label class="form-text mb-0" for="fcStocksContribution">Monthly contribution</label>
                                             </div>
-                                            <div class="col-5">
+                                            <div class="col-5 pfm-w-amount">
                                                 <div class="input-group input-group-sm">
                                                     <span class="input-group-text"><i class="bi bi-currency-euro"></i></span>
                                                     <input type="number" class="form-control" id="fcStocksContribution" value="0" min="0" step="50">
@@ -2642,13 +2642,13 @@
                                     <div class="mb-0">
                                         <label for="fcBondsAmount" class="form-label fw-semibold text-muted small text-uppercase">Bonds / Fixed Income</label>
                                         <div class="row g-2">
-                                            <div class="col-7">
+                                            <div class="col-7 pfm-w-amount">
                                                 <div class="input-group input-group-sm">
                                                     <span class="input-group-text"><i class="bi bi-currency-euro"></i></span>
                                                     <input type="number" class="form-control" id="fcBondsAmount" value="0" min="0" step="1000" placeholder="0">
                                                 </div>
                                             </div>
-                                            <div class="col-5">
+                                            <div class="col-5 pfm-w-pct">
                                                 <div class="input-group input-group-sm">
                                                     <input type="number" class="form-control" id="fcBondsRate" value="4.0" min="-2" max="15" step="0.1">
                                                     <span class="input-group-text">%</span>
@@ -2670,21 +2670,21 @@
                                 <div class="card-body">
                                     <div class="mb-3">
                                         <label for="fcMortgagePrincipal" class="form-label small">Outstanding balance (EUR)</label>
-                                        <div class="input-group input-group-sm">
+                                        <div class="input-group input-group-sm pfm-w-amount">
                                             <span class="input-group-text"><i class="bi bi-currency-euro"></i></span>
                                             <input type="number" class="form-control" id="fcMortgagePrincipal" value="0" min="0" step="1000">
                                         </div>
                                     </div>
                                     <div class="mb-3">
                                         <label for="fcMortgageRate" class="form-label small">Interest rate (%)</label>
-                                        <div class="input-group input-group-sm">
+                                        <div class="input-group input-group-sm pfm-w-pct">
                                             <input type="number" class="form-control" id="fcMortgageRate" value="3.5" min="0" max="10" step="0.1">
                                             <span class="input-group-text">%</span>
                                         </div>
                                     </div>
                                     <div class="mb-0">
                                         <label for="fcMonthlyPayment" class="form-label small">Monthly payment (EUR)</label>
-                                        <div class="input-group input-group-sm">
+                                        <div class="input-group input-group-sm pfm-w-amount">
                                             <span class="input-group-text"><i class="bi bi-currency-euro"></i></span>
                                             <input type="number" class="form-control" id="fcMonthlyPayment" value="0" min="0" step="50">
                                         </div>
@@ -2845,7 +2845,7 @@
                                 </div>
                                 <div class="collapse" id="fcMethodologyBody">
                                     <div class="card-body">
-                                        <h5 class="h6 fw-semibold">Geometric Brownian Motion (GBM)</h5>
+                                        <h2 class="h6 fw-semibold">Geometric Brownian Motion (GBM)</h2>
                                         <p class="small text-muted mb-2">Each asset class is projected independently using a simplified GBM model. The <em>mean</em> path is deterministic compound interest; the confidence bands scale with time:</p>
                                         <pre class="bg-body-tertiary p-3 rounded small mb-3">mean(t)  = S&#x2080; &times; (1 + r)^t
 upper(t) = mean(t) &times; e^(+z &times; &sigma; &times; &radic;t)
@@ -2858,7 +2858,7 @@ lower(t) = mean(t) &times; e^(&minus;z &times; &sigma; &times; &radic;t)</pre>
                                                 <tr><td>Cash</td><td>1%</td></tr>
                                             </tbody>
                                         </table>
-                                        <h6 class="fw-semibold">Mortgage Amortization</h6>
+                                        <h2 class="h6 fw-semibold">Mortgage Amortization</h2>
                                         <p class="small text-muted mb-2">The mortgage is reduced month-by-month using standard amortization:</p>
                                         <pre class="bg-body-tertiary p-3 rounded small mb-3">Monthly interest  = balance &times; (annual_rate / 12)
 Principal payment = monthly_payment &minus; monthly_interest</pre>
@@ -3489,10 +3489,10 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             <button type="button" class="btn btn-outline-secondary" data-ai-sev="medium">Medium</button>
                             <button type="button" class="btn btn-outline-secondary" data-ai-sev="low">Low</button>
                         </div>
-                        <div class="form-check form-switch mb-0 ms-1">
-                            <input class="form-check-input" type="checkbox" id="aiShowResolved">
-                            <label class="form-check-label" for="aiShowResolved">Show checked &amp; snoozed</label>
-                        </div>
+                        <label class="pfm-check-line form-switch mb-0 ms-1">
+                            <span class="pfm-check-hit"><input class="form-check-input" type="checkbox" role="switch" id="aiShowResolved"></span>
+                            <span>Show checked &amp; snoozed</span>
+                        </label>
                         <span class="text-muted ms-auto" id="aiSummary"></span>
                     </div>
                     <div id="actionItemsList">
@@ -3565,15 +3565,15 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             </button>
                             <div class="collapse d-md-block" id="spFilters">
                             <div class="row g-2 align-items-end pt-2 pt-md-0">
-                                <div class="col-12 col-md-3">
+                                <div class="col-12 col-md-3 pfm-w-search">
                                     <label class="form-label small mb-1" for="spSearch">Search</label>
                                     <input type="search" class="form-control form-control-sm" id="spSearch" placeholder="Merchant, description or category" autocomplete="off">
                                 </div>
-                                <div class="col-6 col-md-3">
+                                <div class="col-6 col-md-3 pfm-w-select">
                                     <label for="spAccountFilter" class="form-label small mb-1">Account</label>
                                     <select class="form-select form-select-sm" id="spAccountFilter"><option value="">All accounts</option></select>
                                 </div>
-                                <div class="col-6 col-md-3">
+                                <div class="col-6 col-md-3 pfm-w-select">
                                     <label for="spCategoryFilterBtn" class="form-label small mb-1">Category</label>
                                     <div class="dropdown">
                                         <button class="btn btn-sm btn-outline-secondary dropdown-toggle w-100 text-start" type="button" id="spCategoryFilterBtn" data-bs-toggle="dropdown" aria-expanded="false">All categories</button>
@@ -3586,14 +3586,14 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                         </div>
                                     </div>
                                 </div>
-                                <div class="col-6 col-md-3">
+                                <div class="col-6 col-md-3 pfm-w-select">
                                     <label class="form-label small mb-1" for="spTransferFilter">Transfers</label>
                                     <select class="form-select form-select-sm" id="spTransferFilter">
                                         <option value="">All rows</option>
                                         <option value="unlinked">Transfers without counterpart</option>
                                     </select>
                                 </div>
-                                <div class="col-6 col-md-3">
+                                <div class="col-6 col-md-3 pfm-w-select">
                                     <label class="form-label small mb-1" for="spOneOffFilter">One-off <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="spOneOffHelp"></i></label>
                                     <select class="form-select form-select-sm" id="spOneOffFilter">
                                         <option value="">All rows</option>
@@ -3601,17 +3601,17 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                         <option value="false">Not one-off</option>
                                     </select>
                                 </div>
-                                <div class="col-6 col-md-3">
+                                <div class="col-6 col-md-3 pfm-w-date">
                                     <label for="spFromDate" class="form-label small mb-1">From</label>
                                     <input type="date" class="form-control form-control-sm" id="spFromDate">
                                     <div class="form-text" data-date-hint></div>
                                 </div>
-                                <div class="col-6 col-md-3">
+                                <div class="col-6 col-md-3 pfm-w-date">
                                     <label for="spToDate" class="form-label small mb-1">To</label>
                                     <input type="date" class="form-control form-control-sm" id="spToDate">
                                     <div class="form-text" data-date-hint></div>
                                 </div>
-                                <div class="col-6 col-md-3">
+                                <div class="col-6 col-md-3 pfm-w-amount">
                                     <label for="spMinAbsAmount" class="form-label small mb-1">Amount</label>
                                     <div class="d-flex gap-1">
                                         <button type="button" class="btn btn-sm btn-outline-danger" id="spAmountSignNegative" title="Expenses only">&minus;</button>

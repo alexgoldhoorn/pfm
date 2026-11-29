@@ -45,7 +45,7 @@ function renderDashTopPositions() {
         <tr>
             <td class="ps-3 dash-pos-name">
                 <div class="fw-semibold text-truncate" title="${esc(name)}">${esc(name)}</div>
-                <div class="small text-muted">${esc(h.symbol || '')} ${assetLinks(h.symbol)}</div>
+                <div class="small text-muted">${esc(h.symbol || '')} ${assetLinks(h.symbol, name)}</div>
             </td>
             <td class="d-none d-sm-table-cell"><span class="d-inline-flex align-items-center gap-1 small"><span class="pfm-swatch" style="background:${vizTypeColor(h.asset_type)}"></span>${esc(vizTypeLabel(h.asset_type))}</span></td>
             <td class="text-end" title="${esc(fmtEurCents(valEur))}">${Fmt.amt(esc(fmtEurWhole(valEur)))}</td>
@@ -628,7 +628,7 @@ function createPageManager() {
                         <tr>
                             <td>${Fmt.date(tx.transaction_date)}</td>
                             <td><small>${esc(tx.portfolio_name || '')}</small></td>
-                            <td>${assetIdentityHtml(tx.name, tx.symbol)} ${assetLinks(tx.symbol)}</td>
+                            <td>${assetIdentityHtml(tx.name, tx.symbol)} ${assetLinks(tx.symbol, tx.name)}</td>
                             <td>${txTypeTag(tx.transaction_type)}</td>
                             <td class="text-end">${parseFloat(tx.quantity || 0).toLocaleString(Fmt.loc(), {maximumFractionDigits: 6})}</td>
                             <td class="text-end">${fmtPrice(tx.price, tx.currency)}</td>

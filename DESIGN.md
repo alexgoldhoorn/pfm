@@ -461,7 +461,7 @@ sit behind a "Show N more sections" fold. The saved order is never reflowed.
 | under 576px | Phone. Card-row tables, title on its own line, chat fills the screen, donut 150px, legend full width, result stats two per row |
 | under 768px | Tab bars scroll sideways on one line instead of wrapping; the chat thread list becomes a drawer |
 | under 992px | Sidebar becomes top bar plus offcanvas; content padding 1rem |
-| 1800px and up | Dashboard two-column grid (column gap 1.5rem); list-page tables size to content with a `64rem` floor; Action Items two per row; some Analytics, Loans and Net Worth panels sit side by side |
+| 1800px and up | Dashboard two-column grid (column gap 1.5rem, the halves of a row stretch to one height, a tall half can span two rows); KPI tiles pack left; donut legends stop at 28rem; list-page tables size to content with a `64rem` floor; inputs take widths by content; Action Items two per row; some Analytics, Loans and Net Worth panels sit side by side |
 
 Between 992px and 1800px the layout is a single column of full-width cards.
 
@@ -726,6 +726,8 @@ the Asset and Type cells.
   each; a stepped diverging scale, `--viz-1` for positive and `--viz-2` for
   negative mixed at 18 to 60% into a grey midpoint (`--corr-mid`), names on
   the axes (never ISINs), a legend from −1 to +1, keyboard-focusable cells.
+  Cell text is the body colour (light) or the emphasis colour (dark), never
+  muted grey: at least 6:1 on every step.
 - **Weight bar:** a 48px by 5px track with a slot-1 fill beside a percentage.
 - **Budget bar:** a 6px track, neutral fill up to plan, and a coloured segment
   only past it.
@@ -788,6 +790,18 @@ the card header (a Bootstrap collapse, opened from code with
 `nwOpenDisclosure()` when a row's Edit fills it). Only an open form shows its
 one filled primary. Net Worth › Manage is the reference.
 
+**Widths by content.** From 1800px an input is as wide as what it holds, not
+as wide as its grid column: amount 13rem (`.pfm-w-amount`), date 11rem
+(`.pfm-w-date`), percent 10rem (`.pfm-w-pct`), select 16rem (`.pfm-w-select`),
+search, free text or a field with a long label 24rem (`.pfm-w-search`). The
+class goes on the `.row` column (the row then packs left) or on the input or
+input group. Below 1800px the grid columns decide, so a phone keeps full-width
+fields.
+
+**Checkboxes and switches** with text are one `label.pfm-check-line` around a
+`.pfm-check-hit` (24px box, the box itself unchanged) and the text, so the
+whole line is the target.
+
 ### Chat
 
 A single bordered panel (0.75rem radius) sized to the viewport: header, thread,
@@ -839,13 +853,25 @@ edge, avatars are hidden and the composer is one row. The chat has its own
   name on every page change, and the document title follows. The toast stack
   is a polite live region; a danger toast is an alert.
 - **Targets:** at least 24px by 24px everywhere (WCAG 2.5.8); small buttons
-  are at least 2rem tall on coarse pointers.
+  are at least 2rem tall on coarse pointers. A checkbox or switch gets its
+  24px from `label.pfm-check-line` / `.pfm-check-hit`, an icon-only link
+  button from `.pfm-hit`.
+- **Names:** controls repeated per row or group say which one they act on
+  ("View <asset> on Yahoo Finance", "Dismiss action items until something
+  changes"); a short visible word keeps its text and gets an `aria-label`
+  that contains it ("Progress details").
+- **Overlays return focus** to the element focused before they opened, or to
+  the main content when that element is gone or nothing was focused; never
+  to `<body>`.
 - **Icon-only controls** need a `title`; a script copies it to `aria-label`.
 - **Reduced motion:** see Elevation & Depth.
 - **Contrast:** see The 4.5 To 1 Rule. Light-mode `.text-warning` is
   Caution Amber (`--pfm-warn`), like `.text-success` / `.text-danger`.
 - **Headings and addresses:** one `h1` per page (see Typography); every page
   has its own address (`?page=`), and Back / Forward move between pages.
+  Headings in page content (tabs and card bodies included) are `h2`, or `h3`
+  under an `h2`, with their size from `.h5` / `.h6`; an `h5` / `h6` element
+  appears only in a modal.
 
 ## Do's and Don'ts
 
