@@ -1651,3 +1651,112 @@ body.pfm-cmdk-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
     .pfm-cmdk { animation: none; }
 }
+
+/* ==========================================================================
+   UX round 4, off-system pages (2026-11-29): Analytics Risk, Tax and Stress
+   tabs, and the Wealth Simulator, brought onto the design system.
+   ========================================================================== */
+
+/* Compact KPI tile: a kpi-card used for figures inside a card (Tax, Stress,
+   Wealth Simulator results), so the value is a title, not a page headline. */
+.kpi-card.pfm-kpi-compact .kpi-value { font-size: 1.15rem; }
+.kpi-card.pfm-kpi-compact .card-body { padding: .75rem .9rem; }
+
+/* Correlation heatmap: a real table with square cells and the value in each.
+   Diverging scale from tokens: --viz-1 (blue) for moving together, --viz-2
+   (orange) for moving opposite, a grey midpoint for |r| < 0.2. Four steps
+   per arm, at most 60% of the hue over the midpoint, so body text stays at
+   least 4.5:1 on every step in both themes. */
+/* Midpoint grey: one step darker than the card in light, the tertiary
+   surface in dark (keeps the 60% steps at 4.5:1 or better for body text). */
+:root { --corr-mid: var(--bs-secondary-bg); }
+[data-bs-theme="dark"] { --corr-mid: var(--bs-tertiary-bg); }
+.pfm-corr-layout { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: flex-start; }
+.pfm-corr-main { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.pfm-corr-side { flex: 1 1 14rem; max-width: 24rem; }
+.pfm-corr-wrap { max-width: 100%; }
+.pfm-corr {
+    border-collapse: separate; border-spacing: 2px; font-size: .75rem;
+    font-variant-numeric: tabular-nums;
+}
+.pfm-corr-cell {
+    width: 2.6rem; min-width: 2.6rem; height: 2.6rem; padding: 0;
+    text-align: center; vertical-align: middle; border-radius: 3px;
+    background: var(--corr-mid); color: var(--bs-body-color); cursor: default;
+}
+.pfm-corr-cell:focus-visible { outline: 2px solid var(--pfm-focus); outline-offset: 1px; }
+.pfm-corr-cell:hover { box-shadow: inset 0 0 0 2px var(--bs-body-color); }
+.pfm-corr-self { background: var(--bs-body-bg); color: var(--bs-secondary-color); box-shadow: inset 0 0 0 1px var(--bs-border-color); }
+:is(.pfm-corr-cell, .pfm-corr-legend-bar > span, .pfm-corr-swatch)[data-s="1"] { background: color-mix(in srgb, var(--viz-1) 18%, var(--corr-mid)); }
+:is(.pfm-corr-cell, .pfm-corr-legend-bar > span, .pfm-corr-swatch)[data-s="2"] { background: color-mix(in srgb, var(--viz-1) 32%, var(--corr-mid)); }
+:is(.pfm-corr-cell, .pfm-corr-legend-bar > span, .pfm-corr-swatch)[data-s="3"] { background: color-mix(in srgb, var(--viz-1) 46%, var(--corr-mid)); }
+:is(.pfm-corr-cell, .pfm-corr-legend-bar > span, .pfm-corr-swatch)[data-s="4"] { background: color-mix(in srgb, var(--viz-1) 60%, var(--corr-mid)); }
+:is(.pfm-corr-cell, .pfm-corr-legend-bar > span, .pfm-corr-swatch)[data-s="-1"] { background: color-mix(in srgb, var(--viz-2) 18%, var(--corr-mid)); }
+:is(.pfm-corr-cell, .pfm-corr-legend-bar > span, .pfm-corr-swatch)[data-s="-2"] { background: color-mix(in srgb, var(--viz-2) 32%, var(--corr-mid)); }
+:is(.pfm-corr-cell, .pfm-corr-legend-bar > span, .pfm-corr-swatch)[data-s="-3"] { background: color-mix(in srgb, var(--viz-2) 46%, var(--corr-mid)); }
+:is(.pfm-corr-cell, .pfm-corr-legend-bar > span, .pfm-corr-swatch)[data-s="-4"] { background: color-mix(in srgb, var(--viz-2) 60%, var(--corr-mid)); }
+:is(.pfm-corr-legend-bar > span, .pfm-corr-swatch)[data-s="0"] { background: var(--corr-mid); }
+/* Column headers read bottom-up so a dozen names fit over square cells. */
+.pfm-corr-col {
+    vertical-align: bottom; padding: 0 0 .35rem; font-weight: 500;
+    color: var(--bs-secondary-color); white-space: nowrap;
+}
+.pfm-corr-col .pfm-corr-lbl { writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; max-height: 11rem; overflow: hidden; text-overflow: ellipsis; }
+.pfm-corr-col .pfm-corr-n { display: none; }
+.pfm-corr-row {
+    text-align: right; padding: 0 .5rem 0 0; font-weight: 500; white-space: nowrap;
+    color: var(--bs-secondary-color);
+}
+/* Table cells ignore max-width, so the label span carries the ellipsis. */
+.pfm-corr-rlbl { display: inline-block; max-width: 13rem; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.pfm-corr-row .pfm-corr-n { display: none; }
+.pfm-corr-on { color: var(--bs-body-color); font-weight: 600; }
+.pfm-corr-detail { min-height: 1.5rem; margin-top: .5rem; color: var(--bs-body-color); }
+.pfm-corr-phone-note { display: none; }
+.pfm-corr-legend-bar { display: flex; gap: 2px; }
+.pfm-corr-legend-bar > span { flex: 1 1 0; height: .9rem; border-radius: 2px; }
+.pfm-corr-legend-ticks { display: flex; justify-content: space-between; font-size: .75rem; color: var(--bs-secondary-color); margin-top: .2rem; }
+.pfm-corr-pairs li { display: flex; align-items: baseline; gap: .5rem; padding: .2rem 0; }
+.pfm-corr-pairs .pfm-corr-pair { flex: 1 1 auto; min-width: 0; }
+.pfm-corr-pairs .pfm-corr-swatch { align-self: center; }
+.pfm-corr-swatch { flex: 0 0 auto; width: .8rem; height: .8rem; border-radius: 2px; }
+/* Phone: the six largest holdings, numbered; column headers are the numbers. */
+@media (max-width: 575.98px) {
+    .pfm-corr .pfm-corr-x { display: none; }
+    .pfm-corr-phone-note { display: block; margin-top: .35rem; }
+    .pfm-corr-col .pfm-corr-lbl { display: none; }
+    .pfm-corr-col .pfm-corr-n, .pfm-corr-row .pfm-corr-n { display: inline; }
+    .pfm-corr-col { text-align: center; }
+    .pfm-corr-row .pfm-corr-n { margin-right: .35rem; color: var(--bs-secondary-color); font-weight: 400; }
+    .pfm-corr-rlbl { max-width: 5.5rem; }
+    .pfm-corr-cell { width: 2.15rem; min-width: 2.15rem; height: 2.15rem; font-size: .7rem; }
+    .pfm-corr-side { max-width: none; }
+}
+
+/* Stress test card (Risk tab): the by-type and top-losers tables size to
+   their content and sit side by side when there is room, without a gulf. */
+.pfm-stress-grid { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; align-items: flex-start; }
+.pfm-stress-grid > div { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+
+/* Tax tab: the estimate and the year-end optimizer side by side from
+   1800px; the detailed per-lot report keeps the full row. */
+@media (min-width: 1800px) {
+    .pfm-tax-top { flex-wrap: nowrap; }
+    .pfm-tax-top > .pfm-tax-half { flex: 1 1 0; width: auto; min-width: 0; }
+}
+
+/* Wealth Simulator: the chart column keeps its own height (it used to
+   stretch to the long input column, leaving a tall blank card), and from
+   1200px it stays in view while the inputs scroll, so the result tiles sit
+   under the chart without scrolling. */
+@media (min-width: 992px) {
+    .fc-results-col { align-self: flex-start; }
+}
+@media (min-width: 1200px) {
+    .fc-results-col { position: sticky; top: 1rem; }
+}
+
+/* A holding name in a table: one line with an ellipsis (the full name is in
+   the title); on a phone it may use most of the screen width. */
+.pfm-trunc { display: inline-block; max-width: min(22rem, 55vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.pfm-stress-grid .pfm-trunc { max-width: min(20rem, 40vw); }

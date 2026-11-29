@@ -2451,6 +2451,59 @@ function renderDividendBars(months, byMonth) {
         </svg>`;
 }
 
+// ---------------------------------------------------------------------------
+// Shared pieces for the Tax, Risk and Stress tabs (design system: neutral
+// tiles, colour only on a signed figure, name before symbol).
+// ---------------------------------------------------------------------------
+
+// Pure: the tone of a signed figure, 'pos', 'neg' or '' (zero, under half a
+// cent, or missing stays neutral).
+function anSignTone(v) {
+    const n = parseFloat(v);
+    if (!isFinite(n) || Math.abs(n) < 0.005) return '';
+    return n > 0 ? 'pos' : 'neg';
+}
+window.anSignTone = anSignTone;
+
+// Pure: a compact neutral KPI tile. `value` is HTML the caller formatted
+// (Fmt.amt spans included); label, help and sub are plain text.
+function anKpiTile({ label, value, tone = '', help = '', sub = '', id = '' }) {
+    const tip = help ? ` data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="${esc(help)}"` : '';
+    return `<div class="card kpi-card pfm-kpi-compact h-100"${id ? ` id="${esc(id)}"` : ''}${tone ? ` data-tone="${esc(tone)}"` : ''}>
+        <div class="card-body">
+            <div class="kpi-label mb-1"${tip}>${esc(label)}${help ? ' <i class="bi bi-info-circle" aria-hidden="true"></i>' : ''}</div>
+            <div class="kpi-value">${value}</div>
+            ${sub ? `<div class="kpi-sub">${esc(sub)}</div>` : ''}
+        </div>
+    </div>`;
+}
+window.anKpiTile = anKpiTile;
+
+// Pure: a holding as name first and the symbol (often an ISIN) muted after
+// it, inline or (block) on its own line. Escapes both.
+function anHoldingHtml(name, symbol, block = false) {
+    const n = String(name || '').trim();
+    const sym = String(symbol || '').trim();
+    const main = esc(n || sym);
+    if (!n || !sym || n === sym) return main;
+    return block
+        ? `${main}<div class="small text-muted">${esc(sym)}</div>`
+        : `${main} <span class="small text-muted">${esc(sym)}</span>`;
+}
+window.anHoldingHtml = anHoldingHtml;
+
+// Pure: the Tax estimate card's line about positions at a loss. The full
+// list (tax saved, last buy, 2-month rule) is in the Year-end tax optimizer.
+function taxHarvestPointerHtml(candidates) {
+    const list = candidates || [];
+    if (!list.length) return '<p class="small text-muted mb-0">No positions are currently at a loss.</p>';
+    const total = list.reduce((a, c) => a + (parseFloat(c.unrealised_loss_eur) || 0), 0);
+    return `<p class="small mb-0">${list.length} position${list.length === 1 ? ' is' : 's are'} at a loss
+        (${anFmtEur2(total)} unrealised). Selling realises the loss, which offsets gains in the savings base:
+        <a href="#anTaxOptimizerCard" class="pfm-tax-jump">see the Year-end tax optimizer</a> for the ones you can sell, the tax each saves and the 2-month rule.</p>`;
+}
+window.taxHarvestPointerHtml = taxHarvestPointerHtml;
+
 // d) Tax estimate section
 async function loadAnalyticsTax() {
     const body = document.getElementById('anTaxBody');
@@ -2471,104 +2524,62 @@ async function loadAnalyticsTax() {
     try {
         const d = await window.apiClient.getTaxEstimate(year);
         const unreal = parseFloat(d.unrealised_gain_eur || 0);
-        const unrealCls = unreal >= 0 ? 'text-success' : 'text-danger';
-        const candidates = d.harvest_candidates || [];
-        const candRows = candidates.length
-            ? candidates.map(c => `
-                <tr>
-                    <td><strong>${esc(c.symbol)}</strong></td>
-                    <td class="text-truncate small text-muted" style="max-width:220px;" title="${esc(c.name || '')}">${esc(c.name || '')}</td>
-                    <td class="text-end">${c.quantity != null ? Fmt.num(c.quantity, 0, 4) : '—'}</td>
-                    <td class="text-end text-danger">${anFmtEur2(c.unrealised_loss_eur)}</td>
-                </tr>`).join('')
-            : '<tr><td colspan="4" class="text-center text-muted small">No positions currently at a loss.</td></tr>';
         // Realised gains/losses per symbol (sorted most-negative first by the API)
         const realised = d.realised_by_symbol || [];
         const realisedRows = realised.length
             ? realised.map(r => {
                 const v = parseFloat(r.realised_eur || 0);
+                const tone = anSignTone(v);
                 return `
                 <tr>
-                    <td><strong>${esc(r.symbol)}</strong></td>
-                    <td class="text-truncate small text-muted" style="max-width:220px;" title="${esc(r.name || '')}">${esc(r.name || '')}</td>
-                    <td class="text-end ${v >= 0 ? 'text-success' : 'text-danger'}">${anFmtEur2(v)}</td>
+                    <td><span class="pfm-trunc" title="${esc(r.name || r.symbol || '')}">${anHoldingHtml(r.name, r.symbol)}</span></td>
+                    <td class="text-end text-nowrap ${tone === 'pos' ? 'text-success' : tone === 'neg' ? 'text-danger' : ''}">${anFmtEur2(v)}</td>
                 </tr>`;
             }).join('')
-            : `<tr><td colspan="3" class="text-center text-muted small">No sales realised in ${year}.</td></tr>`;
-        const harvestTooltip = 'These positions are currently at a loss. Selling them realises the loss, which can offset realised gains and reduce your savings-base tax.';
+            : `<tr><td colspan="2" class="text-center text-muted small">No sales realised in ${esc(String(year))}.</td></tr>`;
+        const tiles = [
+            anKpiTile({ label: `Realised gains ${year}`, value: anFmtEur2(d.realised_gain_eur), tone: anSignTone(d.realised_gain_eur),
+                help: `Net realised capital gains and losses on shares sold in ${year}, computed FIFO (first-in, first-out) across all brokers. Negative when losses outweigh gains.` }),
+            anKpiTile({ label: `Dividend income ${year}`, value: anFmtEur2(d.dividend_income_eur), help: `Cash dividends received in ${year}.` }),
+            (d.interest_income_eur || 0) ? anKpiTile({ label: `Interest income ${year}`, value: anFmtEur2(d.interest_income_eur),
+                help: `P2P / savings interest received in ${year} (e.g. Mintos). Taxed in the savings base like dividends.` }) : '',
+            anKpiTile({ label: 'Savings base', value: anFmtEur2(d.savings_base_eur), help: METRIC_HELP.savingsBase }),
+            anKpiTile({ label: 'Estimated IRPF tax', value: anFmtEur2(d.estimated_tax_eur), help: METRIC_HELP.taxEstimate }),
+            anKpiTile({ label: 'Unrealised gain / loss', value: anFmtEur2(unreal), tone: anSignTone(unreal), help: METRIC_HELP.unrealisedGain }),
+        ].filter(Boolean);
         body.innerHTML = `
-            <div class="row g-3 mb-3">
-                <div class="col-6 col-md-4">
-                    <div class="border rounded p-3 h-100">
-                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="Net realised capital gains and losses on shares sold in ${year}, computed FIFO (first-in, first-out) across all brokers. Negative when losses outweigh gains.">Realised Gains ${year}</div>
-                        <div class="fs-6 fw-bold">${anFmtEur2(d.realised_gain_eur)}</div>
-                    </div>
-                </div>
-                <div class="col-6 col-md-4">
-                    <div class="border rounded p-3 h-100">
-                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="Cash dividends received in ${year}.">Dividend Income ${year}</div>
-                        <div class="fs-6 fw-bold">${anFmtEur2(d.dividend_income_eur)}</div>
-                    </div>
-                </div>
-                ${(d.interest_income_eur || 0) ? `<div class="col-6 col-md-4">
-                    <div class="border rounded p-3 h-100">
-                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="P2P / savings interest received in ${year} (e.g. Mintos). Taxed in the savings base like dividends.">Interest Income ${year}</div>
-                        <div class="fs-6 fw-bold">${anFmtEur2(d.interest_income_eur)}</div>
-                    </div>
-                </div>` : ''}
-                <div class="col-6 col-md-4">
-                    <div class="border rounded p-3 h-100">
-                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="${METRIC_HELP.savingsBase}">Savings Base</div>
-                        <div class="fs-6 fw-bold">${anFmtEur2(d.savings_base_eur)}</div>
-                    </div>
-                </div>
-                <div class="col-6 col-md-4">
-                    <div class="border border-danger rounded p-3 h-100 bg-light">
-                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="${METRIC_HELP.taxEstimate}"><i class="bi bi-receipt me-1"></i>Estimated IRPF Tax</div>
-                        <div class="fs-5 fw-bold text-danger">${anFmtEur2(d.estimated_tax_eur)}</div>
-                    </div>
-                </div>
-                <div class="col-6 col-md-4">
-                    <div class="border rounded p-3 h-100">
-                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="${METRIC_HELP.unrealisedGain}">Unrealised Gain / Loss</div>
-                        <div class="fs-6 fw-bold ${unrealCls}">${anFmtEur2(unreal)}</div>
-                    </div>
-                </div>
+            <div class="row g-3 mb-3 row-cols-2 row-cols-md-3">
+                ${tiles.map(t => `<div class="col">${t}</div>`).join('')}
             </div>
             <h6 class="fw-semibold mb-2">
-                <i class="bi bi-arrow-left-right me-1 text-secondary"></i>Realised Gains / Losses ${year}
-                <i class="bi bi-info-circle text-muted ms-1" style="cursor:help;" data-bs-toggle="tooltip" title="${METRIC_HELP.realisedGain}"></i>
+                Realised gains / losses ${esc(String(year))}
+                <i class="bi bi-info-circle text-muted ms-1" style="cursor:help;" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.realisedGain)}"></i>
             </h6>
             <div class="table-responsive">
-                <table class="table table-sm table-hover mb-3" style="max-width:560px;">
+                <table class="table table-sm table-hover mb-3 w-auto pfm-tax-table">
                     <thead>
                         <tr>
-                            <th>Symbol</th>
-                            <th>Name</th>
+                            <th>Holding</th>
                             <th class="text-end">Realised G/L</th>
                         </tr>
                     </thead>
                     <tbody>${realisedRows}</tbody>
                 </table>
             </div>
-            <h6 class="fw-semibold mb-2">
-                <i class="bi bi-scissors me-1 text-danger"></i>Tax-Loss Harvesting Candidates
-                <i class="bi bi-info-circle text-muted ms-1" style="cursor:help;" title="${harvestTooltip}"></i>
-            </h6>
-            <div class="table-responsive">
-                <table class="table table-sm table-hover mb-2" style="max-width:620px;">
-                    <thead>
-                        <tr>
-                            <th>Symbol</th>
-                            <th>Name</th>
-                            <th class="text-end">Qty</th>
-                            <th class="text-end">Unrealised Loss</th>
-                        </tr>
-                    </thead>
-                    <tbody>${candRows}</tbody>
-                </table>
-            </div>
-            ${d.note ? `<p class="text-muted small mb-0"><em>${esc(d.note)}</em></p>` : ''}`;
+            <h6 class="fw-semibold mb-2">Tax-loss harvesting</h6>
+            ${taxHarvestPointerHtml(d.harvest_candidates)}
+            ${d.note ? `<p class="text-muted small mt-2 mb-0"><em>${esc(d.note)}</em></p>` : ''}`;
+        const jump = body.querySelector('.pfm-tax-jump');
+        if (jump) {
+            jump.addEventListener('click', (e) => {
+                e.preventDefault();
+                const target = document.getElementById('anTaxOptimizerCard');
+                if (!target) return;
+                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                target.setAttribute('tabindex', '-1');
+                target.focus({ preventScroll: true });
+            });
+        }
         initTooltips();
     } catch (err) {
         body.innerHTML = `<div class="text-danger small">Error loading tax estimate: ${esc(err.message)}</div>`;
@@ -2721,26 +2732,26 @@ async function loadAnalyticsTaxReport() {
             const isEur = !l.currency || l.currency === 'EUR';
             const gainEur = l.gain_loss_eur != null ? l.gain_loss_eur : l.gain_loss;
             return `<tr>
-                <td><strong>${esc(l.symbol)}</strong>${l.name && l.name !== l.symbol ? `<div class="small text-muted">${esc(l.name)}</div>` : ''}</td>
+                <td>${anHoldingHtml(l.name, l.symbol, true)}</td>
                 <td>${Fmt.date(l.sell_date)}</td>
                 <td class="text-end">${Fmt.num(l.quantity, 0, 4)}</td>
-                ${hasNonEur ? `<td class="text-center"><span class="badge bg-secondary">${esc(l.currency || 'EUR')}</span></td>` : ''}
+                ${hasNonEur ? `<td class="text-center"><span class="badge pfm-chip pfm-tag">${esc(l.currency || 'EUR')}</span></td>` : ''}
                 <td class="text-end">${isEur ? anFmtEur2(l.proceeds) : `<span class="small">${fmtNative(l.proceeds, l.currency)}</span><div class="small text-muted">${anFmtEur2(l.proceeds_eur)}</div>`}</td>
                 <td class="text-end">${isEur ? anFmtEur2(l.cost_basis) : `<span class="small">${fmtNative(l.cost_basis, l.currency)}</span><div class="small text-muted">${anFmtEur2(l.cost_basis_eur)}</div>`}</td>
-                <td class="text-end ${gainEur >= 0 ? 'text-success' : 'text-danger'}">${anFmtEur2(gainEur)}${!isEur ? `<div class="small">${fmtNative(l.gain_loss, l.currency)}</div>` : ''}</td>
+                <td class="text-end ${{ pos: 'text-success', neg: 'text-danger' }[anSignTone(gainEur)] || ''}">${anFmtEur2(gainEur)}${!isEur ? `<div class="small">${fmtNative(l.gain_loss, l.currency)}</div>` : ''}</td>
                 <td class="text-end text-muted">${l.holding_days != null ? l.holding_days + 'd' : '—'}</td>
             </tr>`;
         }).join('') : `<tr><td colspan="${colCount}" class="text-center text-muted small">No sales realised in ${year}.</td></tr>`;
 
         body.innerHTML = `
-            <div class="row g-3 mb-3">
-                <div class="col-6 col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted mb-1">Realised gain ${year}</div><div class="fw-bold ${d.realised_gain_total >= 0 ? 'text-success' : 'text-danger'}">${anFmtEur2(d.realised_gain_total)}</div></div></div>
-                <div class="col-6 col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted mb-1">Lots sold</div><div class="fw-bold">${d.lot_count}</div></div></div>
-                <div class="col-6 col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted mb-1">Dividends (gross, EUR)</div><div class="fw-bold">${anFmtEur2(d.dividends_gross_eur)}</div></div></div>
-                <div class="col-6 col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted mb-1">Withholding paid (EUR)</div><div class="fw-bold">${anFmtEur2((d.dividend_withholding_eur || 0) + (d.interest_withholding_eur || 0))}</div></div></div>
+            <div class="row g-3 mb-3 row-cols-2 row-cols-md-4">
+                <div class="col">${anKpiTile({ label: `Realised gain ${year}`, value: anFmtEur2(d.realised_gain_total), tone: anSignTone(d.realised_gain_total) })}</div>
+                <div class="col">${anKpiTile({ label: 'Lots sold', value: esc(String(d.lot_count ?? 0)) })}</div>
+                <div class="col">${anKpiTile({ label: 'Dividends (gross, EUR)', value: anFmtEur2(d.dividends_gross_eur) })}</div>
+                <div class="col">${anKpiTile({ label: 'Withholding paid (EUR)', value: anFmtEur2((d.dividend_withholding_eur || 0) + (d.interest_withholding_eur || 0)) })}</div>
             </div>
-            <div class="table-responsive"><table class="table table-sm table-hover mb-2">
-                <thead><tr><th>Symbol</th><th>Sold</th><th class="text-end">Qty</th>${hasNonEur ? '<th>CCY</th>' : ''}<th class="text-end">Proceeds</th><th class="text-end">Cost basis</th><th class="text-end">Gain/Loss (EUR)</th><th class="text-end">Held</th></tr></thead>
+            <div class="table-responsive"><table class="table table-sm table-hover mb-2 pfm-tax-table">
+                <thead><tr><th>Holding</th><th>Sold</th><th class="text-end">Qty</th>${hasNonEur ? '<th>CCY</th>' : ''}<th class="text-end">Proceeds</th><th class="text-end">Cost basis</th><th class="text-end">Gain/Loss (EUR)</th><th class="text-end">Held</th></tr></thead>
                 <tbody>${lotRows}</tbody>
             </table></div>
             ${d.note ? `<p class="text-muted small mb-0"><em>${esc(d.note)}</em></p>` : ''}`;
@@ -2778,37 +2789,61 @@ function downloadTaxReportCsv() {
 }
 
 // ── Stress test (Analytics → Risk) ──────────────────────────────────────────
-// First scenario row of each side of retirement_after, as "verdict → verdict".
-function _stressVerdict(v) { return String(v || 'n/a').replace(/_/g, ' '); }
+// Retirement verdicts as words and chips (the retirement service's codes).
+const STRESS_VERDICTS = {
+    on_track: { label: 'On track', cls: 'pfm-chip-good' },
+    short: { label: 'Short', cls: 'pfm-chip-warn' },
+    at_risk: { label: 'At risk', cls: 'pfm-chip-bad' },
+};
+function _stressVerdictChip(v) {
+    const m = STRESS_VERDICTS[v] || { label: String(v || 'n/a').replace(/_/g, ' '), cls: '' };
+    return `<span class="badge pfm-chip pfm-tag ${m.cls}">${esc(m.label)}</span>`;
+}
+
+// Pure: the retirement line of a stress result, from the first scenario row
+// on each side of retirement_after. An unchanged verdict reads "still …"
+// instead of "at risk → at risk".
+function stressRetirementHtml(ra) {
+    if (!ra || !(ra.scenarios_before || []).length || !(ra.scenarios_after || []).length) return '';
+    const b = ra.scenarios_before[0], a = ra.scenarios_after[0];
+    const age = b.retirement_age != null ? ` at ${esc(String(b.retirement_age))}` : '';
+    const lastsB = b.lasts_until_age, lastsA = a.lasts_until_age;
+    let lasts = '';
+    if (lastsA != null && lastsB != null && lastsA !== lastsB) {
+        lasts = ` Money lasts until ${esc(String(lastsA))} instead of ${esc(String(lastsB))}.`;
+    } else if (lastsA != null) {
+        lasts = ` Money lasts until ${esc(String(lastsA))}.`;
+    }
+    const verdict = a.verdict === b.verdict
+        ? `still ${_stressVerdictChip(a.verdict)} after the drop.`
+        : `${_stressVerdictChip(b.verdict)} before the drop, ${_stressVerdictChip(a.verdict)} after it.`;
+    return `<p class="small mb-3"><i class="bi bi-hourglass-split me-1 text-muted"></i>Retirement${age}: ${verdict}${lasts}</p>`;
+}
+window.stressRetirementHtml = stressRetirementHtml;
 
 function stressSummaryHtml(r) {
     r = r || {};
     const eur = (v) => Fmt.amt(esc(Fmt.money(v, 'EUR', 0)));
     const pct = r.loss_pct_of_portfolio != null ? `${esc(Fmt.num(r.loss_pct_of_portfolio, 1, 1))}%` : '';
+    const lossCell = (v) => `<td class="text-end ${anSignTone(-Math.abs(parseFloat(v) || 0)) ? 'text-danger' : ''}">${eur(v)}</td>`;
     const types = (r.by_asset_type || []).map(t => `<tr>
-        <td>${esc(t.asset_type)}</td><td class="text-end">${eur(t.value_eur)}</td>
-        <td class="text-end text-danger">${eur(t.loss_eur)}</td><td class="text-end">${esc(Fmt.num(t.loss_pct, 1, 1))}%</td></tr>`).join('');
-    const losers = (r.top_losers || []).map(l => `<li class="d-flex justify-content-between gap-2">
-        <span class="text-truncate"><strong>${esc(l.symbol)}</strong> <span class="text-muted">${esc(l.name || '')}</span></span>
-        <span class="text-danger text-nowrap">${eur(l.loss_eur)} <span class="text-muted">(${esc(Fmt.num(l.loss_pct, 1, 1))}%)</span></span></li>`).join('');
+        <td><span class="pfm-tier-tag"><span class="pfm-swatch" style="background:${vizTypeColor(t.asset_type)};" aria-hidden="true"></span>${esc(vizTypeLabel(t.asset_type))}</span></td>
+        <td class="text-end">${eur(t.value_eur)}</td>${lossCell(t.loss_eur)}<td class="text-end">${esc(Fmt.num(t.loss_pct, 1, 1))}%</td></tr>`).join('');
+    const losers = (r.top_losers || []).map(l => `<tr>
+        <td><span class="pfm-trunc" title="${esc(l.name || l.symbol || '')}">${anHoldingHtml(l.name, l.symbol)}</span></td>
+        ${lossCell(l.loss_eur)}<td class="text-end text-muted">${esc(Fmt.num(l.loss_pct, 1, 1))}%</td></tr>`).join('');
     const assumed = (r.assumed_equity || []).length
         ? `<p class="small text-muted mt-2 mb-0"><i class="bi bi-exclamation-circle me-1"></i>Assumed to be all equity (no fund profile): ${(r.assumed_equity || []).map(esc).join(', ')}.</p>` : '';
-    const ra = r.retirement_after;
-    let retire = '';
-    if (ra && (ra.scenarios_before || []).length && (ra.scenarios_after || []).length) {
-        const b = ra.scenarios_before[0], a = ra.scenarios_after[0];
-        retire = `<p class="small mb-2"><i class="bi bi-hourglass-split me-1"></i>Retirement${b.retirement_age != null ? ' at ' + esc(String(b.retirement_age)) : ''}: <strong>${esc(_stressVerdict(b.verdict))}</strong> → <strong class="${a.verdict !== b.verdict ? 'text-danger' : ''}">${esc(_stressVerdict(a.verdict))}</strong>${a.lasts_until_age != null ? ` <span class="text-muted">(lasts until ${esc(String(a.lasts_until_age))})</span>` : ''}</p>`;
-    }
     return `<div class="d-flex flex-wrap align-items-baseline mb-3" style="column-gap:1.5rem;row-gap:.25rem;">
             <div><span class="fs-4 fw-bold text-danger">−${eur(Math.abs(parseFloat(r.loss_eur) || 0))}</span> <span class="text-danger">${pct ? '−' + pct : ''}</span></div>
             <div class="small text-muted">Net worth ${eur(r.net_worth_before_eur)} → <strong class="text-body">${eur(r.net_worth_after_eur)}</strong></div>
         </div>
-        ${retire}
-        <div class="row g-3">
-            <div class="col-12 col-md-7"><h6 class="small text-uppercase text-muted">By asset type</h6>
-                <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Type</th><th class="text-end">Value</th><th class="text-end">Loss</th><th class="text-end">%</th></tr></thead><tbody>${types || '<tr><td colspan="4" class="text-muted">Nothing held.</td></tr>'}</tbody></table></div></div>
-            <div class="col-12 col-md-5"><h6 class="small text-uppercase text-muted">Top losers</h6>
-                <ul class="list-unstyled small mb-0">${losers || '<li class="text-muted">None.</li>'}</ul></div>
+        ${stressRetirementHtml(r.retirement_after)}
+        <div class="pfm-stress-grid">
+            <div><h6 class="dash-section-label">By asset type</h6>
+                <div class="table-responsive"><table class="table table-sm mb-0 w-auto"><thead><tr><th>Type</th><th class="text-end">Value</th><th class="text-end">Loss</th><th class="text-end">%</th></tr></thead><tbody>${types || '<tr><td colspan="4" class="text-muted">Nothing held.</td></tr>'}</tbody></table></div></div>
+            <div><h6 class="dash-section-label">Top losers</h6>
+                <div class="table-responsive"><table class="table table-sm mb-0 w-auto"><thead><tr><th>Holding</th><th class="text-end">Loss</th><th class="text-end">%</th></tr></thead><tbody>${losers || '<tr><td colspan="3" class="text-muted">None.</td></tr>'}</tbody></table></div></div>
         </div>${assumed}`;
 }
 window.stressSummaryHtml = stressSummaryHtml;
@@ -2883,16 +2918,16 @@ function taxCandidateRowHtml(c, blockedMap) {
     const blocked = (blockedMap || {})[String(c.symbol).toUpperCase()];
     let status;
     if (blocked) {
-        status = `<span class="badge bg-warning text-dark">blocked by the 2-month rule${blocked.until ? ' until ' + esc(Fmt.date(blocked.until)) : ''}</span>`;
+        status = `<span class="badge pfm-chip pfm-tag pfm-chip-warn">Blocked by the 2-month rule${blocked.until ? ' until ' + esc(Fmt.date(blocked.until)) : ''}</span>`;
     } else if (c.wash_sale_risk) {
-        status = '<span class="badge bg-warning text-dark" title="Bought in the last 60 days: Spain disallows the loss within 2 months">2-month rule</span>';
+        status = '<span class="badge pfm-chip pfm-tag pfm-chip-warn" title="Bought in the last 60 days: Spain disallows the loss within 2 months">2-month rule</span>';
     } else {
-        status = `<span class="badge bg-success">harvestable</span>${c.can_harvest_until ? ` <span class="small text-muted">until ${esc(Fmt.date(c.can_harvest_until))}</span>` : ''}`;
+        status = `<span class="badge pfm-chip pfm-tag pfm-chip-good">Harvestable</span>${c.can_harvest_until ? ` <span class="small text-muted">until ${esc(Fmt.date(c.can_harvest_until))}</span>` : ''}`;
     }
     return `<tr class="${blocked || c.wash_sale_risk ? 'text-muted' : ''}">
-        <td><strong>${esc(c.symbol)}</strong> <span class="small text-muted">${esc(c.name || '')}</span></td>
+        <td>${anHoldingHtml(c.name, c.symbol, true)}</td>
         <td class="text-end text-danger">${anFmtEur2(c.unrealised_loss_eur)}</td>
-        <td class="text-end ${blocked || c.wash_sale_risk ? '' : 'text-success'}">${c.tax_saved_eur != null ? anFmtEur2(c.tax_saved_eur) : '—'}</td>
+        <td class="text-end ${blocked || c.wash_sale_risk || !(parseFloat(c.tax_saved_eur) > 0) ? '' : 'text-success'}">${c.tax_saved_eur != null ? anFmtEur2(c.tax_saved_eur) : '—'}</td>
         <td>${c.last_buy ? esc(Fmt.date(c.last_buy)) : '—'}</td>
         <td>${status}</td></tr>`;
 }
@@ -2913,16 +2948,18 @@ async function loadTaxOptimizer() {
         const rows = cands.length ? cands.map(c => taxCandidateRowHtml(c, blockedMap)).join('')
             : '<tr><td colspan="5" class="text-center text-muted small">No positions at a loss to harvest.</td></tr>';
         body.innerHTML = `
-            <div class="row g-3 mb-3">
-                <div class="col-6 col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted mb-1">Realised gains ${year}</div><div class="fw-bold ${d.realised_gain_eur >= 0 ? 'text-success' : 'text-danger'}">${anFmtEur2(d.realised_gain_eur)}</div></div></div>
-                <div class="col-6 col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted mb-1">Income (div + interest)</div><div class="fw-bold">${anFmtEur2(d.income_eur)}</div></div></div>
-                <div class="col-6 col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted mb-1" data-bs-toggle="tooltip" title="Sum of losses you can still harvest this year (excludes positions bought in the last 60 days).">Harvestable losses</div><div class="fw-bold text-danger">${anFmtEur2(d.harvestable_loss_eur)}</div></div></div>
-                <div class="col-6 col-md-3"><div class="border rounded p-3 h-100 ${saved > 0 ? 'bg-success-subtle' : ''}"><div class="small text-muted mb-1">Est. tax saved</div><div class="fw-bold ${saved > 0 ? 'text-success' : ''}">${anFmtEur2(saved)}</div></div></div>
+            <div class="row g-3 mb-3 row-cols-2 row-cols-md-4">
+                <div class="col">${anKpiTile({ label: `Realised gains ${year}`, value: anFmtEur2(d.realised_gain_eur), tone: anSignTone(d.realised_gain_eur) })}</div>
+                <div class="col">${anKpiTile({ label: 'Income (div + interest)', value: anFmtEur2(d.income_eur) })}</div>
+                <div class="col">${anKpiTile({ label: 'Harvestable losses', value: anFmtEur2(d.harvestable_loss_eur), tone: anSignTone(d.harvestable_loss_eur) ? 'neg' : '',
+                    help: 'Sum of losses you can still harvest this year (excludes positions bought in the last 60 days).' })}</div>
+                <div class="col">${anKpiTile({ label: 'Est. tax saved', value: anFmtEur2(saved), tone: saved > 0.005 ? 'pos' : '',
+                    help: 'IRPF you would save by selling every harvestable position at a loss before year end.' })}</div>
             </div>
             ${taxDeadlineHtml(d)}
             <p class="small mb-3">Estimated IRPF now: <strong>${anFmtEur2(d.estimated_tax_now_eur)}</strong> → after harvesting eligible losses: <strong>${anFmtEur2(d.estimated_tax_after_harvest_eur)}</strong>.</p>
             <div class="table-responsive">
-                <table class="table table-sm table-hover mb-2">
+                <table class="table table-sm table-hover mb-2 pfm-tax-table">
                     <thead><tr><th>Position</th><th class="text-end">Unrealised loss</th><th class="text-end" data-bs-toggle="tooltip" title="Marginal IRPF saved by selling this position at a loss">Tax saved</th><th>Last buy</th><th>Status</th></tr></thead>
                     <tbody>${rows}</tbody>
                 </table>
@@ -3077,8 +3114,8 @@ function renderCoverageBanner(coverage) {
     const unprofiled = coverage.unprofiled || [];
     const stale = coverage.stale_profiles || [];
     if (!unprofiled.length && !stale.length) {
-        return `<div class="alert alert-success py-2 small mb-3">
-            All held funds have a look-through profile. ${pct.toFixed(0)}% of value classified by region,
+        return `<div class="small text-muted mb-3">
+            <i class="bi bi-check2 me-1"></i>All held funds have a look-through profile. ${pct.toFixed(0)}% of value classified by region,
             ${parseFloat(coverage.sector_classified_pct || 0).toFixed(0)}% by sector — the remainder is
             holdings with no region in our data, such as direct bonds.
         </div>`;
@@ -3091,7 +3128,8 @@ function renderCoverageBanner(coverage) {
         <a href="#" class="fp-open" data-asset="${esc(f.asset_id)}" data-symbol="${esc(f.symbol)}"
            data-name="${esc(f.name || f.symbol)}">${esc(f.name || f.symbol)}</a>
         <span class="text-muted">(as of ${esc(f.as_of || '—')})</span>`).join(', ');
-    return `<div class="alert alert-warning py-2 small mb-3">
+    return `<div class="border rounded py-2 px-3 small mb-3">
+        <span class="badge pfm-chip pfm-tag pfm-chip-warn me-1">Incomplete</span>
         <strong>${pct.toFixed(0)}% of value classified</strong> by region,
         ${parseFloat(coverage.sector_classified_pct || 0).toFixed(0)}% by sector.
         ${unprofiled.length ? `<div class="mt-1">No look-through profile: ${links}</div>` : ''}
@@ -3107,7 +3145,7 @@ function renderOverlapCard(groups) {
         <div class="border rounded p-2 mb-2">
             <div class="d-flex justify-content-between align-items-start gap-2">
                 <div>
-                    <span class="badge ${g.kind === 'consolidation_candidate' ? 'bg-warning text-dark' : 'bg-secondary'} me-1">${esc(overlapGroupLabel(g.kind))}</span>
+                    <span class="badge pfm-chip pfm-tag${g.kind === 'consolidation_candidate' ? ' pfm-chip-warn' : ''} me-1">${esc(overlapGroupLabel(g.kind))}</span>
                     ${g.members.map(m => `<a href="#" class="fp-open" data-asset="${esc(m.asset_id)}" data-symbol="${esc(m.symbol)}" data-name="${esc(m.name)}">${esc(m.name)}</a> <span class="text-muted small">(${esc(m.portfolio_name)})</span>`).join(' + ')}
                     <div class="small text-muted">${esc(g.reason)}${g.transferable ? ' Both are funds, so a traspaso can merge them without realising a gain.' : ''}</div>
                 </div>
@@ -3152,18 +3190,18 @@ async function loadAnalyticsDiversification() {
         const hhi = parseFloat(d.concentration_hhi || 0);
         // HHI > 2500 = concentrated, < 1500 = diversified, otherwise moderate
         let hhiLabel, hhiCls;
-        if (hhi >= 2500) { hhiLabel = 'Concentrated'; hhiCls = 'bg-danger'; }
-        else if (hhi < 1500) { hhiLabel = 'Diversified'; hhiCls = 'bg-success'; }
-        else { hhiLabel = 'Moderate'; hhiCls = 'bg-warning text-dark'; }
+        if (hhi >= 2500) { hhiLabel = 'Concentrated'; hhiCls = 'pfm-chip-bad'; }
+        else if (hhi < 1500) { hhiLabel = 'Diversified'; hhiCls = 'pfm-chip-good'; }
+        else { hhiLabel = 'Moderate'; hhiCls = 'pfm-chip-warn'; }
         const largest = parseFloat(d.largest_position_pct || 0);
 
         const blocks = [
-            { title: 'By Asset Class', data: d.by_asset_class, upper: true },
-            { title: 'By Region (equity)', data: _labelRegions(d.by_region_equity), upper: false },
-            { title: 'By Sector', data: d.by_sector, upper: false },
-            { title: 'By Currency Exposure (approximate)', data: d.by_currency_exposure, upper: true },
-            { title: 'By Asset Type', data: d.by_asset_type, upper: true },
-            { title: 'By Country (direct)', data: d.by_country, upper: false }
+            { title: 'By asset class', data: d.by_asset_class, upper: true },
+            { title: 'By region (equity)', data: _labelRegions(d.by_region_equity), upper: false },
+            { title: 'By sector', data: d.by_sector, upper: false },
+            { title: 'By currency exposure (approximate)', data: d.by_currency_exposure, upper: true },
+            { title: 'By asset type', data: d.by_asset_type, upper: true },
+            { title: 'By country (direct)', data: d.by_country, upper: false }
         ];
         const cols = blocks.map(b => `
             <div class="col-12 col-md-6 col-lg-3">
@@ -3186,21 +3224,21 @@ async function loadAnalyticsDiversification() {
             <div class="row g-3 mb-3">
                 <div class="col-6 col-md-4">
                     <div class="border rounded p-3 h-100">
-                        <div class="small text-muted mb-1">Total Value</div>
+                        <div class="small text-muted mb-1">Total value</div>
                         <div class="fs-5 fw-bold">${anFmtEur(d.total_value_eur)}</div>
                     </div>
                 </div>
                 <div class="col-6 col-md-4">
                     <div class="border rounded p-3 h-100">
                         <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="${METRIC_HELP.hhi}">Concentration (HHI)</div>
-                        <div class="fs-5 fw-bold">${hhi.toFixed(0)} <span class="badge ${hhiCls} align-middle">${hhiLabel}</span></div>
+                        <div class="fs-5 fw-bold">${hhi.toFixed(0)} <span class="badge pfm-chip pfm-tag ${hhiCls} align-middle">${hhiLabel}</span></div>
                     </div>
                 </div>
                 <div class="col-6 col-md-4">
                     <div class="border rounded p-3 h-100">
-                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="Your single biggest holding as a share of total portfolio value — a quick read on single-name risk.">Largest Holding</div>
+                        <div class="small text-muted mb-1" data-bs-toggle="tooltip" title="Your single biggest holding as a share of total portfolio value — a quick read on single-name risk.">Largest holding</div>
                         <div class="fs-5 fw-bold">${largest.toFixed(1)}%</div>
-                        ${d.largest_position_symbol ? `<div class="small text-muted text-truncate" title="${d.largest_position_name || ''}">${d.largest_position_symbol}${d.largest_position_name && d.largest_position_name !== d.largest_position_symbol ? ' · ' + d.largest_position_name : ''}</div>` : ''}
+                        ${d.largest_position_symbol ? `<div class="small text-muted text-truncate" title="${esc(d.largest_position_name || d.largest_position_symbol)}">${esc(d.largest_position_name || d.largest_position_symbol)}${d.largest_position_name && d.largest_position_name !== d.largest_position_symbol ? ' · ' + esc(d.largest_position_symbol) : ''}</div>` : ''}
                     </div>
                 </div>
             </div>
@@ -3710,106 +3748,250 @@ async function loadAnalyticsRisk() {
     _loadCorrelationHeatmap(body);
 }
 
-// Module-level Chart.js instance for the correlation heatmap (destroyed on re-render).
-let _correlationChart = null;
+// ---------------------------------------------------------------------------
+// Correlation heatmap (Analytics → Risk & Diversification)
+// ---------------------------------------------------------------------------
+// The largest holdings by value are shown; past a dozen the cells get too
+// small to read and the tail rarely changes the picture.
+const CORR_TOP_N = 12;
+// On a phone (under 576px) only the first CORR_PHONE_N rows and columns show.
+const CORR_PHONE_N = 6;
 
-// Renders the asset correlation matrix heatmap into a card appended to parentEl.
+// Words that make a fund name long without telling two holdings apart.
+const CORR_NAME_NOISE = /\b(ucits|etf|acc|accumulating|dist|distributing|inc|income|fund|index|idx|shares?|class|hedged|plc|s\.?a\.?|n\.?v\.?|corp\.?|ltd|eur|usd)\b\.?/gi;
+
+// Pure: a short, readable axis label from an asset name (the symbol, often an
+// ISIN, only when there is no name). All-caps names are put in title case.
+function corrShortName(name, symbol, max = 22) {
+    let n = String(name || '').trim();
+    if (!n) return String(symbol || '');
+    let short = n.replace(/[()]/g, ' ').replace(CORR_NAME_NOISE, ' ')
+        .replace(/\s*[-–·,]\s*$/, '').replace(/\s{2,}/g, ' ').trim();
+    if (short.length < 3) short = n;
+    if (short === short.toUpperCase() && /[A-Z]{4}/.test(short)) {
+        short = short.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
+    }
+    return short.length > max ? short.slice(0, max - 1).trimEnd() + '…' : short;
+}
+window.corrShortName = corrShortName;
+
+// Pure: the heatmap model, the n largest holdings by value (API weights; the
+// API order when weights are missing), largest first, with their sub-matrix.
+function corrTopN(d, n = CORR_TOP_N) {
+    const symbols = (d && d.symbols) || [];
+    const names = (d && d.names) || [];
+    const weights = (d && d.weights) || [];
+    const matrix = (d && d.matrix) || [];
+    const hasW = weights.length === symbols.length;
+    const order = symbols.map((_, i) => i);
+    if (hasW) order.sort((a, b) => (weights[b] || 0) - (weights[a] || 0));
+    const pick = order.slice(0, n);
+    const items = pick.map(i => ({
+        symbol: symbols[i], name: names[i] || '', weight: hasW ? weights[i] : null,
+        short: corrShortName(names[i], symbols[i]),
+    }));
+    const sub = pick.map(i => pick.map(j => {
+        const v = parseFloat((matrix[i] || [])[j]);
+        return isFinite(v) ? v : 0;
+    }));
+    return { items, matrix: sub, omitted: Math.max(0, symbols.length - pick.length) };
+}
+window.corrTopN = corrTopN;
+
+// Pure: value weights (percent) aligned with symbols, from holdings rows
+// (total_value_eur); null when no symbol matches.
+function corrWeightsFromHoldings(symbols, holdings) {
+    const val = {};
+    (holdings || []).forEach(h => {
+        const v = parseFloat(h.total_value_eur ?? h.total_value ?? 0) || 0;
+        val[h.symbol] = (val[h.symbol] || 0) + v;
+    });
+    const vals = (symbols || []).map(s => val[s] || 0);
+    const total = vals.reduce((a, b) => a + b, 0);
+    if (!(total > 0)) return null;
+    return vals.map(v => Math.round(v / total * 10000) / 100);
+}
+window.corrWeightsFromHoldings = corrWeightsFromHoldings;
+
+// Pure: the colour step of a correlation, -4..4 (sign times strength band of
+// 0.2; |r| under 0.2 is the neutral midpoint).
+function corrStep(v) {
+    const a = Math.abs(parseFloat(v) || 0);
+    const band = a < 0.2 ? 0 : a < 0.4 ? 1 : a < 0.6 ? 2 : a < 0.8 ? 3 : 4;
+    return v < 0 && band ? -band : band;
+}
+window.corrStep = corrStep;
+
+// Pure: a correlation in words ("strong positive").
+function corrWord(v) {
+    const s = corrStep(v);
+    const strength = ['little or no', 'weak', 'moderate', 'strong', 'very strong'][Math.abs(s)];
+    if (s === 0) return 'little or no correlation';
+    return `${strength} ${s > 0 ? 'positive' : 'negative'}`;
+}
+window.corrWord = corrWord;
+
+// Pure: a correlation as two decimals with a real minus sign.
+function corrFmt(v) {
+    const n = parseFloat(v) || 0;
+    const t = Math.abs(n).toFixed(2);
+    return n < 0 && t !== '0.00' ? '−' + t : t;
+}
+window.corrFmt = corrFmt;
+
+// Pure: the k most and least correlated pairs of the model (upper triangle).
+function corrExtremePairs(model, k = 3) {
+    const pairs = [];
+    const items = (model && model.items) || [];
+    for (let i = 0; i < items.length; i++) {
+        for (let j = i + 1; j < items.length; j++) {
+            pairs.push({ a: items[i], b: items[j], v: model.matrix[i][j] });
+        }
+    }
+    const high = pairs.slice().sort((x, y) => y.v - x.v).slice(0, k);
+    const low = pairs.slice().sort((x, y) => x.v - y.v).filter(p => !high.includes(p)).slice(0, k);
+    return { high, low };
+}
+window.corrExtremePairs = corrExtremePairs;
+
+// Pure: the heatmap as a real table (row and column headers, the value in
+// every cell), so it reads without colour and with a screen reader.
+function corrHeatmapHtml(model) {
+    const items = model.items;
+    const full = it => it.name && it.name !== it.symbol ? `${it.name} · ${it.symbol}` : it.symbol;
+    const extra = k => (k >= CORR_PHONE_N ? ' pfm-corr-x' : '');
+    const head = items.map((it, j) => `<th scope="col" class="pfm-corr-col${extra(j)}" data-j="${j}" title="${esc(full(it))}">
+            <span class="pfm-corr-n">${j + 1}</span><span class="pfm-corr-lbl">${esc(it.short)}</span></th>`).join('');
+    const rows = items.map((it, i) => {
+        const cells = items.map((jt, j) => {
+            if (i === j) {
+                return `<td class="pfm-corr-cell pfm-corr-self${extra(j)}" data-i="${i}" data-j="${j}" tabindex="-1" aria-label="${esc(it.short)} with itself">·</td>`;
+            }
+            const v = model.matrix[i][j];
+            const label = `${it.short} and ${jt.short}: ${corrFmt(v)}, ${corrWord(v)}`;
+            return `<td class="pfm-corr-cell${extra(j)}" data-i="${i}" data-j="${j}" data-s="${corrStep(v)}" tabindex="${i === 0 && j === 1 ? 0 : -1}" aria-label="${esc(label)}">${corrFmt(v)}</td>`;
+        }).join('');
+        return `<tr class="${extra(i).trim()}"><th scope="row" class="pfm-corr-row" data-i="${i}" title="${esc(full(it))}"><span class="pfm-corr-n">${i + 1}</span><span class="pfm-corr-rlbl">${esc(it.short)}</span></th>${cells}</tr>`;
+    }).join('');
+    return `<table class="pfm-corr">
+        <caption class="visually-hidden">Correlation of daily returns between your ${items.length} largest holdings; 1 means they move together, −1 opposite.</caption>
+        <thead><tr><td class="pfm-corr-corner"></td>${head}</tr></thead>
+        <tbody>${rows}</tbody></table>`;
+}
+window.corrHeatmapHtml = corrHeatmapHtml;
+
+// Pure: the diverging legend, from −1 (move opposite) to +1 (move together).
+function corrLegendHtml() {
+    const steps = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
+    return `<div class="pfm-corr-legend" aria-hidden="true">
+        <div class="pfm-corr-legend-bar">${steps.map(s => `<span data-s="${s}"></span>`).join('')}</div>
+        <div class="pfm-corr-legend-ticks"><span>−1</span><span>0</span><span>+1</span></div>
+        <div class="pfm-corr-legend-ticks small"><span>Move opposite</span><span>Move together</span></div>
+    </div>`;
+}
+window.corrLegendHtml = corrLegendHtml;
+
+// Hover or keyboard focus on a cell highlights its row and column and
+// writes the pair in full under the table; arrow keys move between cells.
+function _wireCorrHeatmap(root, model) {
+    const table = root.querySelector('.pfm-corr');
+    const detail = root.querySelector('.pfm-corr-detail');
+    if (!table) return;
+    const n = model.items.length;
+    const cellAt = (i, j) => table.querySelector(`td[data-i="${i}"][data-j="${j}"]`);
+    const describe = (td) => {
+        const i = +td.dataset.i, j = +td.dataset.j;
+        table.querySelectorAll('.pfm-corr-on').forEach(el => el.classList.remove('pfm-corr-on'));
+        table.querySelectorAll(`th[data-i="${i}"], th[data-j="${j}"]`).forEach(el => el.classList.add('pfm-corr-on'));
+        if (!detail) return;
+        const a = model.items[i], b = model.items[j];
+        const nm = it => `${esc(it.name || it.symbol)}${it.name && it.name !== it.symbol ? ` <span class="text-muted">${esc(it.symbol)}</span>` : ''}`;
+        detail.innerHTML = i === j
+            ? `${nm(a)}`
+            : `${nm(a)} <span class="text-muted">and</span> ${nm(b)}: <strong>${corrFmt(model.matrix[i][j])}</strong> <span class="text-muted">(${esc(corrWord(model.matrix[i][j]))})</span>`;
+    };
+    table.addEventListener('mouseover', e => { const td = e.target.closest('td.pfm-corr-cell'); if (td) describe(td); });
+    table.addEventListener('click', e => { const td = e.target.closest('td.pfm-corr-cell'); if (td) describe(td); });
+    table.addEventListener('focusin', e => { const td = e.target.closest('td.pfm-corr-cell'); if (td) describe(td); });
+    table.addEventListener('keydown', e => {
+        const td = e.target.closest('td.pfm-corr-cell');
+        if (!td) return;
+        let i = +td.dataset.i, j = +td.dataset.j;
+        const moves = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
+        if (e.key === 'Home') j = 0;
+        else if (e.key === 'End') j = n - 1;
+        else if (moves[e.key]) { i += moves[e.key][0]; j += moves[e.key][1]; }
+        else return;
+        e.preventDefault();
+        const next = cellAt(Math.max(0, Math.min(n - 1, i)), Math.max(0, Math.min(n - 1, j)));
+        if (!next || next.offsetParent === null) return;
+        td.tabIndex = -1;
+        next.tabIndex = 0;
+        next.focus();
+    });
+}
+
+// Renders the correlation heatmap card below the risk metrics.
 async function _loadCorrelationHeatmap(parentEl) {
     const card = document.createElement('div');
     card.className = 'card mt-4';
     card.innerHTML = `
-        <div class="card-header fw-semibold"><i class="bi bi-grid-3x3-gap me-2 text-primary"></i>Asset Correlation</div>
+        <div class="card-header fw-semibold"><i class="bi bi-grid-3x3-gap me-2 text-secondary"></i>How your holdings move together
+            <i class="bi bi-info-circle text-muted ms-1" style="cursor:help;" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Correlation of daily returns over the last 90 days, from −1 (always move in opposite directions) through 0 (unrelated) to +1 (always move together). Holdings that move together add less diversification."></i>
+        </div>
         <div class="card-body" id="anCorrelationBody">
-            <div class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2"></div>Loading…</div>
+            <div class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…</div>
         </div>`;
     parentEl.appendChild(card);
     const corrBody = card.querySelector('#anCorrelationBody');
     try {
         const d = await window.apiClient.getCorrelation();
-        const symbols = d.symbols || [];
-        if (!symbols.length || symbols.length < 2) {
-            corrBody.innerHTML = '<p class="text-muted small mb-0">Need 2+ assets with shared price history (≥10 days).</p>';
-            if (d.assets_skipped && d.assets_skipped.length) {
-                corrBody.innerHTML += `<p class="text-muted small mb-0">Skipped (insufficient history): ${d.assets_skipped.join(', ')}</p>`;
-            }
+        const skipped = d.assets_skipped || [];
+        const skippedNote = skipped.length
+            ? `<span title="${esc(skipped.join(', '))}">${skipped.length} holding${skipped.length === 1 ? '' : 's'} skipped (too little price history)</span>` : '';
+        if (!d.symbols || d.symbols.length < 2) {
+            corrBody.innerHTML = `<p class="text-muted small mb-0">Needs two or more holdings with at least 10 days of shared price history.${skippedNote ? ' ' + skippedNote + '.' : ''}</p>`;
+            initTooltips();
             return;
         }
-        const matrix = d.matrix || [];
-        // Flatten matrix into chartjs-chart-matrix data points.
-        const data = [];
-        for (let i = 0; i < symbols.length; i++) {
-            for (let j = 0; j < symbols.length; j++) {
-                data.push({ x: j, y: i, v: matrix[i][j] });
-            }
+        // Older servers send no weights: take them from the holdings instead.
+        if (!(d.weights && d.weights.length === d.symbols.length)) {
+            try {
+                const h = await window.apiClient.getHoldings();
+                d.weights = corrWeightsFromHoldings(d.symbols, (h && h.holdings) || []);
+            } catch (e) { /* keep the API order */ }
         }
+        const byValue = !!(d.weights && d.weights.length === d.symbols.length);
+        const model = corrTopN(d);
+        const { high, low } = corrExtremePairs(model);
+        const pairRow = p => `<li><span class="pfm-corr-swatch" data-s="${corrStep(p.v)}"></span><span class="pfm-corr-pair">${esc(p.a.short)} <span class="text-muted">and</span> ${esc(p.b.short)}</span><span class="fw-semibold font-tabular">${corrFmt(p.v)}</span></li>`;
+        const shown = model.items.length;
+        const note = [
+            `${d.days_used} trading days${d.date_range ? ` (${esc(Fmt.date(d.date_range.from))} – ${esc(Fmt.date(d.date_range.to))})` : ''}`,
+            model.omitted ? (byValue ? `your ${shown} largest holdings by value; ${model.omitted} smaller not shown` : `${shown} of ${shown + model.omitted} holdings shown`) : '',
+            skippedNote,
+        ].filter(Boolean).join(' · ');
         corrBody.innerHTML = `
-            <p class="text-muted small mb-2">
-                ${d.days_used} trading days
-                ${d.date_range ? `(${d.date_range.from} – ${d.date_range.to})` : ''}
-                ${d.assets_skipped && d.assets_skipped.length ? ' · Skipped: ' + d.assets_skipped.join(', ') : ''}
-            </p>
-            <canvas id="correlationChart" style="max-height:420px"></canvas>`;
-        const canvas = document.getElementById('correlationChart');
-        if (!canvas) return;
-        if (_correlationChart) {
-            _correlationChart.destroy();
-            _correlationChart = null;
-        }
-        _correlationChart = new Chart(canvas, {
-            type: 'matrix',
-            data: {
-                datasets: [{
-                    label: 'Correlation',
-                    data: data,
-                    backgroundColor(ctx) {
-                        const v = ctx.dataset.data[ctx.dataIndex]?.v ?? 0;
-                        if (v >= 0) {
-                            const g = Math.round(255 * v);
-                            return `rgba(40,${g},40,${0.2 + 0.6 * v})`;
-                        } else {
-                            const r = Math.round(255 * Math.abs(v));
-                            return `rgba(${r},40,40,${0.2 + 0.6 * Math.abs(v)})`;
-                        }
-                    },
-                    borderColor: 'rgba(0,0,0,0.1)',
-                    borderWidth: 1,
-                    width(ctx) { return (ctx.chart.chartArea?.width ?? 300) / symbols.length - 2; },
-                    height(ctx) { return (ctx.chart.chartArea?.height ?? 300) / symbols.length - 2; },
-                }]
-            },
-            options: {
-                responsive: true,
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        callbacks: {
-                            title() { return ''; },
-                            label(item) {
-                                const d2 = item.dataset.data[item.dataIndex];
-                                return `${symbols[d2.y]} × ${symbols[d2.x]}: ${d2.v.toFixed(2)}`;
-                            }
-                        }
-                    }
-                },
-                scales: {
-                    x: {
-                        type: 'linear',
-                        min: -0.5,
-                        max: symbols.length - 0.5,
-                        ticks: { callback: (v) => symbols[Math.round(v)] ?? '' }
-                    },
-                    y: {
-                        type: 'linear',
-                        min: -0.5,
-                        max: symbols.length - 0.5,
-                        ticks: { callback: (v) => symbols[Math.round(v)] ?? '' }
-                    },
-                }
-            }
-        });
+            <div class="pfm-corr-layout">
+                <div class="pfm-corr-main">
+                    <div class="pfm-corr-wrap">${corrHeatmapHtml(model)}</div>
+                    <p class="pfm-corr-phone-note small text-muted mb-0">Showing the ${Math.min(CORR_PHONE_N, shown)} largest on a small screen.</p>
+                    <div class="pfm-corr-detail small" aria-live="polite">Point at, tap or focus a cell to see the pair.</div>
+                </div>
+                <div class="pfm-corr-side">
+                    ${corrLegendHtml()}
+                    <h6 class="dash-section-label mt-3">Move most together</h6>
+                    <ul class="pfm-corr-pairs list-unstyled small mb-3">${high.map(pairRow).join('')}</ul>
+                    ${low.length ? `<h6 class="dash-section-label">Move least together</h6>
+                    <ul class="pfm-corr-pairs list-unstyled small mb-0">${low.map(pairRow).join('')}</ul>` : ''}
+                </div>
+            </div>
+            <p class="text-muted small mt-3 mb-0">${note}</p>`;
+        _wireCorrHeatmap(corrBody, model);
     } catch (err) {
         corrBody.innerHTML = `<div class="text-danger small">Error loading correlation: ${esc(err.message)}</div>`;
     }
+    initTooltips();
 }
 
 // g) Fees & costs section
@@ -3904,21 +4086,20 @@ async function loadAnalyticsStress(scenario, fromDate, toDate) {
             { key: 'dotcom', label: 'Dot-com' },
         ];
         body.innerHTML = `
-            <div class="alert alert-info py-2 px-3 small mb-3">
-                <i class="bi bi-info-circle me-1"></i>
-                <strong>What this measures:</strong> each asset's actual peak-to-trough return during the selected window, applied to your <em>current</em> holdings.
+            <p class="small text-muted mb-3">
+                <strong class="text-body">What this measures:</strong> each asset's actual peak-to-trough return during the selected window, applied to your <em>current</em> holdings.
                 Assets marked <sup>*</sup> use asset-class averages (no historical data available).
                 This is the loss at the crash bottom — not the recovery, and not what you actually held at the time.
-                <a href="#" class="ms-1" onclick="event.preventDefault();showPageHelp('stressTest')">Full methodology →</a>
-            </div>
+                <a href="#" class="ms-1" onclick="event.preventDefault();showPageHelp('stressTest')">Full methodology</a>
+            </p>
             <div class="mb-3">
                 <div class="d-flex flex-wrap gap-1" id="stressScenarioBtns">
                     ${scenarioDefs.map(s =>
-                        `<button type="button" class="btn btn-sm ${s.key === '2008' ? 'btn-secondary' : 'btn-outline-secondary'}" data-stress-scenario="${s.key}">${esc(s.label)}</button>`
+                        `<button type="button" class="btn btn-sm ${s.key === '2008' ? 'btn-secondary' : 'btn-outline-secondary'}" aria-pressed="${s.key === '2008'}" data-stress-scenario="${s.key}">${esc(s.label)}</button>`
                     ).join('')}
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-stress-scenario="custom">Custom</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" aria-pressed="false" data-stress-scenario="custom">Custom</button>
                 </div>
-                <div id="stressCustomRow" class="mt-2 d-none d-flex align-items-center gap-2">
+                <div id="stressCustomRow" class="mt-2 d-none align-items-center gap-2 flex-wrap">
                     <input type="date" class="form-control form-control-sm" style="width:auto" id="stressFrom">
                     <span class="text-muted small">to</span>
                     <input type="date" class="form-control form-control-sm" style="width:auto" id="stressTo">
@@ -3933,12 +4114,14 @@ async function loadAnalyticsStress(scenario, fromDate, toDate) {
                 document.querySelectorAll('#stressScenarioBtns [data-stress-scenario]').forEach(b => {
                     b.classList.toggle('btn-secondary', b === btn);
                     b.classList.toggle('btn-outline-secondary', b !== btn);
+                    b.setAttribute('aria-pressed', String(b === btn));
                 });
                 const customRow = document.getElementById('stressCustomRow');
+                // d-none and d-flex are both !important: swap them, never stack.
                 if (s === 'custom') {
-                    customRow.classList.remove('d-none');
+                    customRow.classList.replace('d-none', 'd-flex');
                 } else {
-                    customRow.classList.add('d-none');
+                    customRow.classList.replace('d-flex', 'd-none');
                     loadAnalyticsStress(s);
                 }
             });
@@ -3966,60 +4149,42 @@ async function loadAnalyticsStress(scenario, fromDate, toDate) {
 
 function _renderStressResults(resultsDiv, d) {
     if (!resultsDiv || !d) return;
-    const lossCls = d.total_loss_pct < 0 ? 'text-danger' : 'text-success';
-    const signStr = (v) => v >= 0 ? '+' : '';
-    const hasFallback = d.assets.some(a => a.data_source === 'fallback');
-    const maxLoss = Math.max(...d.assets.map(a => Math.abs(a.loss_eur)), 1);
+    resultsDiv.innerHTML = stressResultsHtml(d);
+    initTooltips();
+}
 
-    const rows = d.assets.map(a => {
-        const pct = parseFloat(a.historical_return_pct);
-        const opacity = Math.min(0.75, Math.abs(a.loss_eur) / maxLoss).toFixed(2);
-        const cellStyle = a.loss_eur < 0 ? ` style="background:rgba(220,53,69,${opacity})"` : '';
+// Pure: the historical stress test's result (tiles and per-holding table).
+function stressResultsHtml(d) {
+    d = d || {};
+    const assets = d.assets || [];
+    const signStr = (v) => (parseFloat(v) > 0 ? '+' : '');
+    const toneCls = (v) => ({ pos: 'text-success', neg: 'text-danger' }[anSignTone(v)] || '');
+    const hasFallback = assets.some(a => a.data_source === 'fallback');
+    const rows = assets.map(a => {
+        const pct = parseFloat(a.historical_return_pct) || 0;
         return `<tr>
-            <td class="fw-semibold">${esc(a.symbol)}</td>
-            <td class="text-muted small">${esc(a.name)}</td>
+            <td><span class="pfm-trunc" title="${esc(a.name || a.symbol || '')}">${anHoldingHtml(a.name, a.symbol)}</span></td>
             <td class="text-end">${anFmtEur(a.current_value_eur)}</td>
-            <td class="text-end ${pct < 0 ? 'text-danger' : 'text-success'}">${signStr(pct)}${pct.toFixed(1)}%${a.data_source === 'fallback' ? '<sup>*</sup>' : ''}</td>
+            <td class="text-end ${toneCls(pct)}">${signStr(pct)}${esc(pct.toFixed(1))}%${a.data_source === 'fallback' ? '<sup>*</sup>' : ''}</td>
             <td class="text-end">${anFmtEur(a.stressed_value_eur)}</td>
-            <td class="text-end fw-semibold"${cellStyle}>${signStr(a.loss_eur)}${anFmtEur(a.loss_eur)}</td>
+            <td class="text-end fw-semibold ${toneCls(a.loss_eur)}">${signStr(a.loss_eur)}${anFmtEur(a.loss_eur)}</td>
         </tr>`;
     }).join('');
-
-    resultsDiv.innerHTML = `
-        <div class="row g-3 mb-4">
-            <div class="col-6 col-md-3">
-                <div class="border rounded p-3">
-                    <div class="small text-muted mb-1">Current value</div>
-                    <div class="fs-6 fw-bold">${anFmtEur(d.portfolio_current_value_eur)}</div>
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="border rounded p-3">
-                    <div class="small text-muted mb-1">Stressed value</div>
-                    <div class="fs-6 fw-bold">${anFmtEur(d.portfolio_stressed_value_eur)}</div>
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="border rounded p-3">
-                    <div class="small text-muted mb-1">Estimated loss</div>
-                    <div class="fs-6 fw-bold ${lossCls}">${signStr(d.total_loss_eur)}${anFmtEur(d.total_loss_eur)}</div>
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="border rounded p-3">
-                    <div class="small text-muted mb-1">Loss %</div>
-                    <div class="fs-6 fw-bold ${lossCls}">${signStr(d.total_loss_pct)}${parseFloat(d.total_loss_pct).toFixed(1)}%</div>
-                </div>
-            </div>
+    const lossPct = parseFloat(d.total_loss_pct) || 0;
+    return `
+        <div class="row g-3 mb-4 row-cols-2 row-cols-md-4">
+            <div class="col">${anKpiTile({ label: 'Current value', value: anFmtEur(d.portfolio_current_value_eur) })}</div>
+            <div class="col">${anKpiTile({ label: 'Stressed value', value: anFmtEur(d.portfolio_stressed_value_eur) })}</div>
+            <div class="col">${anKpiTile({ label: 'Estimated loss', value: `${signStr(d.total_loss_eur)}${anFmtEur(d.total_loss_eur)}`, tone: anSignTone(d.total_loss_eur) })}</div>
+            <div class="col">${anKpiTile({ label: 'Loss %', value: `${signStr(lossPct)}${esc(lossPct.toFixed(1))}%`, tone: anSignTone(lossPct) })}</div>
         </div>
-        ${d.assets.length === 0
+        ${assets.length === 0
             ? '<p class="text-muted small">No priced positions found.</p>'
             : `<div class="table-responsive">
-                <table class="table table-sm table-hover mb-1">
-                    <thead class="table-light">
+                <table class="table table-sm table-hover mb-1 pfm-stress-table">
+                    <thead>
                         <tr>
-                            <th>Symbol</th>
-                            <th>Name</th>
+                            <th>Holding</th>
                             <th class="text-end">Value</th>
                             <th class="text-end">Scenario drop</th>
                             <th class="text-end">Stressed</th>
@@ -4029,9 +4194,10 @@ function _renderStressResults(resultsDiv, d) {
                     <tbody>${rows}</tbody>
                 </table>
                </div>
-               ${hasFallback ? '<p class="text-muted small mb-0">* Estimated — no historical market data for this asset; asset-type average used.</p>' : ''}`
+               ${hasFallback ? '<p class="text-muted small mb-0">* Estimated: no historical market data for this asset, so the asset-type average is used.</p>' : ''}`
         }`;
 }
+window.stressResultsHtml = stressResultsHtml;
 
 // ---------------------------------------------------------------------------
 // Portfolio Comparison tab

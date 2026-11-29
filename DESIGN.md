@@ -613,12 +613,13 @@ pairs separated by dashed hairlines, then collapsible lists capped at 220px.
   card and "This week"), research verdicts (Buy, Hold, Sell in the scorecard,
   the research report and the verdict panel), goal statuses, Wealth
   Simulator tracking status and mortgage payoff, the watchlist asset type and
-  "Buy zone".
+  "Buy zone", tax-loss candidates (Harvestable, 2-month rule, Blocked), the
+  Diversification HHI verdict, fund-overlap kind and coverage state, the stress
+  test's retirement verdicts, and the tax report's currency tag.
 - **Left to convert** (stock badges still in the code): Dashboard price
   signal and alert sections (DATA, WATCH, Buy/Sell, "stale prices"),
   import-preview "dup" and booking-action badges, decision action, status and
-  outcome badges, caps, scorecard hit/miss, tax-loss candidates
-  ("harvestable", "2-month rule"), Google Sheets "Configured", month-close
+  outcome badges, caps, scorecard hit/miss, Google Sheets "Configured", month-close
   states, rebalance type codes, the What's New page category badges, and the
   Research card's held/watch badges.
 
@@ -654,6 +655,10 @@ pairs separated by dashed hairlines, then collapsible lists capped at 220px.
   colours following the theme, no animation, the page's font.
 - **Tooltip:** one shared floating box: title in 600, then rows of swatch,
   muted label and right-aligned value in 600; between 150px and 280px wide.
+- **Heatmap (correlation):** a real table with square cells and the value in
+  each; a stepped diverging scale, `--viz-1` for positive and `--viz-2` for
+  negative mixed at 18 to 60% into a grey midpoint (`--corr-mid`), names on
+  the axes (never ISINs), a legend from −1 to +1, keyboard-focusable cells.
 - **Weight bar:** a 48px by 5px track with a slot-1 fill beside a percentage.
 - **Budget bar:** a 6px track, neutral fill up to plan, and a coloured segment
   only past it.
