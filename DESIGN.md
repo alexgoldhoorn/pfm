@@ -1,0 +1,777 @@
+---
+name: Portfolio Manager
+description: Personal portfolio and household-finance web client. A neutral Bootstrap 5.3 shell where colour is reserved for meaning.
+colors:
+  primary: "#0d6efd"
+  link: "#0b5ed7"
+  link-dark: "#6ea8fe"
+  link-hover-dark: "#9ec5fe"
+  shell: "#f8f9fa"
+  surface: "#ffffff"
+  surface-dark: "#212529"
+  sidebar-dark: "#16191d"
+  ink: "#212529"
+  ink-dark: "#e9ecef"
+  muted-dark: "rgba(173, 181, 189, 0.9)"
+  control-text: "#5c636a"
+  control-text-dark: "#adb5bd"
+  pfm-pos: "#146c43"
+  pfm-neg: "#b02a37"
+  pfm-pos-dark: "#75b798"
+  pfm-neg-dark: "#ea868f"
+  viz-1: "#2a78d6"
+  viz-2: "#eb6834"
+  viz-3: "#1baf7a"
+  viz-4: "#eda100"
+  viz-5: "#e87ba4"
+  viz-6: "#008300"
+  viz-7: "#4a3aa7"
+  viz-8: "#e34948"
+  viz-neutral: "#8a94a3"
+  viz-other: "#b8bec7"
+  viz-cost: "#8a94a3"
+  viz-good: "#15803d"
+  viz-bad: "#dc2626"
+  viz-ok: "#b45309"
+  viz-1-dark: "#3987e5"
+  viz-2-dark: "#d95926"
+  viz-3-dark: "#199e70"
+  viz-4-dark: "#c98500"
+  viz-5-dark: "#d55181"
+  viz-6-dark: "#008300"
+  viz-7-dark: "#9085e9"
+  viz-8-dark: "#e66767"
+  viz-neutral-dark: "#7d8793"
+  viz-other-dark: "#5b636e"
+  viz-cost-dark: "#9aa4b1"
+  viz-good-dark: "#22c55e"
+  viz-bad-dark: "#f87171"
+  viz-ok-dark: "#fbbf24"
+  success: "#198754"
+  info: "#0dcaf0"
+  warning: "#ffc107"
+  danger: "#dc3545"
+typography:
+  display:
+    fontFamily: "Inter Variable, Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "clamp(1.55rem, 1.3rem + 0.75vw, 2.6rem)"
+    fontWeight: 700
+    lineHeight: 1.15
+    letterSpacing: "-0.01em"
+  headline:
+    fontFamily: "Inter Variable, Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "clamp(1.3rem, 1.05rem + 0.55vw, 2.1rem)"
+    fontWeight: 700
+    lineHeight: 1.15
+    letterSpacing: "-0.01em"
+  title:
+    fontFamily: "Inter Variable, Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "1.3rem"
+    fontWeight: 700
+    lineHeight: 1.2
+  body:
+    fontFamily: "Inter Variable, Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontFeature: '"cv11", "ss01"'
+  label:
+    fontFamily: "Inter Variable, Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "0.8rem"
+    letterSpacing: "0.04em"
+  label-section:
+    fontFamily: "Inter Variable, Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "0.72rem"
+    fontWeight: 600
+    letterSpacing: "0.08em"
+  caption:
+    fontFamily: "Inter Variable, Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "0.75rem"
+  chart-tip:
+    fontFamily: "Inter Variable, Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "12px"
+    lineHeight: 1.35
+rounded:
+  xs: "2px"
+  sm: "0.25rem"
+  md: "0.375rem"
+  lg: "0.5rem"
+  xl: "0.75rem"
+  pill: "999px"
+spacing:
+  page: "1.5rem"
+  page-phone: "1rem"
+  grid-gap: "1.5rem"
+components:
+  kpi-card:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.headline}"
+  kpi-card-lead:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.display}"
+  kpi-card-pos:
+    textColor: "{colors.pfm-pos}"
+  kpi-card-neg:
+    textColor: "{colors.pfm-neg}"
+  metric-tile:
+    typography: "{typography.title}"
+    rounded: "{rounded.lg}"
+    padding: "0.65rem 0.8rem"
+  attention-strip:
+    rounded: "{rounded.lg}"
+    padding: "0.45rem 0.75rem"
+  sidebar-link:
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+    padding: "0.5rem 0.75rem"
+  sidebar:
+    width: "220px"
+  chart-tooltip:
+    typography: "{typography.chart-tip}"
+    rounded: "6px"
+    padding: "8px 10px"
+  skip-link:
+    rounded: "{rounded.md}"
+    padding: "0.5rem 0.75rem"
+  budget-bar:
+    height: "6px"
+    rounded: "3px"
+  weight-bar:
+    width: "48px"
+    height: "5px"
+    backgroundColor: "{colors.viz-1}"
+---
+
+# Design System: Portfolio Manager
+
+> Generated on 2026-11-29 by the Impeccable `document` command in scan mode, from
+> the shipped web client (`web_client/css/styles.css`, `web_client/index.html`,
+> `web_client/js/pfm_core.js`) and `docs/features/web-client.md`. It describes
+> the system as it is, not as it should be. There is no `PRODUCT.md`, and no
+> interview was run: every line marked **(inferred)** was derived from the
+> repository and has not been confirmed by the owner. Mode: **Operate** (an app
+> the visitor uses to complete tasks).
+>
+> The project defines custom properties only for colour (`--viz-*`,
+> `--pfm-pos`, `--pfm-neg`, the chat panel's `--chat-*`) and for a few
+> per-instance knobs (`--pfm-chart-ar`, `--pfm-chart-min`, `--pfm-chart-max`,
+> `--pfm-m-cols`). There are **no radius, spacing, shadow, type-scale or motion
+> tokens**: the `rounded`, `spacing` and `typography` keys in the frontmatter
+> name literal values that recur in `styles.css`, they are not variables you can
+> reference in code. Everything not listed here is stock Bootstrap 5.3.0.
+
+## Overview
+
+**Creative North Star: "The Quiet Ledger"** (inferred)
+
+A single-owner tool for tracking investments across brokers, bank spending,
+budgets, loans and net worth. The interface is a calm working surface: a
+neutral sidebar, neutral cards and neutral KPI tiles, with dense tables and
+charts doing the work. Colour appears only where it says something: a gain or a
+loss, a rating, a status, a chart series. A page with nothing wrong on it is
+almost entirely grey, body text and one blue for links and the main action.
+
+Density is high and intentional: small buttons, small tables and compact cards
+are the default, because most pages are scanned for a figure, not read. The
+same page has to work on a phone at 390px (tables turn into card rows) and on a
+2560px monitor (the Dashboard becomes a two-column grid, charts keep their
+shape, prose stops at 80 characters). Light and dark themes are both first
+class and are switched with `data-bs-theme` on `<html>`, never with a media
+query.
+
+The current look is the result of two design-critique rounds (2026-11-28 and
+2026-11-29) that removed decoration: coloured KPI cards, coloured side borders,
+a blue sidebar, hover lifts on cards and Chart.js entrance animation are all
+gone and should not come back.
+
+**Key Characteristics:**
+- Neutral by default; colour only for meaning, and never as the only carrier of it.
+- Numbers first: tabular figures everywhere values are compared, one money formatter.
+- Flat surfaces separated by hairline borders and one faint card shadow.
+- Dense controls, with a 24px floor on every tap target.
+- One layout from 390px to 2560px, with explicit rules at each end.
+- Light and dark as equals, each with its own validated colour steps.
+
+### What is still generic Bootstrap
+
+Stated plainly, so nobody mistakes it for a decision:
+
+- **Buttons, form controls, modals, tabs, dropdowns, alerts, badges, toasts,
+  progress bars, spinners and the card frame** are stock Bootstrap 5.3.0
+  components with at most a contrast or target-size fix on top. Their radii,
+  paddings and base font size are Bootstrap's defaults and are not set by this
+  project.
+- **The primary colour is Bootstrap's default blue**, and the status colours
+  are Bootstrap's success, info, warning and danger.
+- **Icons are Bootstrap Icons** (`bi-*`), unmodified.
+- **Inter is the only typographic choice** the project made; there is no
+  display face, no serif, no mono for figures.
+- There is **no logo or brand mark**: the sidebar brand is a Bootstrap icon and
+  the product name in bold.
+- What is the project's own: the data-viz palette, the signed-figure pair, the
+  KPI tile, the rated metric tile, chips and tags, the attention strip, the
+  phone card rows, the chart wrapper and legend, the dashboard blocks, fold and
+  wide grid, and the focus and target rules.
+
+### Open questions for a distinct identity
+
+Not decisions. A future identity pass would have to answer these:
+
+1. Does the product keep Bootstrap's blue as its one accent, or get a colour of
+   its own? The data-viz slot 1 blue, the link blue and the primary blue are
+   three different blues today.
+2. Should "good / bad" have one colour pair instead of several (see Colors,
+   known inconsistencies)?
+3. Does the product want a mark, a wordmark or a favicon that is more than the
+   default, and should the installed app's theme colour stay Bootstrap blue
+   while the shell itself is neutral?
+4. Should radius, spacing, elevation and the type scale become tokens, or stay
+   Bootstrap defaults plus literals?
+5. Is Inter the long-term face, and should figures get a dedicated treatment
+   beyond tabular numerals?
+6. Should the Bootstrap components that carry the most weight here (small
+   outline button, card header, modal header, tabs) be restyled, or is stock
+   Bootstrap the intended, quiet answer for an Operate surface?
+7. The North Star name and the mood words above are inferred. What does the
+   owner call this?
+
+## Colors
+
+A grey working surface with one blue for action, a darkened green and red for
+signed money, and a separate, colour-blind-checked palette for charts.
+
+### Primary
+
+- **Bootstrap Blue** (`#0d6efd`, `primary`): filled primary buttons, the
+  keyboard focus ring, the tint behind the current sidebar page, the border of
+  the lead KPI tile, page-title icons, the installed app's theme colour. It is
+  Bootstrap's default, not a brand colour.
+- **Link Blue** (`#0b5ed7`, `link`): link text and outline-primary button text
+  in the light theme. One step darker than the primary because the primary is
+  below 4.5:1 on the shell and on card headers.
+- **Link Blue, dark theme** (`#6ea8fe`, `link-dark`; hover `#9ec5fe`): links,
+  `.text-primary` and outline-primary text on dark surfaces.
+
+### Secondary
+
+- **Gain Green** (`#146c43` light, `#75b798` dark; `--pfm-pos`) and
+  **Loss Red** (`#b02a37` light, `#ea868f` dark; `--pfm-neg`): the signed-figure
+  pair. Used for the value in a KPI tile whose tone is positive or negative,
+  gain/loss text (`.text-success` / `.text-danger` are remapped to this pair),
+  money coming in on Spending, the over-plan segment of a budget bar, and the
+  good/bad figures in result dialogs.
+
+### Tertiary
+
+The data-viz palette. Slot order is fixed and each theme has its own steps,
+validated for colour-vision-deficiency separation on its surface.
+
+| Slot | Light | Dark | Fixed meaning |
+|---|---|---|---|
+| `--viz-1` | `#2a78d6` | `#3987e5` | ETF; the default single series; weight bars; "fixed" spending tier |
+| `--viz-2` | `#eb6834` | `#d95926` | Stock |
+| `--viz-3` | `#1baf7a` | `#199e70` | Mutual fund; "flexible" spending tier |
+| `--viz-4` | `#eda100` | `#c98500` | Bond; "optional" spending tier |
+| `--viz-5` | `#e87ba4` | `#d55181` | Commodity |
+| `--viz-6` | `#008300` | `#008300` | Index fund |
+| `--viz-7` | `#4a3aa7` | `#9085e9` | Crypto |
+| `--viz-8` | `#e34948` | `#e66767` | P2P |
+| `--viz-neutral` | `#8a94a3` | `#7d8793` | Cash; totals; the within-plan part of a budget bar; "unclassified" |
+| `--viz-other` | `#b8bec7` | `#5b636e` | The folded "Other" slice; any unknown type |
+| `--viz-cost` | `#8a94a3` | `#9aa4b1` | Cost-basis / invested reference line |
+| `--viz-good` | `#15803d` | `#22c55e` | Rating word "good"; an up step in a waterfall |
+| `--viz-bad` | `#dc2626` | `#f87171` | Rating word "bad"; a down step in a waterfall |
+| `--viz-ok` | `#b45309` | `#fbbf24` | Rating word "ok" |
+
+Chart axes, gridlines and labels have no colour of their own: they are
+`currentColor` at 0.12 (grid), 0.3 (axis) and 0.65 (label) opacity, so they
+follow the theme.
+
+### Neutral
+
+- **Shell** (`#f8f9fa`, `shell`): the page background in the light theme. In
+  the dark theme the page uses Bootstrap's body background (`#212529`,
+  `surface-dark`).
+- **Surface** (`#ffffff` light, `#212529` dark): cards, KPI tiles, the sidebar
+  in the light theme, the chart tooltip, the skip link. Always referenced as
+  Bootstrap's body background, never as a literal.
+- **Dark Sidebar** (`#16191d`, `sidebar-dark`): the sidebar and the mobile top
+  bar in the dark theme, one step below the page.
+- **Ink** (`#212529` light, `#e9ecef` dark): table headers and form labels
+  (`--dark-color`); body text is Bootstrap's body colour.
+- **Muted text**: Bootstrap's secondary colour. The dark theme overrides it to
+  `rgba(173, 181, 189, 0.9)` (`muted-dark`) because the stock alpha fails
+  4.5:1 on cards and tinted rows. Used for KPI labels and sublines, legends'
+  percentages, section labels, helper text.
+- **Control text** (`#5c636a` light, `#adb5bd` dark): outline-secondary button
+  text, the most common button in the app.
+- **Hairlines and fills**: Bootstrap's border colour for dividers and tile
+  borders, its tertiary background for hover rows, the attention strip and stat
+  chips, its secondary background for neutral chips and empty bar tracks.
+- **Bootstrap status colours** (`#198754` success, `#0dcaf0` info, `#ffc107`
+  warning, `#dc3545` danger): toast and dialog icons, alerts, badges. Status
+  *text* in chips uses Bootstrap's subtle background, border and text-emphasis
+  triplets instead of these raw values.
+
+### Named Rules
+
+**The Neutral By Default Rule.** A card, tile, row or nav item has no colour of
+its own. Colour is added for one of four reasons only: a signed figure, a
+rating or status, a chart series, or the single primary action. If you cannot
+name which of the four applies, the element stays neutral.
+
+**The Never Colour Alone Rule.** Every coloured state also carries a word, a
+sign or an icon: a rating tile carries its rating word, a pace tag names the pace, a loss has
+a minus. The dot before a rating word is decoration; the word is the verdict.
+
+**The Colour Follows The Entity Rule.** An asset type keeps its chart colour
+everywhere (ETF is always slot 1, cash is always the neutral grey), whatever
+its rank or share this month. Never assign series colours by sort order. A
+donut folds its tail into "Other" instead of generating a ninth colour.
+
+**The 4.5 To 1 Rule.** Text and control labels are at least 4.5:1 in both
+themes; a control outline may be 3:1. In the dark theme coloured text uses
+Bootstrap's text-emphasis tints, never the brand colour on the dark surface. A
+new coloured text class needs a dark-theme value before it ships. White text
+on the info cyan is not allowed: `.badge.bg-info` gets black text.
+
+**The Red Is For Problems Rule.** On Budget and Spending, red means past plan
+or a real problem, amber means a pace heading past its limit, and green is used
+only where it adds information (income, money in). An ordinary expense keeps
+the body colour.
+
+### Known inconsistencies
+
+Recorded here because the code has them; none is a rule.
+
+- "Good" exists as `--pfm-pos`, as `--viz-good` and as Bootstrap's success
+  triplet; "bad" likewise. Result-dialog stats use the first, rated metric
+  tiles the second, chips the third.
+- The focus ring is the primary blue on controls and `--viz-1` on charts and
+  legend rows.
+- `--viz-neutral` and `--viz-cost` are the same value in the light theme and
+  different values in the dark theme.
+
+## Typography
+
+**Display Font:** none; the same family is used at every size.
+**Body Font:** Inter Variable (with Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif)
+**Label/Mono Font:** none distinct; Bootstrap's `.font-monospace` appears in a few places for codes.
+
+**Character:** One humanist sans, set small and dense, with the alternate
+single-storey `a` and open digits switched on (`font-feature-settings: "cv11",
+"ss01"`). The personality comes from the numerals, not from a display face.
+
+### Hierarchy
+
+- **Display** (700, `clamp(1.55rem, 1.3rem + 0.75vw, 2.6rem)`, line-height
+  1.15, letter-spacing -0.01em): the value in the lead KPI tile only: the one
+  number to read first.
+- **Headline** (700, `clamp(1.3rem, 1.05rem + 0.55vw, 2.1rem)`, line-height
+  1.15, letter-spacing -0.01em, no wrapping): every other KPI value.
+- **Title** (700, 1.3rem, line-height 1.2, no wrapping): the value in a rated
+  metric tile; result-dialog stats are 1.35rem at line-height 1.1. Page titles
+  are a Bootstrap `h4` with a leading icon and a muted one-line description
+  under it; card headers are Bootstrap card headers in semibold.
+- **Body** (Bootstrap's default size and line height, not set by the project):
+  tables, forms, prose. Prose, muted notes and form help text inside a page
+  stop at `80ch`.
+- **Label** (0.8rem, uppercase, letter-spacing 0.04em, muted): KPI labels.
+  Metric-tile labels and the sidebar's group headings use the same treatment at
+  0.75rem (the sidebar's in weight 600).
+- **Section label** (600, 0.72rem, uppercase, letter-spacing 0.08em, muted):
+  the small headings between Dashboard sections.
+- **Caption** (0.75rem to 0.8rem, muted): KPI sublines (0.8rem, line-height
+  1.35), metric sublines and rating words (0.75rem), status tags (0.75rem,
+  weight 600), legend rows (0.85rem).
+- **Chart tooltip** (12px, line-height 1.35; title and values in 600).
+
+Inside a chat answer or a saved report, headings are capped close to body
+size: 1.3rem, 1.15rem, 1.05rem, then 1rem.
+
+### Named Rules
+
+**The Tabular Figures Rule.** Tables, legends, chart tooltips, KPI values and
+sublines, the attention strip, metric tiles and result stats all use
+`font-variant-numeric: tabular-nums`. Any new place where figures are compared
+gets the `.font-tabular` class.
+
+**The One Lead Number Rule.** A row of KPI tiles has at most one lead tile.
+The larger size is a reading order, not an emphasis style to reuse.
+
+**The Uppercase Is For Labels Rule.** Uppercase with tracking is used for tiny
+labels above a value or a group. Never for values, buttons, tags or enum
+names.
+
+## Layout
+
+**Shell.** A fixed 220px sidebar on the left and a content column with 1.5rem
+padding. Below 992px the sidebar is replaced by a sticky top bar with a
+hamburger that opens the same navigation as an offcanvas drawer, and the
+content padding drops to 1rem. The sidebar groups pages under collapsible
+uppercase headings.
+
+**Page.** Each page starts with a header row: title and description on the
+left, actions on the right. The row wraps instead of pushing the page wider,
+and under 576px the title block takes its own line. Content is Bootstrap rows
+and cards; gutters are Bootstrap's `g-2`, `g-3` and `g-4`.
+
+**Dashboard.** A row of five KPI tiles (two per row on a phone, three from
+`md`, five from `xl`), then movable blocks. Each block is a wrapper the owner
+can reorder or hide in Customize mode, where every block collapses to a bar
+with a grip, arrows and an eye. Blocks past the first 6 (10 on the wide grid)
+sit behind a "Show N more sections" fold. The saved order is never reflowed.
+
+**Breakpoints in use.**
+
+| Width | What changes |
+|---|---|
+| under 576px | Phone. Card-row tables, title on its own line, chat fills the screen, donut 150px, legend full width, result stats two per row |
+| under 768px | Tab bars scroll sideways on one line instead of wrapping; the chat thread list becomes a drawer |
+| under 992px | Sidebar becomes top bar plus offcanvas; content padding 1rem |
+| 1800px and up | Dashboard two-column grid (column gap 1.5rem); list-page tables size to content with a `64rem` floor; Action Items two per row; some Analytics, Loans and Net Worth panels sit side by side |
+
+Between 992px and 1800px the layout is a single column of full-width cards.
+
+### Named Rules
+
+**The 390 Rule.** Every new page is checked at 390px for horizontal overflow.
+A wide table becomes card rows; it does not scroll sideways. Unbreakable bank
+text in a cell gets `text-break`.
+
+**The Show More, Don't Stretch Rule.** On a wide screen the page shows more
+side by side; it never just makes one thing wider. Prose stops at 80
+characters, tables size to their content, and a half-width Dashboard block left
+alone on its row is widened so the grid has no holes.
+
+**The Charts Keep Their Shape Rule.** A chart is never given a fixed pixel
+height. A Chart.js canvas sits in the chart wrapper (width divided by an aspect
+ratio of 3 by default, never shorter than 200px or the per-chart minimum, never
+taller than 420px). A hand-drawn SVG chart asks `chartHeightFor()` for its
+height (defaults: ratio 3, between 180 and 420) and draws at its measured
+width.
+
+## Elevation & Depth
+
+Flat, with hairlines. Depth is used only for things that float above the page.
+
+### Shadow Vocabulary
+
+- **Card rest** (`box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075)`, no
+  border): every ordinary card. Barely visible; it separates the white card
+  from the grey shell.
+- **None** (`box-shadow: none`, 1px translucent border): KPI tiles, metric
+  tiles, the attention strip, chips. The project's own components are
+  outlined, not lifted.
+- **Bubble** (`box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04)`): chat bubbles.
+- **Floating** (`box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18)`): the chart
+  tooltip.
+- **Toast** (`box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15)`, no border):
+  notifications.
+
+Stacking, lowest to highest: sticky top bar (1020), sidebar (1030), the shared
+dialog (1065, so it can open over another modal), chart tooltip (2000), toast
+stack and skip link (2100), full-page spinner overlay (9999).
+
+### Named Rules
+
+**The No Lift Rule.** Cards are containers, not buttons: no hover shadow, no
+hover movement. Only something that actually floats (tooltip, toast, modal)
+casts a real shadow.
+
+**The Motion Is Feedback Rule.** Motion is limited to short state transitions
+(0.12s to 0.15s on hover fills, chevrons and donut dimming) and a 0.3s fade-in
+when a page is shown. Chart.js animation is switched off globally. Under
+`prefers-reduced-motion` the hover and chevron transitions and smooth page
+scrolling stop.
+
+## Shapes
+
+Soft rectangles at small radii, pills only for chips. Nothing is sharp, nothing
+is very round.
+
+- **2px**: colour swatches in legends and tooltips.
+- **3px**: thin bars (budget bar, weight bar).
+- **0.25rem / 4px**: legend rows, small inline controls, code in chat.
+- **0.375rem / 6px**: sidebar links, the skip link, the chart tooltip.
+- **0.5rem**: the project's own containers: metric tiles, result stats, the
+  attention strip, Dashboard blocks in Customize mode.
+- **0.75rem**: the chat panel and its composer. Chat bubbles are 1.1rem with
+  one 0.3rem corner on the speaker's side.
+- **999px**: chat suggestion chips, the tool-use summary, the round send
+  button. Avatars and tier dots are circles (50%).
+- **Cards, buttons, inputs, modals, badges**: Bootstrap's default radii.
+
+Borders are 1px in Bootstrap's border colour. A dashed border means
+provisional: a low-confidence metric tile, a Dashboard block in Customize mode,
+the rows of a facts list.
+
+### Named Rules
+
+**The No Side Stripe Rule.** No coloured `border-left` accent on a card, tile,
+alert or list row. State is shown with a word, a tag or a swatch dot.
+
+One exception is still in the code: the saved scenario currently loaded in the
+Wealth Simulator is marked with a 3px slot-1 left border. It predates the rule
+and is not a pattern to copy.
+
+## Components
+
+### Buttons
+
+Stock Bootstrap, used in a narrow way.
+
+- **Default:** small outline-secondary (`btn-sm btn-outline-secondary`). This
+  is by far the most common button: toolbars, row actions, Cancel.
+- **Primary:** one filled primary button for the main action of a form or
+  dialog. A destructive confirm is filled danger and the dialog focuses Cancel
+  instead.
+- **Outline-primary / outline-danger / outline-success:** secondary actions
+  with a meaning; their text colours are adjusted for contrast in both themes.
+- **Link buttons:** borderless icon buttons inside table rows, padded to a
+  24px by 24px hit area.
+- **Sizes:** small is the norm, the large size is not used.
+- **Hover / Focus:** outline-primary and outline-secondary buttons rise 1px on
+  hover. Focus is the shared
+  ring (see Accessibility).
+
+### KPI tile (signature)
+
+The headline number of a page. A neutral card: body background, 1px translucent
+border, no shadow.
+
+- **Anatomy:** uppercase muted label, the value, an optional muted subline, an
+  optional muted icon.
+- **Tone:** JavaScript sets `data-tone="pos"` or `data-tone="neg"` on the card
+  and only the value changes colour (Gain Green / Loss Red). No tone attribute
+  means a plain figure in body colour.
+- **Lead:** the first tile on the Dashboard is the lead tile: larger value and
+  a subtle primary-tinted border.
+- **Never:** a coloured background, coloured text spans inside the tile, or
+  more than one lead tile.
+
+### Rated metric tile (signature)
+
+A figure with a verdict (Sharpe, drawdown, savings rate). Outlined box, 0.5rem
+radius, padding 0.65rem by 0.8rem, filling the height of its column.
+
+- **Anatomy:** uppercase muted label carrying a tooltip (definition plus the
+  rating bands), the value, a rating word preceded by a dot, an optional muted
+  subline.
+- **Levels:** good, ok, bad colour the rating word only. Neutral (descriptive
+  metrics such as volatility) and low confidence keep it muted; low confidence
+  also makes the tile border dashed.
+- **Privacy:** tile text is escaped and carries no euro amounts, so the
+  privacy blur is never bypassed.
+
+### Result stats and facts
+
+Used in the shared result dialog after an import or a bulk action: a wrapping
+row of tinted stat boxes (value over label, minimum 90px, two per row on a
+phone) with good, bad, warn and muted variants, then a list of label and value
+pairs separated by dashed hairlines, then collapsible lists capped at 220px.
+
+### Chips and tags
+
+- **Chip:** a quiet tinted pill built on a Bootstrap badge: secondary
+  background, body text, 1px border, weight 600. Variants good, bad and warn
+  use Bootstrap's subtle background, border and text-emphasis triplets.
+- **Tag:** a chip at 0.75rem for status inside tables and lists (pace, tier,
+  yearly, carry over, transfer, recurring, not budgeted).
+- **Tier tag:** a tag with an 8px round swatch dot in the tier's chart colour
+  and the tier name; never a coloured border.
+- **Stock Bootstrap badges** (`text-bg-*`, `bg-*`) are still used widely for
+  counts and severities.
+
+### Tables and phone card rows (signature)
+
+- **Desktop:** Bootstrap tables, usually small with hover. Header cells are
+  semibold on a faint tint. Amounts are right-aligned and tabular. Sortable
+  headers underline on hover and show a small arrow.
+- **Phone, under 576px:** a table marked as a card table hides its header and
+  turns each row into a grid card (padding 0.6rem by 0.75rem, hairline below).
+  The table sets its column template; each cell says which column it belongs
+  to, or hides, and dense flow packs each column top-down. Secondary text in a
+  card is 0.8rem muted. Used by Assets (two columns) and Spending transactions
+  (three).
+- **Tables of inputs** (budget suggestions) become labelled cards the same way,
+  each cell showing its own label.
+- **Contextual rows** (warning, danger, success, info, primary, secondary) are
+  tinted instead of filled in the dark theme.
+- **Wide screens:** list-page tables size to content from 1800px.
+
+### Charts and legends (signature)
+
+- **Donut with value legend:** a 170px donut (150px on a phone) beside a legend
+  whose rows are swatch, label, value, percentage. Hovering a slice or a row
+  dims the others to 0.3 opacity. Legend rows are keyboard focusable. The tail
+  folds into "Other"; values that cannot be an arc (an overdrawn account) are
+  listed under the legend.
+- **Line charts:** hand-drawn SVG with a crosshair, dots and the shared
+  tooltip; focusable, with arrow keys, Home, End and Escape. A single series is
+  always slot 1; an up or down change is shown by the figure above the chart,
+  not by recolouring the line. A cost or invested reference is dashed.
+- **Chart.js charts:** index-mode tooltips (per slice for pies), text and grid
+  colours following the theme, no animation, the page's font.
+- **Tooltip:** one shared floating box: title in 600, then rows of swatch,
+  muted label and right-aligned value in 600; between 150px and 280px wide.
+- **Weight bar:** a 48px by 5px track with a slot-1 fill beside a percentage.
+- **Budget bar:** a 6px track, neutral fill up to plan, and a coloured segment
+  only past it.
+
+### Attention strip (signature)
+
+One slim line under the Dashboard KPI tiles that replaces stacked alert
+banners. Tinted background, 1px border, 0.5rem radius, 0.85rem text. It holds
+groups (price signals, to-dos, next euro) separated by hairline dividers; each
+group is a toggle with count chips. Opening a group attaches a detail panel
+below, and the strip squares its bottom corners. Hidden when there is nothing
+to act on.
+
+### Dashboard blocks, fold and grid (signature)
+
+Every section under the KPI tiles is a block with a stable id. Customize mode
+shows blocks as dashed bars that can be dragged, moved with arrows, or hidden;
+a hidden block's handle is at 0.45 opacity. Normal mode shows the first 6
+visible blocks (10 on the wide grid) and a centred "Show N more sections"
+control. From 1800px blocks sit two to a row; blocks that already contain two
+columns span the row.
+
+### Navigation
+
+- **Sidebar link:** body-colour text, 0.92rem, padding 0.5rem by 0.75rem,
+  0.375rem radius. Hover is a neutral tint. The current page is a
+  primary-tinted pill in semibold. Same rules in the desktop sidebar and the
+  mobile drawer. Log out is not red.
+- **Tabs:** stock Bootstrap tabs inside a page (Analytics, Import / Export and
+  others). On a phone the bar scrolls on one line with the
+  scrollbar hidden.
+- **Sign-in:** the only pills (password, create account, API key).
+
+### Modals, dialogs and toasts
+
+- **Modals:** stock Bootstrap, centred, with a faintly tinted header; large or
+  extra large for editors. On a phone the modal keeps a 0.5rem side margin.
+- **Shared dialog:** one element serves every confirmation, note prompt and
+  result. Compact header with a status icon and the title, body text that keeps
+  line breaks, a footer with small Cancel (outline-secondary) and the action.
+  Native `alert()` and `confirm()` are not used.
+- **Toasts:** stacked top right, at most four. Header with a status icon and a
+  fixed title ("Done", "Info", "Check this", "Something went wrong"), then the
+  message. They stay 4, 6, 7 and 12 seconds for success, info, warning and
+  danger.
+
+### Inputs
+
+Stock Bootstrap, almost always the small size. Labels are semibold. Focus is
+Bootstrap's blue border plus a soft glow (`0 0 0 0.2rem rgba(13, 110, 253,
+0.25)`), not the outline ring.
+
+### Chat
+
+A single bordered panel (0.75rem radius) sized to the viewport: header, thread,
+composer. Turns are rows with a round avatar, a bubble and a muted meta line.
+The assistant's bubble is surface-coloured with a hairline; the user's is
+primary with white text; an error bubble uses the danger subtle triplet.
+Suggestions and follow-ups are pill chips. On a phone the panel runs edge to
+edge, avatars are hidden and the composer is one row. The chat has its own
+`--chat-*` surface tokens with dark values.
+
+### States
+
+- **Loading:** a small Bootstrap spinner with "Loading…" in muted, centred
+  text inside the card or table that is waiting. No skeletons. The page fades
+  in over 0.3s.
+- **Empty:** one muted, centred sentence in the card or table body that says
+  what is missing and, where there is one, what to do ("No balance imported
+  yet", "Not enough history yet"). Blocks with nothing to say hide themselves.
+- **Missing figure:** a value the server returned as null reads "not
+  available" or a dash in neutral colour. Never 0, never green.
+- **Error:** each card fails on its own and shows the reason in place; one
+  failing call does not blank the page. Messages to the user are toasts;
+  persistent conditions are Bootstrap alerts (warning is the most used).
+- **Stale or low confidence:** an amber marker with its note, or a dashed tile
+  border, plus words.
+- **Privacy mode:** every money figure is blurred (`blur(0.45em)`) until
+  hovered.
+
+### Accessibility
+
+- **Focus:** one visible ring for links, buttons, summaries, anything with a
+  `tabindex`, sidebar links: 2px solid primary, 2px offset, no glow. Charts
+  and legend rows use the same 2px ring in slot-1 blue.
+- **Skip link:** first element in the page, off screen until focused, then
+  0.75rem from the top left; it jumps to the main content.
+- **Live region:** a visually hidden polite status region announces the page
+  name on every page change, and the document title follows. The toast stack
+  is a polite live region; a danger toast is an alert.
+- **Targets:** at least 24px by 24px everywhere (WCAG 2.5.8); small buttons
+  are at least 2rem tall on coarse pointers.
+- **Icon-only controls** need a `title`; a script copies it to `aria-label`.
+- **Reduced motion:** see Elevation & Depth.
+- **Contrast:** see The 4.5 To 1 Rule.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** leave a new card, tile or row neutral, and add colour only for a
+  signed figure, a rating or status, a chart series, or the one primary action.
+- **Do** set `data-tone` on a KPI tile from JavaScript and let the value alone
+  take Gain Green (`--pfm-pos`) or Loss Red (`--pfm-neg`).
+- **Do** take chart colours from the `--viz-*` tokens, by entity, through
+  `vizTypeColor()`; resolve them with `cssVar()` for canvas charts and with
+  `style="fill:var(--viz-1)"` for SVG.
+- **Do** put a Chart.js canvas in the chart wrapper and size an SVG chart with
+  `chartHeightFor()`.
+- **Do** give figures that are compared tabular numerals.
+- **Do** make a wide table a card table on phones, and check the page at 390px.
+- **Do** give every dark-theme coloured text a text-emphasis tint and check it
+  at 4.5:1.
+- **Do** give icon-only buttons a `title`, and every control a 24px target.
+- **Do** ask with the shared confirm dialog and report with a toast or the
+  result dialog.
+- **Do** show loading, empty, missing and error states inside the card they
+  belong to.
+
+### Don't:
+
+- **Don't** give a card or KPI tile a coloured background (`bg-primary`,
+  `bg-success` and the like).
+- **Don't** add a coloured `border-left` accent to a card, tile, alert or list
+  row.
+- **Don't** show a raw enum or code as a label (`mutual_fund`, `uncategorized`,
+  `cash_ledger`, uppercase type badges). Use `vizTypeLabel()` and the other
+  label helpers.
+- **Don't** colour chart series by rank, and don't generate a ninth colour.
+- **Don't** hard-code hex colours for chart marks, axes or legends.
+- **Don't** put gain/loss coloured text inside an already coloured surface.
+- **Don't** give a chart wrapper a fixed pixel height, and don't turn Chart.js
+  animation back on.
+- **Don't** add hover lift or shadow changes to cards.
+- **Don't** use native `alert()` or `confirm()`.
+- **Don't** show 0 for a figure that is not available, or green for a delta
+  that is unknown.
+- **Don't** let colour be the only carrier of a verdict.
+- **Don't** use the brand colour for text on the dark surface.
+
+### Content and voice
+
+- **Do** name the method next to every return figure: "IRR … a year" for a
+  money-weighted lifetime figure, "Time-weighted, YTD" for a windowed one.
+  "Return" alone is not a label.
+- **Do** say what a figure is based on when two numbers could disagree
+  ("Live", the snapshot date, "compared through").
+- **Do** format money only with `Fmt.money(value, currency)`, numbers with
+  `Fmt.num()`, dates with `Fmt.date()`; they follow the owner's locale, decimal
+  and date-format settings. Sentences written by the server go through
+  `serverTextHtml()`.
+- **Do** write labels in plain words: "Mutual fund", "Index fund", "Large
+  charge", "Possible duplicate", "Paid another way". (Capitalisation of status
+  tags is not yet consistent: some are lower case, such as "yearly", "carry
+  over" and "not budgeted".)
+- **Do** say in a confirmation what the action changes, and label the button
+  with the action.
+- **Don't** build money strings by hand (a currency sign plus a number).
+- **Don't** put a formatted amount in an HTML attribute; the privacy wrapper is
+  markup.
+- **Don't** write "Are you sure?" as the whole question.

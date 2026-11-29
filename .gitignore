@@ -90,4 +90,6 @@ service-account.json
 *.db.bak-*
 
 # Impeccable design-critique snapshots (local, may describe real data)
-.impeccable/
+.impeccable/*
+# The design-system sidecar holds tokens only (written by impeccable document).
+!.impeccable/design.json
