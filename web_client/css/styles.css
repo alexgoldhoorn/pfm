@@ -1950,6 +1950,7 @@ body.pfm-cmdk-open { overflow: hidden; }
         -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
         mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
     }
+}
 
 /* ───────────────────────────────────────────────────────────────────────────
    Section: UX round 5, wide screens and accessibility (2026-11-29)
