@@ -148,9 +148,9 @@ components:
 > Generated on 2026-11-29 by the Impeccable `document` command in scan mode, from
 > the shipped web client (`web_client/css/styles.css`, `web_client/index.html`,
 > `web_client/js/pfm_core.js`) and `docs/features/web-client.md`. It describes
-> the system as it is, not as it should be. There is no `PRODUCT.md`, and no
-> interview was run: every line marked **(inferred)** was derived from the
-> repository and has not been confirmed by the owner. Mode: **Operate** (an app
+> the system as it is, not as it should be. Product context lives in `PRODUCT.md`,
+> confirmed by the owner on 2026-11-29. Lines marked **(inferred)** below were
+> derived from the repository before that and may be superseded by it. Mode: **Operate** (an app
 > the visitor uses to complete tasks).
 >
 > The project defines custom properties only for colour (`--viz-*`,
