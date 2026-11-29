@@ -264,7 +264,9 @@ def compute_year_end_tax(
 
     if managed_skipped:
         notes.append(
-            f"{managed_skipped} losing holding(s) in managed portfolios skipped: "
+            f"{managed_skipped} losing "
+            f"{'holding' if managed_skipped == 1 else 'holdings'} "
+            "in managed portfolios skipped: "
             "not the owner's to sell"
         )
 

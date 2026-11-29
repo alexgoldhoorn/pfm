@@ -202,7 +202,8 @@ def test_overdue_and_beyond_horizon_items_are_listed_not_projected():
     assert status == {1: "overdue", 2: "beyond_horizon"}
     assert out["this_month"]["planned_spending_eur"] == 0.0
     assert out["next_months"] == base["next_months"]
-    assert sum("mark them done or move their date" in w for w in out["warnings"]) == 1
+    assert sum("1 planned item is dated" in w for w in out["warnings"]) == 1
+    assert sum("mark it done or move its date" in w for w in out["warnings"]) == 1
 
 
 def test_planned_item_in_a_foreign_currency_is_converted():

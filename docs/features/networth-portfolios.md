@@ -202,6 +202,37 @@ looks as before. The renderers stay pure (`renderBalanceSheetRows`,
 `renderBalanceSheetTotals`, tested in `balance_sheet.test.mjs` and
 `ux4_phone.test.mjs`); see `web-client.md`, UX round 4.
 
+## Overview hierarchy (UX round 6, 2026-11-29)
+
+- **KPI row first.** `#nwKpis` above the balance sheet holds four `.kpi-card`
+  tiles from `nwKpiRowHtml(totals, asOf)` (pfm_analytics.js, pure, tested):
+  **Net worth** (the one `.kpi-card-lead`, sub-line `nwBasisLabel('live',
+  as_of)`), **Assets**, **Liabilities** (shown with a minus) and **Financial
+  assets**. Every value is a balance-sheet total the page already loads
+  (`totals.net_worth_eur`, `assets_eur`, `liabilities_eur`,
+  `financial_assets_eur`); nothing is computed in the client. Each label is a
+  focusable tooltip saying exactly which groups it sums (`NW_KPI_HELP`;
+  Financial assets reuses `METRIC_HELP.nw_financial_assets`).
+- **Stale lines are not tinted.** `renderBalanceSheetRows` no longer adds
+  `table-warning`; a stale line keeps its warning icon and "as of" date and
+  gets the class `nw-stale-line`. One muted line under the KPI row
+  (`#nwStaleNote`, `nwStaleNoteHtml(totals.stale_lines)`) says "3 lines are
+  older than their freshness limit", with the `nw_stale` help (the per-source
+  limits from `balance_sheet.py` `MAX_AGE_*`: positions 4 days, account API 7,
+  bank statement 45, broker cash 60, cash typed by hand 90, property 365,
+  other manual 180) and a "Show them" link that scrolls to and focuses the
+  first stale row. The stale count left the totals footer.
+- **Manage badge** has `title` and `aria-label` "N setup items to look at"
+  (`nwManageBadgeLabel(n)`).
+- **Checklist fix.** "Bank / cash accounts" was only done by a manual
+  savings/current/cash item, so it read as missing while the page listed
+  imported bank accounts. `computeNetWorthChecklist` now also counts a bank
+  account with an imported balance (`bank_accounts[].balance` not null); the
+  setup wizard passes `d.bank_accounts` too. An imported account without a
+  balance still does not count (it is listed as missing its balance).
+- Card headers are sentence case: "Bank accounts", "Fixed deposits",
+  "Monthly cash flow".
+
 ## Must-know gotchas before editing
 
 _Area: Net worth, balance sheet, loans, retirement, brokers/portfolios, goals, sync. Kept here from the CLAUDE.md feature table._

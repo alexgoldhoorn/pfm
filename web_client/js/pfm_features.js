@@ -3333,8 +3333,8 @@ function _updatePortfolioModalForType(accountType) {
     const siteGroup = document.getElementById('portfolioWebsiteGroup');
     if (titleEl) {
         titleEl.textContent = isBank
-            ? (isEdit ? 'Edit Account' : 'Add Account')
-            : (isEdit ? 'Edit Broker' : 'Add Broker');
+            ? (isEdit ? 'Edit account' : 'Add account')
+            : (isEdit ? 'Edit broker' : 'Add broker');
     }
     if (siteGroup) siteGroup.style.display = isBank ? 'none' : '';
     // Bank accounts have no website concept — clear any typed value so a
@@ -3509,7 +3509,7 @@ window.clearPortfolioTransactions = async function(id, name) {
             if (!resp.ok) throw new Error(data.detail || resp.statusText);
             bsModal.hide();
             checkbox.checked = false;
-            const bkMsg = data.deleted_bookings ? ` + ${data.deleted_bookings} booking(s)` : '';
+            const bkMsg = data.deleted_bookings ? ` + ${data.deleted_bookings} ${pluralWord(data.deleted_bookings, 'booking')}` : '';
             window.showToast(`Deleted ${data.deleted} transaction${data.deleted !== 1 ? 's' : ''}${bkMsg} from ${name}.`, 'success');
             window.pageManager.loadPortfoliosPage();
         } catch (err) {
@@ -3627,14 +3627,14 @@ function setupImportExportPage() {
             fileParseBtn.style.display = 'none'; fileBackBtn.style.display = '';
             fileSaveBtn.style.display = (parsedFile.length > 0 || parsedFileBookings.length > 0 || parsedFileDeposits.length > 0) ? '' : 'none';
             let html = _buildPreviewTable(parsedFile, parsedFileBookings, parsedFileDeposits);
-            if (data.skipped_count > 0) html += `<p class="text-muted small mt-2">${data.skipped_count} row(s) skipped.</p>`;
+            if (data.skipped_count > 0) html += `<p class="text-muted small mt-2">${data.skipped_count} ${pluralWord(data.skipped_count, 'row')} skipped.</p>`;
             filePreview.innerHTML = html;
             _wireImportSymbolSearch(filePreview);
         } catch (err) {
             notify('Error parsing file: ' + err.message);
         } finally {
             fileParseBtn.disabled = false;
-            fileParseBtn.innerHTML = '<i class="bi bi-search me-1"></i>Parse File';
+            fileParseBtn.innerHTML = '<i class="bi bi-search me-1"></i>Parse file';
         }
     });
 
@@ -3666,7 +3666,7 @@ function setupImportExportPage() {
             notify('Error saving: ' + err.message);
         } finally {
             fileSaveBtn.disabled = false;
-            fileSaveBtn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Save Selected';
+            fileSaveBtn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Save selected';
         }
     });
 
@@ -3757,7 +3757,7 @@ function setupImportExportPage() {
                     <td>${escapeForAttr(b.broker || '')}</td>
                 </tr>`).join('');
             const bookingsSummary = extractedTextBookings.length > 0
-                ? `<div class="alert alert-info py-1 mb-2 small"><i class="bi bi-bank me-1"></i><strong>${extractedTextBookings.length} cash movement(s)</strong> detected — saved with the transactions.</div>
+                ? `<div class="alert alert-info py-1 mb-2 small"><i class="bi bi-bank me-1"></i><strong>${extractedTextBookings.length} cash ${pluralWord(extractedTextBookings.length, 'movement')}</strong> detected — saved with the transactions.</div>
                    <div class="table-responsive mb-2"><table class="table table-sm table-hover">
                    <thead><tr><th></th><th>Type</th><th>Date</th><th>Amount</th><th>Broker</th></tr></thead>
                    <tbody>${bookingRows}</tbody></table></div>`
@@ -3786,7 +3786,7 @@ function setupImportExportPage() {
             textPreview.innerHTML = extractedText.length === 0
                 ? (bookingsSummary + dupControl || '<div class="alert alert-warning">No transactions or cash movements could be extracted.</div>')
                 : bookingsSummary + dupControl
-                   + `<p class="text-muted small mb-2">Found <strong>${extractedText.length}</strong> transaction(s). Uncheck any to skip.</p>
+                   + `<p class="text-muted small mb-2">Found <strong>${extractedText.length}</strong> ${pluralWord(extractedText.length, 'transaction')}. Uncheck any to skip.</p>
                    <div class="table-responsive"><table class="table table-sm table-hover">
                    <thead><tr><th></th><th>Date</th><th>Asset</th><th>Type</th><th>Qty</th><th>Price / Cur</th><th>Fees</th></tr></thead>
                    <tbody>${rows}</tbody></table></div>`;
@@ -3835,7 +3835,7 @@ function setupImportExportPage() {
             .filter((b, i) => checkedBookingIdxs.has(i));
         const missingBookingDate = bookingsToSave.filter(b => !b.date);
         if (missingBookingDate.length > 0) {
-            notify(`Please fill in a date for cash movement(s): ${missingBookingDate.map(b => `${b.action} ${b.amount.toFixed(2)} ${b.currency}`).join(', ')}`);
+            notify(`Please fill in a date for ${pluralWord(missingBookingDate.length, 'this cash movement', 'these cash movements')}: ${missingBookingDate.map(b => `${b.action} ${b.amount.toFixed(2)} ${b.currency}`).join(', ')}`);
             return;
         }
         textSaveBtn.disabled = true;
@@ -3851,7 +3851,7 @@ function setupImportExportPage() {
             notify('Error saving: ' + err.message);
         } finally {
             textSaveBtn.disabled = false;
-            textSaveBtn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Save Selected';
+            textSaveBtn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Save selected';
         }
     });
 
@@ -4014,7 +4014,7 @@ function setupImportExportPage() {
                 URL.revokeObjectURL(objectUrl);
                 if (skippedCount > 0 && platformExportWarning) {
                     platformExportWarning.textContent =
-                        `${skippedCount} asset(s) skipped (no ticker assigned): ${skippedSymbols}`;
+                        `${skippedCount} ${pluralWord(skippedCount, 'asset')} skipped (no ticker assigned): ${skippedSymbols}`;
                     platformExportWarning.classList.remove('d-none');
                 }
             } catch (err) {
@@ -4279,7 +4279,7 @@ function setupGoogleSheetsPage() {
                 `Pulled from <code>${esc(r.spreadsheet_id)}</code>: `
                 + `${r.imported_transactions} transactions, ${r.imported_dividends} dividends, `
                 + `${r.imported_bookings} bookings.`
-                + (r.errors.length ? `<br>${r.errors.length} error(s): ${esc(r.errors[0])}` : ''),
+                + (r.errors.length ? `<br>${r.errors.length} ${pluralWord(r.errors.length, 'error')}: ${esc(r.errors[0])}` : ''),
                 r.errors.length ? 'warning' : 'success'
             );
         } catch (err) {
@@ -4346,7 +4346,7 @@ function setupGoogleSheetsPage() {
             setSyncStatus(`Backup failed: ${esc(err.message)}`, 'danger');
         } finally {
             syncBackupBtn.disabled = false;
-            syncBackupBtn.innerHTML = '<i class="bi bi-copy me-2"></i>Backup Tabs';
+            syncBackupBtn.innerHTML = '<i class="bi bi-copy me-2"></i>Backup tabs';
         }
     });
 
@@ -9963,7 +9963,7 @@ function _wireSpBulkActions() {
                 if (status) {
                     status.className = n > 0 ? 'small text-success px-3 pt-2' : 'small text-muted px-3 pt-2';
                     status.textContent = n > 0
-                        ? `Applied rules to ${n} of ${ids.length} selected row(s).`
+                        ? `Applied rules to ${n} of ${ids.length} selected ${pluralWord(ids.length, 'row')}.`
                         : 'No selected rows matched a rule.';
                 }
             } catch (err) {
@@ -9998,7 +9998,7 @@ function _wireSpBulkActions() {
                 status.className = failed > 0 ? 'small text-danger px-3 pt-2' : 'small text-success px-3 pt-2';
                 status.textContent = failed > 0
                     ? `${verb} ${succeeded} of ${ids.length} (${failed} failed).`
-                    : `${verb} ${succeeded} row(s) as ${flag ? 'transfers' : 'not transfers'} — they now ${flag ? 'drop out of' : 'count toward'} your spending totals.`;
+                    : `${verb} ${succeeded} ${pluralWord(succeeded, 'row')} as ${flag ? 'transfers' : 'not transfers'} — they now ${flag ? 'drop out of' : 'count toward'} your spending totals.`;
             }
             btn.disabled = false;
         });
@@ -10065,7 +10065,7 @@ function _wireSpBulkActions() {
                 if (status) {
                     status.textContent = allGroups.length > groups.length
                         ? `Sent ${groups.length} of ${allGroups.length} unique descriptions in this selection. Apply this batch, then use "Select all uncategorized" again to continue with the rest.`
-                        : `${window._spSuggestGroups.length} suggestion(s) ready for review below.`;
+                        : `${window._spSuggestGroups.length} ${pluralWord(window._spSuggestGroups.length, 'suggestion')} ready for review below.`;
                 }
             } catch (err) {
                 if (status) { status.className = 'small text-danger px-3 pt-2'; status.textContent = err.message; }
@@ -10180,8 +10180,8 @@ async function _applySpSuggestions() {
         status.className = failed > 0 ? 'small text-danger px-3 pt-2' : 'small text-success px-3 pt-2';
         const rescanNote = rescanned > 0 ? ` Rescan matched ${rescanned} more row${rescanned === 1 ? '' : 's'}.` : '';
         status.textContent = (failed > 0
-            ? `Applied to ${succeeded} row(s), ${failed} failed.`
-            : `Applied to ${succeeded} row(s).`) + rescanNote;
+            ? `Applied to ${succeeded} ${pluralWord(succeeded, 'row')}, ${failed} failed.`
+            : `Applied to ${succeeded} ${pluralWord(succeeded, 'row')}.`) + rescanNote;
     }
 }
 
@@ -10842,7 +10842,7 @@ function _wireSpendingImportModal(ids) {
                 const result = await window.apiClient.uploadBankStatement(file, accountId, accountName);
                 window._spImportPreview = result;
                 _renderSpImportPreview(result, ids);
-                status.textContent = `${result.rows.length} row(s) parsed, ${result.duplicate_count} duplicate(s), ${result.skipped_count} skipped.`;
+                status.textContent = `${result.rows.length} ${pluralWord(result.rows.length, 'row')} parsed, ${result.duplicate_count} ${pluralWord(result.duplicate_count, 'duplicate')}, ${result.skipped_count} skipped.`;
                 suggestBtn.style.display = result.rows.some(r => r.category === 'uncategorized') ? 'inline-block' : 'none';
                 saveBtn.style.display = 'inline-block';
             } catch (err) { status.textContent = err.message; }
@@ -10888,7 +10888,7 @@ function _wireSpendingImportModal(ids) {
                 const result = await window.apiClient.saveSpendingTransactions(
                     preview_.account_portfolio_id, preview_.rows, _spDupAction(ids.dupSelectId)
                 );
-                status.textContent = `Saved ${result.saved} row(s).`;
+                status.textContent = `Saved ${result.saved} ${pluralWord(result.saved, 'row')}.`;
                 showImportResult(result, { kind: 'spending' });
                 preview.innerHTML = '';
                 saveBtn.style.display = 'none';
@@ -10910,7 +10910,7 @@ function _spDupControl(rows, dupSelectId) {
     if (dupCount === 0) return '';
     return `
         <div class="alert alert-warning py-2 small d-flex flex-wrap align-items-center gap-2 mb-2">
-            <span><i class="bi bi-exclamation-triangle me-1"></i><strong>${dupCount}</strong> row(s) already exist (marked <span class="badge pfm-chip pfm-tag pfm-chip-warn">Duplicate</span> below).</span>
+            <span><i class="bi bi-exclamation-triangle me-1"></i><strong>${dupCount}</strong> ${pluralWord(dupCount, 'row')} already ${pluralWord(dupCount, 'exists', 'exist')} (marked <span class="badge pfm-chip pfm-tag pfm-chip-warn">Duplicate</span> below).</span>
             <label class="ms-auto mb-0 d-flex align-items-center">On duplicates:
                 <select id="${dupSelectId}" class="form-select form-select-sm d-inline-block w-auto ms-1">
                     <option value="skip">Skip duplicates</option>
@@ -11501,7 +11501,7 @@ function _renderBgVariance() {
             const pace = paceMeta(line.pace);
             const fund = fundText(line.fund);
             const carried = line.carried_total;
-            const pctText = line.variance_pct === null || line.variance_pct === undefined ? '' : Fmt.num(line.variance_pct, 1, 1) + '%';
+            const pctText = budgetVariancePctText(line.variance_pct, budgetLinePlan(line));
             // Phone (.pfm-cardtable): the line cell is the left column; plan,
             // actual and variance stack on the right with their own labels,
             // and the % column folds into the variance cell.
@@ -11524,7 +11524,7 @@ function _renderBgVariance() {
                 <td class="text-end pfm-m-c2" data-m-label="Actual">${_bgEur(line.actual_total)}</td>
                 <td class="text-end pfm-m-c2">${_bgVarianceCell(line.variance_eur, line.favourable)}${pctText ? `<span class="pfm-m-only small text-muted ms-1">${esc(pctText)}</span>` : ''}</td>
                 <td class="text-end text-muted small pfm-m-hide">${pctText ? esc(pctText) : '—'}</td>
-                <td class="text-end small d-none d-md-table-cell">${pace ? `<span class="badge ${pace.badge}" title="${escapeForAttr(pace.text)}">${esc(pace.label)}</span><div class="text-muted">&rarr; ${esc(pace.projected)}</div>${pace.months ? `<div class="text-muted">${esc(pace.months)}</div>` : ''}` : '<span class="text-muted">—</span>'}</td>
+                <td class="text-end small d-none d-md-table-cell">${pace ? `<span class="badge ${pace.badge}" title="${escapeForAttr(pace.text)}">${esc(pace.label)}</span>${pace.heading ? `<div class="text-muted">${esc(pace.heading)}</div>` : ''}${pace.months ? `<div class="text-muted">${esc(pace.months)}</div>` : ''}` : '<span class="text-muted">—</span>'}</td>
             </tr>`;
         }).join('');
 
@@ -12695,7 +12695,7 @@ function paceMeta(pace) {
     // instead of printing a figure that would only be a guess.
     if (pace.status === 'too_early') {
         return {
-            status: pace.status, label: meta.label, badge: meta.badge, projected: '—', limit,
+            status: pace.status, label: meta.label, badge: meta.badge, projected: '—', limit, heading: '',
             text: `Too early to project: ${ccMoney(pace.actual_to_date_eur)} spent so far of ${limit}.${through}`,
             short: `${ccMoney(pace.actual_to_date_eur)} so far of ${limit}`,
         };
@@ -12706,7 +12706,7 @@ function paceMeta(pace) {
         const months = irregularMonthsText(pace);
         return {
             status: pace.status, label: meta.label, badge: meta.badge, projected, limit,
-            months,
+            months, heading: `heading for ${projected}`,
             text: `${months}. ${ccMoney(pace.actual_to_date_eur)} spent so far of ${limit}; counting only that and the recurring charges still due, ${projected} by month end.${through}`,
             short: months,
         };
@@ -12716,9 +12716,11 @@ function paceMeta(pace) {
         : `Heading for ${projected} of ${limit} by month end.${through}`;
     // One line for narrow table rows; the full sentence goes in the title.
     const short = pace.status === 'over'
-        ? `${ccMoney(pace.actual_to_date_eur)} spent, → ${projected} of ${limit}`
-        : `→ ${projected} of ${limit}`;
-    return { status: pace.status, label: meta.label, badge: meta.badge, projected, limit, text, short };
+        ? `${ccMoney(pace.actual_to_date_eur)} spent, heading for ${projected} of ${limit}`
+        : `heading for ${projected} of ${limit}`;
+    // The desktop "This month" column's line under the badge, in words.
+    const heading = `heading for ${projected}`;
+    return { status: pace.status, label: meta.label, badge: meta.badge, projected, limit, text, short, heading };
 }
 
 /** "Last 12 months: spent €y of €x, €z left", or null for a line without a fund. */
@@ -12728,6 +12730,28 @@ function fundText(fund) {
 }
 
 /** What a line's variance is measured against: available when it carries over. */
+// A plan below this (EUR) makes a variance % meaningless (spending €40
+// against a €1 plan reads "+3,900%"), so the % is left out.
+const BUDGET_PCT_MIN_PLAN_EUR = 10;
+// Beyond this the exact % says nothing more: it shows as ">999%".
+const BUDGET_PCT_CAP = 999;
+
+/**
+ * The budget table's variance % for a line (UX round 6): '' when there is
+ * none or the plan is under BUDGET_PCT_MIN_PLAN_EUR, ">999%" / "<−999%"
+ * beyond the cap, else one decimal ("12.5%"). Pure.
+ */
+function budgetVariancePctText(pct, plan) {
+    if (pct === null || pct === undefined || pct === '') return '';
+    const v = Number(pct);
+    if (!isFinite(v)) return '';
+    if (Math.abs(Number(plan) || 0) < BUDGET_PCT_MIN_PLAN_EUR) return '';
+    if (v > BUDGET_PCT_CAP) return `>${BUDGET_PCT_CAP}%`;
+    if (v < -BUDGET_PCT_CAP) return `<−${BUDGET_PCT_CAP}%`;
+    return Fmt.num(v, 1, 1) + '%';
+}
+window.budgetVariancePctText = budgetVariancePctText;
+
 function budgetLinePlan(line) {
     if (!line) return 0;
     const available = line.available_total;
@@ -13139,7 +13163,7 @@ function classifyResultText(result) {
     const r = result || {};
     let text = `Filed ${r.updated || 0} row${r.updated === 1 ? '' : 's'}`;
     if (r.skipped) text += `, ${r.skipped} already had a category`;
-    if (r.rule_created) text += `; rule added, ${r.recategorized_by_rule || 0} more row(s) filed by it`;
+    if (r.rule_created) text += `; rule added, ${r.recategorized_by_rule || 0} more ${pluralWord(r.recategorized_by_rule || 0, 'row')} filed by it`;
     else if (r.rule_id) text += '; that rule already existed';
     return text + '.';
 }
@@ -13758,7 +13782,7 @@ function _wireSpOneOff() {
                 status.className = failed > 0 ? 'small text-danger px-3 pt-2' : 'small text-success px-3 pt-2';
                 status.textContent = failed > 0
                     ? `Updated ${succeeded} of ${ids.length} (${failed} failed).`
-                    : `${succeeded} row(s) ${flag ? 'marked as one-off: still in your totals, left out of averages and baselines' : 'counted as normal spending again'}.`;
+                    : `${succeeded} ${pluralWord(succeeded, 'row')} ${flag ? 'marked as one-off: still in your totals, left out of averages and baselines' : 'counted as normal spending again'}.`;
             }
             btn.disabled = false;
         });

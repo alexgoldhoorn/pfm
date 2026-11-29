@@ -91,8 +91,9 @@ test("balance sheet rows are phone card rows: group headers and totals full widt
     assert.match(rows, /badge pfm-chip pfm-tag">Manual</);
     assert.doesNotMatch(rows, /bg-secondary/);
     const foot = win.renderBalanceSheetTotals({ assets_eur: 1, liabilities_eur: 0, net_worth_eur: 1, financial_assets_eur: 1, stale_lines: 2 });
-    assert.equal((foot.match(/class="pfm-m-sum/g) || []).length, 5);
-    assert.match(foot, /pfm-m-full/);
+    // the stale count moved out of the footer to the note under the KPI row (UX round 6)
+    assert.equal((foot.match(/class="pfm-m-sum/g) || []).length, 4);
+    assert.doesNotMatch(foot, /stale/);
 });
 
 test("retirement, loans, month close and next euro use tags, not saturated badges", () => {

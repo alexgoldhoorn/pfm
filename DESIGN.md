@@ -666,7 +666,9 @@ pairs separated by dashed hairlines, then collapsible lists capped at 220px.
   held, watchlist, currency and source, balance-sheet sources, cash-flow
   categories, loan "History", "Next" and "OK", "Overdue", retirement
   verdicts, the next-euro buffer status, Diagnostics statuses and counts, and
-  budget type and suggestion tags.
+  budget type and suggestion tags. In UX round 6 the Dashboard price-signal
+  Buy and Sell chips went neutral too: a price reaching a target is a fact,
+  so the word and the count carry it.
 - **Left to convert:** none. `grep -n "badge bg-\|text-bg-" web_client` finds
   no status badge outside tests; the Wealth Simulator's off-chart goal tag was
   the last one.
@@ -931,6 +933,15 @@ edge, avatars are hidden and the composer is one row. The chat has its own
 - **Do** write labels in plain words and sentence case: "Mutual fund", "Index
   fund", "Large charge", "Possible duplicate", "Paid another way", "Yearly",
   "Carry over", "Not budgeted", "Money in".
+- **Do** use sentence case for every card header, section heading, modal
+  title, tab and button label ("Bank accounts", "Monthly cash flow", "Save
+  selected"). Only page and nav names ("Net Worth", "Action Items"), product
+  names (Google Sheets, PDT) and acronyms keep their capitals.
+- **Do** write a count with its real plural: `pluralize(n, 'row')` → "1 row",
+  "3 rows" (`pluralWord` for the word alone, a third argument for irregular
+  plurals). Never "row(s)", and make the verb agree.
+- **Do** name a chart for what it plots: the Analytics history chart is
+  "Portfolio value over time", because it has no cash or manual assets.
 - **Do** say in a confirmation what the action changes, and label the button
   with the action.
 - **Don't** build money strings by hand (a currency sign plus a number).

@@ -2070,3 +2070,13 @@ body.pfm-cmdk-open { overflow: hidden; }
 .pfm-corr-wrap { overflow-x: auto; }
 /* Wealth Simulator refresh link button: 24px target. */
 #fcRefreshBtn { min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center; }
+
+/* ==========================================================================
+   UX round 6, hierarchy + copy (2026-11-29)
+   ========================================================================== */
+/* Net Worth: a stale balance-sheet line is not tinted; the "Show them" link
+   under the KPI row focuses the first one, so mark where focus landed. */
+#nwBalanceSheetBody tr.nw-stale-line:focus { outline: 2px solid var(--pfm-focus); outline-offset: -2px; }
+/* Info icons used as focusable tooltip triggers: a 24px hit area. */
+#nwStaleNote .bi-info-circle[tabindex],
+#anPaneTax h2 .bi-info-circle[tabindex] { display: inline-block; min-width: 24px; min-height: 24px; line-height: 24px; text-align: center; }

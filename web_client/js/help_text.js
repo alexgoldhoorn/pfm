@@ -109,7 +109,7 @@ window.PAGE_HELP = {
       <p>Your portfolio at a glance: total value, amount invested, cash, return and open positions.</p>
       <ul class="mb-2">
         <li><strong>Total value</strong> is your positions plus all idle cash. <strong>Invested</strong> is what you paid for the positions you hold, with what they're worth now on the line below. Both are in EUR. Foreign-currency holdings are converted at live FX rates.</li>
-        <li><strong>Cash</strong> combines uninvested cash in your brokerage accounts (deposits/withdrawals/sells/dividends/interest not yet reinvested) with your bank account balances into one figure — included in Total value. See the Bank Accounts card for the per-account breakdown.</li>
+        <li><strong>Cash</strong> combines uninvested cash in your brokerage accounts (deposits/withdrawals/sells/dividends/interest not yet reinvested) with your bank account balances into one figure — included in Total value. See the Bank accounts card for the per-account breakdown.</li>
         <li><strong>Return</strong> defaults to lifetime (cost-basis) return. Switching to YTD / 1Y uses daily snapshots, so it only covers the period since snapshots began.</li>
         <li>The <strong>Risk, last 12 months</strong> row shows your return against the benchmark, how far you are below the 12-month high, volatility and Sharpe. Green / amber / red come with a word (Good, Pullback, Behind…); hover a label for the ranges. Volatility is described, not coloured — how much swing is acceptable depends on you. The same numbers, plus more, are on Analytics → Risk.</li>
         <li><strong>Top Positions</strong> and the <strong>allocation donut</strong> reflect current open positions by EUR value, plus a Cash slice.</li>
@@ -135,7 +135,7 @@ window.PAGE_HELP = {
         <li><strong>Fees</strong>: total fees and withholding tax paid per broker, plus fee drag % of amount invested.</li>
         <li><strong>Diversification</strong>: sector, country, currency and asset-type breakdown with Herfindahl concentration index (HHI). Fetches fundamentals from Yahoo Finance — can be slow.</li>
       </ul>
-      <p class="text-muted small mb-0">Hover any metric label for its definition. Net Worth Over Time chart uses daily snapshots; history starts from the first recorded snapshot.</p>
+      <p class="text-muted small mb-0">Hover any metric label for its definition. The Portfolio value over time chart uses daily snapshots; history starts from the first recorded snapshot.</p>
       <hr class="my-3">
       <h3 class="h6 fw-semibold">Metrics Explained</h3>
       <p class="fw-semibold mb-1">Return metrics</p>
@@ -353,7 +353,7 @@ window.PAGE_HELP = {
       <p>Categorized day-to-day spending imported from your bank/checking accounts — separate from the investment transactions tracked elsewhere in the app.</p>
       <ul class="mb-2">
         <li><strong>Import a statement</strong> (CSV: date, description, amount) via the button top-right, or from the <strong>Import Bank Statement</strong> card on the Import/Export page — both open the same import flow. If any imported rows look like duplicates of what's already saved, a <strong>Skip / Add anyway / Overwrite existing</strong> selector appears so you decide how to handle them before saving. Each row is matched against your saved <strong>category rules</strong> (a keyword in the description, e.g. "MERCADONA" → Groceries); anything left uncategorized can be resolved with the <strong>"Suggest categories (AI)"</strong> button — review and edit before saving. Accepting a suggestion creates a new rule automatically, so future imports for that merchant auto-categorize.</li>
-        <li><strong>Transfers</strong> between your own accounts (e.g. checking → savings, or checking → a brokerage account already tracked here) are detected automatically by matching an outflow in one account to an inflow of the same amount within a few days in another — shown separately, not counted as spending. Use "Re-scan transfers" if you import a matching account's statement later.</li>
+        <li><strong>Transfers</strong> between your own accounts (e.g. checking → savings, or checking → a brokerage account already tracked here) are detected automatically by matching an outflow in one account to an inflow of the same amount within a few days in another — shown separately, not counted as spending. Use "Rescan transfers" if you import a matching account's statement later.</li>
         <li>Select one or more rows with the checkbox column to <strong>bulk recategorize or delete</strong> them via the action bar that appears above the table — there's no single-row delete button, so even one row needs to be checked first.</li>
         <li><strong>Search</strong> matches the bank's description and the cleaned-up merchant name (card numbers, towns and reference codes stripped).</li>
         <li><strong>Click a category</strong> in the table to change it by hand at any time. If other uncategorized rows share the merchant, you're offered a rule that files them all.</li>
@@ -452,17 +452,17 @@ window.PAGE_HELP = {
   diagnostics: {
     title: "Diagnostics",
     body: `
-      <p>Three tabs: <strong>Price Health</strong> monitors live price data; <strong>Data Quality</strong> runs automated checks on your transaction records; <strong>Logs</strong> shows warnings, errors and every LLM call. The overview chips above the tabs summarise all three, and each tab shows a count of what is still open.</p>
-      <p class="small"><strong>Following up.</strong> Every Data Quality finding can be marked <em>checked</em> (looked at, fine — add a note saying why) or <em>snoozed</em> for a while. The state is stored on the server, so your phone, your laptop and the AI chat all see the same list, and the Action Items page only counts findings nobody has checked. A finding id names one concrete occurrence, so a new duplicate never hides behind an old check. <strong>Discuss with AI</strong> opens a chat thread with today's freshness, last run and open findings as context; the chat can also read them itself (<code>get_diagnostics</code>) and record your decision (<code>set_action_item_status</code>).</p>
+      <p>Three tabs: <strong>Price health</strong> monitors live price data; <strong>Data quality</strong> runs automated checks on your transaction records; <strong>Logs</strong> shows warnings, errors and every LLM call. The overview chips above the tabs summarise all three, and each tab shows a count of what is still open.</p>
+      <p class="small"><strong>Following up.</strong> Every Data quality finding can be marked <em>checked</em> (looked at, fine — add a note saying why) or <em>snoozed</em> for a while. The state is stored on the server, so your phone, your laptop and the AI chat all see the same list, and the Action Items page only counts findings nobody has checked. A finding id names one concrete occurrence, so a new duplicate never hides behind an old check. <strong>Discuss with AI</strong> opens a chat thread with today's freshness, last run and open findings as context; the chat can also read them itself (<code>get_diagnostics</code>) and record your decision (<code>set_action_item_status</code>).</p>
 
-      <h3 class="h6 fw-semibold mt-3 mb-1">Price Health tab</h3>
+      <h3 class="h6 fw-semibold mt-3 mb-1">Price health tab</h3>
       <ul class="mb-2 small">
         <li><strong>Freshness</strong>: hours since the last price refresh. <em>Fresh</em> = under 30 h; <em>Aging</em> = 30–48 h or one or more stale holdings; <em>Very stale</em> = over 48 h.</li>
         <li><strong>Stale &amp; unpriced holdings</strong>: auto-priced assets whose latest stored price is older than 4 days, or that have never been priced. Assets with auto-price disabled (manual prices) are excluded.</li>
         <li><strong>Update history</strong>: each daily run (20:00 UTC) logs duration, updated/skipped/error counts, the symbols that failed (with the API error) and the ones skipped.</li>
       </ul>
 
-      <h3 class="h6 fw-semibold mt-3 mb-1">Data Quality tab</h3>
+      <h3 class="h6 fw-semibold mt-3 mb-1">Data quality tab</h3>
 
       <p class="small mb-1"><strong>Cash &amp; Position Reconciliation</strong><br>
       For each portfolio, computes:<br>
@@ -497,14 +497,14 @@ window.PAGE_HELP = {
       <p class="small"><strong>Groups.</strong> Three or more similar open items (every price target crossed, budget lines on pace to exceed their limit, several stale imports) are folded into one row with a count. Open it with <em>Show</em> to see the items; each keeps its own Checked and Snooze. Checked or Snooze on the group row applies to every item in it at once. The list is sorted by priority: severity first, then what costs money or has a deadline, then routine housekeeping.</p>
       <ul class="mb-2 small">
         <li><strong>Broker Imports</strong>: a broker/portfolio with transaction history but no activity in 60+ days.</li>
-        <li><strong>Data Quality</strong>: possible duplicate transactions or suspicious patterns (same checks as the Diagnostics Data Quality tab).</li>
+        <li><strong>Data quality</strong>: possible duplicate transactions or suspicious patterns (same checks as the Diagnostics Data quality tab).</li>
         <li><strong>Errors</strong>: the most recent price-update run had failures, or held positions have no research note from the last 90 days. That is about your own review of the holding, not its price: stale prices show on Diagnostics.</li>
         <li><strong>Goals</strong>: a savings goal is projected to miss its target.</li>
         <li><strong>Price Alerts</strong>: a watchlist symbol dropped into its buy zone, or a held position crossed a saved price target.</li>
         <li><strong>Net Worth</strong>: setup gaps (missing bank balance, income, etc.) or a fixed deposit past maturity — same checklist as the Net Worth page.</li>
         <li><strong>Budget / Spending / Allocation / Fund Exposure / Retirement</strong>: overruns, missed recurring charges, idle cash, funds without a look-through profile, a retirement plan that falls short.</li>
       </ul>
-      <p class="text-muted small mb-0">Item ids name one concrete occurrence, so checking an item hides it only until the underlying issue changes (e.g. a new failing price-update run gets its own item). Data Quality items count only the findings nobody has checked on the Diagnostics page.</p>`
+      <p class="text-muted small mb-0">Item ids name one concrete occurrence, so checking an item hides it only until the underlying issue changes (e.g. a new failing price-update run gets its own item). Data quality items count only the findings nobody has checked on the Diagnostics page.</p>`
   },
   chat: {
     title: "Chat",

@@ -366,7 +366,20 @@ is clipped at 390px. Unbudgeted rows show only "Actual". From 576px the table
 is unchanged. Budget type tags, "Active" and the seed "Suggested: yearly" /
 "Already budgeted" tags are chips (`pfmTag`). See `web-client.md`, UX round 4.
 
+## Copy and the variance % (UX round 6, 2026-11-29)
+
+- The desktop "This month" column reads "heading for €x" under the pace badge
+  (`paceMeta(pace).heading`), and the phone line "heading for €x of €y"
+  (`short`); no bare arrow. "Too early" has no heading.
+- The variance % goes through `budgetVariancePctText(pct, plan)`: hidden when
+  the line's plan (`budgetLinePlan`, available when it carries over) is under
+  **€10** (`BUDGET_PCT_MIN_PLAN_EUR`: €40 against a €1 plan read "+3,900%"),
+  and capped at **±999%** (`BUDGET_PCT_CAP`, shown as ">999%" / "<−999%").
+  The euro variance is always shown; only the % display changes.
+
 ## Must-know gotchas before editing
+
+Variance % text comes only from `budgetVariancePctText` (threshold and cap above).
 
 _Area: Budgeting. Kept here from the CLAUDE.md feature table._
 

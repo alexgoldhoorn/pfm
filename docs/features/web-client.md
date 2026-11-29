@@ -49,7 +49,7 @@ the current static app shell.
 
 **Dashboard progress row** (`#dashProgress`, `loadDashboardProgress` in `pfm_analytics.js`, one `GET /api/v1/analytics/progress` call), above the risk row: market growth on top of the money put in, real return (IRR after Spanish inflation), emergency-fund months and savings rate, built by the pure `progressTiles()` (unit-tested). Tile text carries **no euro amounts** — `metricTile` escapes text, so an amount there would skip the privacy blur; amounts live on Analytics → Progress (`loadAnalyticsProgress`: tiles, money-in-vs-value Chart.js line, year-by-year table vs benchmark/inflation/real, month grid via `monthlyGridRows()`, sell-everything tax, savings & safety net). "details" uses `openAnalyticsTab('progress')`. `cssVar()` (`pfm_core.js`) resolves `--viz-*` tokens for Chart.js, which can't read `var()`.
 
-**Dashboard Portfolio Value History** (`dashNetworthArea` in `index.html`, `loadDashboardNetworthHistory`/`renderDashboardNetworthSparkline` in `pfm_analytics.js`) is a line chart of actual daily snapshots (value solid + cost basis dashed, 3M/6M/YTD/1Y/All range, crosshair tooltip) — the same `GET /api/v1/analytics/networth-history` data the Analytics page's full "Net Worth Over Time" chart uses (positions value/cost only; cash isn't tracked historically, hence "Portfolio Value" not "Net Worth" in the card title, matching the positions value under the Invested card). Complements the Wealth projection card's *projected future* with the *actual past* — sits beside the allocation donut. Unlike the Analytics chart (which force-includes a zero baseline for its labelled y-axis), the chart scales tightly to the data's own min/max, rounded outwards to `niceTicks` gridlines; the line is always `--viz-1` (the change figure above it carries the up/down colour). Shows "Not enough history yet" below 2 snapshots, same message as the Analytics page.
+**Dashboard Portfolio Value History** (`dashNetworthArea` in `index.html`, `loadDashboardNetworthHistory`/`renderDashboardNetworthSparkline` in `pfm_analytics.js`) is a line chart of actual daily snapshots (value solid + cost basis dashed, 3M/6M/YTD/1Y/All range, crosshair tooltip) — the same `GET /api/v1/analytics/networth-history` data the Analytics page's full "Portfolio value over time" chart (renamed from "Net Worth Over Time" in UX round 6: it never included cash or manual assets) uses (positions value/cost only; cash isn't tracked historically, hence "Portfolio Value" not "Net Worth" in the card title, matching the positions value under the Invested card). Complements the Wealth projection card's *projected future* with the *actual past* — sits beside the allocation donut. Unlike the Analytics chart (which force-includes a zero baseline for its labelled y-axis), the chart scales tightly to the data's own min/max, rounded outwards to `niceTicks` gridlines; the line is always `--viz-1` (the change figure above it carries the up/down colour). Shows "Not enough history yet" below 2 snapshots, same message as the Analytics page.
 
 **Dashboard Action Items summary** (`dashActionItems` in `index.html`, `loadDashboardActionItems` in `pfm_features.js`) is one group ("N to-dos" + severity badges) in the slim `#dashAttention` strip below the KPI tiles, next to the price-signals group, surfacing the same items the Action Items page lists in full: stale imports, data-quality issues, price-update errors, stale research, off-track goals, and the Net Worth setup checklist (via `getActionItems()` + `getNetworth()` + `getCashflow()` → `computeNetWorthChecklist()` → `mergeActionItems()`, the exact same pipeline `loadActionItemsPage()` uses, filtered by the same `pfmDismissedActionItems` localStorage list). The `watchlist` category (price-target/watchlist-alert items) is deliberately excluded here — it reuses the exact same `check_watchlist_alerts`/`compute_price_target_alerts` sources the Alerts banner above it already shows in full, so including it would duplicate those triggers. Hidden entirely when there are no (non-watchlist) items; otherwise shows severity-count badges; expanding it lists the first 6 item titles and a link to the Action Items page. Independently dismissible via a `pfmDashActionItemsDismissed` localStorage signature hash of the current item-id set (same "reappears only if the set changed" pattern as the Alerts banner's own dismiss) — separate from `pfmDismissedActionItems`, which permanently dismisses an item everywhere including the full Action Items page.
 
@@ -985,6 +985,34 @@ unchanged apart from the hit areas.
   `assetLinks(symbol, name)` names the asset in both links ("View <name> on
   Yahoo Finance", "Search for <name> on Simply Wall St"); callers pass the
   name.
+
+## Hierarchy and copy (UX round 6, 2026-11-29)
+
+- **Net Worth Overview** opens with a KPI row (`nwKpiRowHtml`) and one stale
+  note (`nwStaleNoteHtml`); stale balance-sheet rows are no longer tinted.
+  **Analytics Tax** has one KPI row for the year (`taxYearKpiTiles`) above
+  the cards. Details: `networth-portfolios.md`, `analytics.md`.
+- **Plurals:** `pluralize(n, one, many?)` → "3 rows" and `pluralWord(n, one,
+  many?)` → "rows" (pfm_core.js, window-exported, tested). Only exactly 1 is
+  singular. Every "row(s)", "transaction(s)", "booking(s)", "deposit(s)"…
+  in the client now uses them (verb agreement too: "1 row already exists").
+  `ux6_hier.test.mjs` fails on a new "(s)" plural. Server sentences fixed the
+  same way: planned items (forecast), managed holdings skipped (year-end tax),
+  stale research holdings (Action Items), stale lines (retirement).
+- **Sentence case** for card headers, section headings, modal titles and
+  button labels that were Title Case ("Bank accounts", "Fixed deposits",
+  "Monthly cash flow", "Data quality" / "Price health" tabs, "Possible
+  duplicate transactions", "Add new asset", "Mark deposit as matured", "Save
+  selected", "Parse file"…). Page and nav names stay ("Net Worth", "Action
+  Items", "Portfolio Health"), as do product names (Google Sheets, PDT).
+- **One spelling:** "Rescan transfers" / "Rescan categories" (was "Re-scan").
+- **Analytics chart rename:** "Portfolio value over time" (it never plotted
+  net worth).
+- **Price signals** (Dashboard attention strip): the Buy and Sell chips and
+  tags are neutral `pfm-chip`; only "stale prices" is a caution.
+- **Budget** "This month" says "heading for €x"; variance % hidden under a
+  €10 plan and capped at ±999% (`budgetVariancePctText`). **Loans** "Time
+  left" tile (`loanTimeLeftText`) replaces the date headline.
 
 ## Rules summary (from CLAUDE.md)
 
