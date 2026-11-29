@@ -1813,19 +1813,22 @@ function performanceTimingNote(d) {
         return 'Over your history the two methods land within half a point per year of each other, so the timing of your deposits has made little difference.';
     }
     const dir = gap > 0 ? 'higher' : 'lower';
-    const why = gap > 0
-        ? 'more of your money was invested during the periods that went up'
-        : 'more of your money arrived just before periods that went down';
-    let text = `Over your history your money-weighted return is ${Math.abs(gap).toFixed(1)} points per year ${dir} than the time-weighted one: ${why}.`;
-    if ((irr >= 0) !== (twr >= 0)) {
-        text += ' That is why one is positive and the other negative.';
-    }
+    let text = `Over your history your money-weighted return is ${Math.abs(gap).toFixed(1)} points per year ${dir} than the time-weighted one`;
     // Timing alone rarely explains more than a few points a year. A bigger
     // gap usually comes from a small early base: the first months, with little
     // money in, moved very differently and the time-weighted figure counts
     // them as fully as the rest. Less often the daily history misses a flow.
+    // So past 5 points the note names that instead of crediting timing.
     if (Math.abs(gap) > 5) {
-        text += ' A gap this large usually means the early months, when little money was invested, moved very differently from later ones: the time-weighted figure counts those months as fully as the rest. It can also mean the daily history misses a deposit or transfer.';
+        text += '. A gap this large usually means the early months, when little money was invested, moved very differently from later ones: the time-weighted figure counts those months as fully as the rest. It can also mean the daily history misses a deposit or transfer.';
+    } else {
+        const why = gap > 0
+            ? 'more of your money was invested during the periods that went up'
+            : 'more of your money arrived just before periods that went down';
+        text += `: ${why}.`;
+    }
+    if ((irr >= 0) !== (twr >= 0)) {
+        text += ' That is why one is positive and the other negative.';
     }
     return text;
 }

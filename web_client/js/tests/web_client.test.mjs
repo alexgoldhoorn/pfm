@@ -1092,3 +1092,11 @@ test("groupActionItemsBySeverity: fixed order, keeps item order, drops empty", (
     assert.deepEqual([...g.map(x => x.severity)], ["high", "low", "info"]);
     assert.deepEqual([...g[1].items.map(i => i.id)], ["1", "3"]);
 });
+
+test("performanceTimingNote: past 5 points it names the early base, not timing", () => {
+    const c = loadAppIntoContext();
+    const t = c.performanceTimingNote({ money_weighted_irr_pct: 8.8, annualised_twr_pct: -7.6 });
+    assert.match(t, /early months, when little money was invested/);
+    assert.doesNotMatch(t, /during the periods that went up/);
+    assert.match(t, /one is positive and the other negative/);
+});
