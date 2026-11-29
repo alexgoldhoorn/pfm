@@ -92,14 +92,16 @@ async function loadNetworthPage() {
     try {
         const d = await window.apiClient.getNetworth();
         _renderBankAccounts(d.bank_accounts || []);
-        const items = (d.items || []).slice()
+        // Rows waiting for Undo stay out (isPendingDelete, pfm_core.js).
+        const items = withoutPendingDeletes('networth-item', d.items || [])
             .sort((a, b) => (a.is_liability ? 1 : 0) - (b.is_liability ? 1 : 0));
+        window._nwItems = items;
         if (!items.length) {
             body.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">No off-brokerage items yet. Add cash, property, a mortgage… with <em>Add asset or liability</em>.</td></tr>';
         } else {
             body.innerHTML = items.map(nwItemRowHtml).join('');
         }
-        _renderDeposits(d.deposits || []);
+        _renderDeposits(withoutPendingDeletes('deposit', d.deposits || []));
         const cf = await _loadCashflow();
         _loadActualSpendingComparison();
         _renderChecklist(d, cf, d.bank_accounts || []);
@@ -1176,7 +1178,7 @@ function _fillIncomeForm(inc) {
 }
 
 function _renderIncomes(incomes) {
-    _rtIncomes = incomes || [];
+    _rtIncomes = withoutPendingDeletes('retirement-income', incomes || []);
     const body = document.getElementById('nwIncomesBody');
     const quick = document.getElementById('nwIncomeQuick');
     if (!body) return;
@@ -1259,6 +1261,8 @@ function _wireRetirement() {
             const incId = t.dataset.incDel;
             deferredDeleteRow(t, {
                 label: inc && inc.name ? `income "${inc.name}"` : 'income',
+                kind: 'retirement-income',
+                key: incId,
                 commit: () => window.apiClient.deleteRetirementIncome(incId),
                 onCommitted: () => loadRetirementCard(),
             });
@@ -1479,9 +1483,14 @@ async function _detectLoanFromBank() {
     } catch (err) { status.className = 'small text-danger'; status.textContent = err.message; }
 }
 
-function _renderValuations(rows, portfolios) {
+function _renderValuations(allRows, portfolios) {
     const tbody = document.getElementById('nwValuationsBody');
     if (!tbody) return;
+    // A valuation is one per account: its key is the portfolio id.
+    const rows = withoutPendingDeletes('valuation', allRows, v => v.portfolio_id);
+    window._nwValuations = rows;
+    window._nwValuationNames = {};
+    (portfolios || []).forEach(p => { window._nwValuationNames[p.id] = p.name; });
     if (!rows.length) {
         tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No account valuations yet.</td></tr>';
         return;
@@ -1522,13 +1531,17 @@ window.refreshValuations = async function () {
         const failed = (res || []).filter(r => !r.ok);
         if (failed.length) notify('Refreshed with errors: ' + failed.map(r => `portfolio ${r.portfolio_id}: ${r.error}`).join('; '));
         else notify(`Refreshed ${(res || []).length} ${pluralWord((res || []).length, 'account')}.`, 'success');
-    } catch (err) { notify('Error: ' + err.message); }
+    } catch (err) { notify('Error: ' + errText(err)); }
     loadNetworthPage();
 };
 
 window.confirmDeleteValuation = function (pid, btn) {
+    const v = (window._nwValuations || []).find(r => String(r.portfolio_id) === String(pid));
+    const name = (window._nwValuationNames || {})[pid];
     deferredDeleteRow(btn, {
-        label: 'account valuation',
+        label: undoLabel(name ? `valuation of ${name}` : 'account valuation', [v ? Fmt.money(v.value, v.currency || 'EUR', 0) : '']),
+        kind: 'valuation',
+        key: pid,
         commit: () => window.apiClient.deleteValuation(pid),
         onCommitted: () => loadNetworthPage(),
     });
@@ -1650,8 +1663,11 @@ window.editManualAssetFromSheet = function (id) {
 };
 
 window.confirmDeleteManualAsset = function (id, btn) {
+    const it = (window._nwItems || []).find(r => String(r.id) === String(id));
     deferredDeleteRow(btn, {
-        label: 'net worth item',
+        label: it ? undoLabel(`"${it.name}"`, [Fmt.money(it.amount, it.currency || 'EUR', 0)]) : 'net worth item',
+        kind: 'networth-item',
+        key: id,
         commit: () => window.apiClient.deleteManualAsset(id),
         onCommitted: () => loadNetworthPage(),
     });
@@ -1684,7 +1700,7 @@ window.editManualAssetAmount = function (id) {
             await window.apiClient.updateManualAsset(id, { amount: newAmount });
             if (window.showToast) window.showToast('Balance updated.', 'success');
         } catch (err) {
-            notify('Error: ' + err.message);
+            notify('Error: ' + errText(err));
         }
         loadNetworthPage();
     };
@@ -1697,6 +1713,7 @@ window.editManualAssetAmount = function (id) {
 
 function _renderDeposits(deposits) {
     const tbody = document.getElementById('nwDepositsBody');
+    window._nwDeposits = deposits || [];
     if (!tbody) return;
     if (!deposits.length) {
         tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3">No fixed deposits yet.</td></tr>';
@@ -1864,11 +1881,13 @@ async function _loadCashflow() {
         if (el('cfNet')) el('cfNet').innerHTML = eur(d.net_monthly_eur);
         const card = el('cfNetCard');
         if (card) card.dataset.tone = d.net_monthly_eur >= 0 ? 'pos' : 'neg';
-        if (!d.items.length) {
+        const cfItems = withoutPendingDeletes('cashflow', d.items || []);
+        window._cfItems = cfItems;
+        if (!cfItems.length) {
             body.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">No entries yet. Add income and expenses below.</td></tr>';
             return d;
         }
-        body.innerHTML = d.items.map(cfItemRowHtml).join('');
+        body.innerHTML = cfItems.map(cfItemRowHtml).join('');
         return d;
     } catch (err) {
         body.innerHTML = cardErrorRowHtml('the cash flow', err, () => _loadCashflow(), 5);
@@ -1922,16 +1941,22 @@ function _wireCashflowForm() {
 }
 
 window.confirmDeleteCashflow = function (id, btn) {
+    const it = (window._cfItems || []).find(r => String(r.id) === String(id));
     deferredDeleteRow(btn, {
-        label: 'cash-flow entry',
+        label: it ? undoLabel(`cash-flow entry "${it.label}"`, [Fmt.money(it.amount, it.currency || 'EUR', 0)]) : 'cash-flow entry',
+        kind: 'cashflow',
+        key: id,
         commit: () => window.apiClient.deleteCashflowEntry(id),
         onCommitted: () => loadNetworthPage(),
     });
 };
 
 window.confirmDeleteDeposit = function (id, btn) {
+    const dep = (window._nwDeposits || []).find(r => String(r.id) === String(id));
     deferredDeleteRow(btn, {
-        label: 'fixed deposit',
+        label: dep ? undoLabel(`fixed deposit "${dep.name}"`, [Fmt.money(dep.principal, dep.currency || 'EUR', 0)]) : 'fixed deposit',
+        kind: 'deposit',
+        key: id,
         commit: () => window.apiClient.deleteDeposit(id),
         onCommitted: () => loadNetworthPage(),
     });
@@ -2687,7 +2712,7 @@ function _wireBackfillButton() {
             }
             loadAnalyticsNetworth();
         } catch (e) {
-            notify('Backfill failed: ' + e.message);
+            notify('Backfill failed: ' + errText(e));
         } finally {
             btn.disabled = false;
             btn.innerHTML = orig;
@@ -4963,8 +4988,8 @@ async function loadWatchlist() {
             </td>
         </tr>`;
     try {
-        const items = await window.apiClient.getWatchlist();
-        if (!Array.isArray(items) || items.length === 0) {
+        const items = withoutPendingDeletes('watchlist', await window.apiClient.getWatchlist(), w => w.symbol);
+        if (items.length === 0) {
             _watchlistRows = [];
             tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">Your watchlist is empty. Add a symbol above to start tracking it.</td></tr>';
             return;
@@ -5049,6 +5074,8 @@ async function loadWatchlist() {
 window.deleteWatchlistRow = function(symbol, btn) {
     deferredDeleteRow(btn, {
         label: `${symbol} from the watchlist`,
+        kind: 'watchlist',
+        key: symbol,
         commit: () => window.apiClient.deleteWatchlist(symbol),
         onCommitted: () => loadWatchlist(),
     });
@@ -5643,7 +5670,7 @@ let _lmPeriods = [];
 
 function _lmRenderPeriods(ov) {
     const $ = id => document.getElementById(id);
-    _lmPeriods = ov.rate_periods || [];
+    _lmPeriods = withoutPendingDeletes('rate-period', ov.rate_periods || []);
     $('lmRateHistoryHelp').setAttribute('title', (window.METRIC_HELP || {}).loanRateHistory || '');
     $('lmPeriodsBody').innerHTML = loanPeriodsHtml(_lmPeriods);
     $('lmPaidToDate').innerHTML = loanPaidToDateHtml(ov.summary);
@@ -5696,8 +5723,11 @@ async function _lmSavePeriod(e) {
 // Undo toast instead of a confirmation; btn is the row's delete button.
 function _lmDeletePeriod(id, btn) {
     const loanId = _lmLoanId;
+    const p = (_lmPeriods || []).find(r => String(r.id) === String(id));
     deferredDeleteRow(btn, {
-        label: 'rate period',
+        label: p ? `rate period from ${Fmt.date(p.from_date)} (${Fmt.num(p.annual_rate_pct, 3, 3)}%)` : 'rate period',
+        kind: 'rate-period',
+        key: id,
         commit: () => window.apiClient.deleteLoanRatePeriod(loanId, id),
         onCommitted: () => _lmLoadOverview(),
     });

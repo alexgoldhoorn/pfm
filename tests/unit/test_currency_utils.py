@@ -80,3 +80,38 @@ def test_optional_amounts_stay_none_for_gbx():
             None,
             "GBP",
         )
+
+
+def test_slow_lookup_times_out_and_backs_off(monkeypatch):
+    """A Yahoo that does not answer holds an import preview up once, briefly."""
+    import threading
+
+    currency_utils._GBX_CACHE.clear()
+    monkeypatch.setattr(currency_utils, "_gbx_backoff_until", 0.0)
+    monkeypatch.setattr(currency_utils, "GBX_LOOKUP_TIMEOUT_S", 0.05)
+    release = threading.Event()
+    calls = []
+
+    def _slow(key):
+        calls.append(key)
+        release.wait(2)
+        return "GBp"
+
+    monkeypatch.setattr(currency_utils, "_yahoo_currency", _slow)
+    try:
+        assert is_gbx("GB0000000003") is False
+        # within the back-off nothing is sent at all
+        assert is_gbx("GB0000000004") is False
+        assert calls == ["GB0000000003"]
+        # a timeout is not cached
+        assert "GB0000000003" not in currency_utils._GBX_CACHE
+    finally:
+        release.set()
+
+
+def test_lookup_sends_only_the_symbol():
+    currency_utils._GBX_CACHE.clear()
+    currency_utils._gbx_backoff_until = 0.0
+    with patch("yfinance.Ticker", return_value=_mock_ticker("USD")) as ticker:
+        assert is_gbx("exco") is False
+    ticker.assert_called_once_with("EXCO")

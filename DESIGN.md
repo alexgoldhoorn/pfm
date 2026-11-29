@@ -886,6 +886,14 @@ line above the blocks says "N sections didn't load · Retry all".
   brings the row back with a danger toast that says so. A confirmation
   dialog is kept for deletes at scale (several rows, a portfolio, a budget
   with its lines, a restore).
+  **The label names the row**, never only its kind: "Deleted buy EXCO
+  (05/01/2026, €1,000)", "Deleted cash-flow entry "Rent" (€900)", "Deleted
+  rate period from 01/01/2025 (3.250%)" (`undoLabel(thing, details)`), so two
+  Undo buttons on screen never read the same. An inline edit saved on blur
+  (a Spending category, a budget amount) uses the same toast with a pencil
+  icon: "<what changed> · Undo", and Undo writes the previous value back.
+  An import is undone from its result dialog ("Undo import", outline danger,
+  then a confirmation naming the counts), not from a toast.
 
 ### Inputs
 
@@ -990,7 +998,11 @@ edge, avatars are hidden and the composer is one row. The chat has its own
   always reads the same (`pfmStatusReason`; the API client's errors keep their
   status through `pfmHttpError`). After Try again, focus goes back into the
   card: its new Try again when it failed again, else its heading. A card never hides
-  itself or shows its empty state because a call failed. Messages to the user
+  itself or shows its empty state because a call failed. The same reasons
+  (`errText`) go into every error toast and status line outside the forms;
+  an AI call that cannot reach the model reads "The AI service isn't
+  reachable right now. Nothing was changed." and stays an error, never an
+  empty answer or a Python trace. Messages to the user
   are toasts; persistent conditions are Bootstrap alerts (warning is the most
   used).
 - **Incomplete figure:** a figure added up from several sources with one of

@@ -813,6 +813,7 @@ function createPageManager() {
                 // Each row carries filter metadata alongside its HTML.
                 const rows = [];
                 transactions.forEach(tx => rows.push({
+                    id: tx.id,
                     date: tx.transaction_date,
                     txType: tx.transaction_type || '',
                     sym: (tx.symbol || '').toLowerCase(),
@@ -856,6 +857,7 @@ function createPageManager() {
                 bookings.forEach(b => {
                     const isDep = b.action === 'Deposit';
                     rows.push({
+                        id: b.id,
                         date: b.date,
                         txType: '',
                         sym: '',
@@ -955,6 +957,10 @@ function createPageManager() {
             const assetVal = (document.getElementById('txAssetFilter')?.value || '').trim().toLowerCase();
 
             const filtered = this._txAllRows.filter(r => {
+                // A row waiting for Undo stays out of every re-render
+                // (isPendingDelete, pfm_core.js): a filter change must not
+                // bring it back and invite a second DELETE.
+                if (isPendingDelete(r.isBooking ? 'booking' : 'transaction', r.id)) return false;
                 if (typeVal) {
                     // Cash bookings carry their action (Deposit/Withdrawal) in
                     // transaction_type; trades use txType (buy/sell/...).

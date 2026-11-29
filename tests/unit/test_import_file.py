@@ -96,7 +96,12 @@ def test_generic_csv_is_detected_and_saved(tmp_path):
 
     r = _post(client, pid, GENERIC)
     assert r.status_code == 200, r.text
-    assert r.json() == {
+    body = r.json()
+    # the "Undo import" batch (tests/unit/test_import_undo.py)
+    undo = body.pop("undo")
+    assert undo["kind"] == "broker"
+    assert undo["counts"]["transactions"] == 3
+    assert body == {
         "portfolio_id": pid,
         "portfolio_name": "Example Broker",
         "format": "generic",

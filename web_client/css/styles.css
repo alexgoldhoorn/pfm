@@ -2330,6 +2330,7 @@ span.pfm-card-error { font-size: inherit; }
    from padding on the inline link, so the line does not grow. */
 #dashGoalsArea a { padding-block: .3rem; }
 
+
 /* === Round 9, forms: number fields, inline errors, saves =================
    Money, quantity, price and percent fields are text fields with a decimal
    keypad (data-pfm-num); figures are tabular so columns of them line up.
@@ -2358,3 +2359,16 @@ input[data-pfm-num] { font-variant-numeric: tabular-nums; }
     background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); font-size: .875rem;
 }
 .pfm-discard-bar > span { margin-right: auto; }
+
+
+/* === Round 9, flows: import preview on a phone, Undo import ==============
+   The broker import preview (.pfm-import-preview, a .pfm-cardtable) turns
+   each row into a card below 576px instead of scrolling sideways: the tick
+   box on the left, asset / date / type in the middle, quantity, price and
+   fees on the right. Dates never wrap. */
+.pfm-import-preview .pfm-date { white-space: nowrap; }
+@media (max-width: 575.98px) {
+    .pfm-import-preview { --pfm-m-cols: auto minmax(0, 1fr) auto; }
+    .pfm-import-preview .symbol-edit { width: 100% !important; max-width: 12rem; }
+    .pfm-import-preview .pfm-m-c3 { white-space: nowrap; }
+}
