@@ -667,6 +667,56 @@ of `styles.css`).
   test (`command_palette.test.mjs`) fails when a `g` key is missing there, when
   a sidebar page is missing from `PFM_PAGES`, or when two pages share a letter.
 
+## Design-system consolidation (2026-11-29)
+
+Cleanup of the inconsistencies `DESIGN.md` listed; the visible result is the
+same apart from the fixes below.
+
+- **One semantic set:** `--pfm-pos` / `--pfm-neg` / `--pfm-warn` (styles.css,
+  "Semantic colour") are the only good / bad / caution colours for text and
+  marks. `--viz-good` / `--viz-bad` / `--viz-ok` are aliases (chart code keeps
+  its names); `.pfm-metric-*` rating words and `.pfm-stat-*` values use the
+  set directly. Tinted chips keep Bootstrap's subtle triplets. The legacy
+  `--primary-color`, `--success-color`, `--info-color`, `--warning-color`,
+  `--danger-color` are gone.
+- **One focus ring:** `--pfm-focus` (the theme's link blue), 2px, 2px offset,
+  for links, buttons, tabs, `.btn-close`, form controls, `[tabindex]` (legend
+  rows, chart SVGs) and dropdown items. Form controls drop Bootstrap's glow
+  (under 3:1) and keep a focus-coloured border on any focus.
+- **Two blues:** the primary family is for action and selection, `--viz-1`
+  for data (DESIGN.md, The Two Blues Rule). The Analytics and Wealth Simulator
+  header legends use `--viz-*` with the same dash pattern as the series they
+  label (`--viz-1` value, `--viz-cost` invested, `--viz-8` mortgage, a
+  `--viz-1` band).
+- **Loaded scenario** (`.fc-scn-active`): primary subtle tint, a "Loaded" tag
+  and `aria-current`, no left stripe.
+- **Toasts:** `notify()` emits `pfm-toast-<level>`; success, warning and danger
+  headers take that level's subtle triplet (Bootstrap `--bs-toast-header-*`
+  variables), the icon follows the header text.
+- **Reduced motion** also stops the page fade-in, the chat typing bounce, the
+  outline-button hover rise and the chat thread's smooth scroll. Script scrolls
+  pass `behavior: pfmScrollBehavior()` (pfm_core.js), never a literal
+  `'smooth'`.
+- **Status tags** are sentence case ("Yearly", "Carry over", "Not budgeted",
+  "One-off", "Money in"). Status and meaning tags are chips (see the rule in
+  Rules summary): Action Items severity (`ACTIONITEMS_SEVERITY_BADGE`,
+  `actionItemSeverityLabel`), research verdicts (`researchVerdictChip`,
+  `researchVerdictLabel`), `GOAL_STATUS`, `WEALTH_TRACKING_STATUS`, the
+  watchlist type (swatch + `vizTypeLabel`) and "Buy zone". What is left is
+  listed in DESIGN.md, Chips and tags.
+- **Theme colour:** `meta theme-color` is the neutral top bar (`#ffffff` /
+  `#16191d`, one tag per `prefers-color-scheme`), and `applyTheme()` rewrites
+  both to the app's chosen theme; `manifest.json` `theme_color` is `#212529`.
+  `sw.js` caches nothing, so there is no cache version to bump.
+- **Removed as unused** (grep of `index.html` and every JS file): the
+  `.badge-*` asset/transaction badges, `.currency`, `.donut-total`,
+  `.navbar*`, `.card.bg-* .card-title`, `.loading`, the `#dashReturnPeriod
+  option` rule, the Segoe UI body font, the dark `--light-color`, the overridden
+  KPI font sizes and `_dashTypeBadge` (pfm_pages.js).
+- **Fixed:** the `@media (min-width: 1800px)` block before the command palette
+  CSS was never closed, so the palette, `.pfm-kbd` and the sidebar Search
+  trigger were only styled from 1800px.
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this
@@ -714,7 +764,21 @@ Full reference (dashboard layout, chart helpers, page-by-page wiring):
 - Dark mode: coloured text uses the text-emphasis tints (see "Large screens,
   contrast and targets"), never the brand colour on the dark surface.
 - KPI tiles: `.kpi-card` plus `dataset.tone`; never a coloured card background.
-  No coloured `border-left` accents on cards or list rows.
+  No coloured `border-left` accents on cards or list rows; a selected row is
+  the primary subtle tint plus a word.
+- Good / bad / caution: `--pfm-pos` / `--pfm-neg` / `--pfm-warn` (or their
+  `--viz-good/-bad/-ok` aliases in chart code); never a raw hex or Bootstrap's
+  saturated success/danger for text or marks.
+- Blues: the primary family (`--bs-primary`, link colour, `--pfm-focus`) for
+  action, focus and selection; `--viz-1` for data. Not the other way round.
+- Chips vs badges: a status or meaning tag is `badge pfm-chip pfm-tag`
+  (+ `pfm-chip-good` / `-bad` / `-warn` when the word is one), sentence case; a
+  count may be `badge rounded-pill pfm-chip`. No saturated `bg-*` /
+  `text-bg-*` badge for a status.
+- Focus: the shared `:focus-visible` ring (`--pfm-focus`, 2px, 2px offset);
+  don't add a per-component ring colour or a glow.
+- Motion: anything that moves stops under `prefers-reduced-motion`; script
+  scrolls use `pfmScrollBehavior()`.
 - Icon-only buttons need a `title` (it becomes the `aria-label`); tap targets
   at least 24px.
 - Installed app (PWA): `manifest.json` shortcuts open `/?page=<name>`; a shared

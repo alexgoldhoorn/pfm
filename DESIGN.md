@@ -17,8 +17,10 @@ colors:
   control-text-dark: "#adb5bd"
   pfm-pos: "#146c43"
   pfm-neg: "#b02a37"
+  pfm-warn: "#b45309"
   pfm-pos-dark: "#75b798"
   pfm-neg-dark: "#ea868f"
+  pfm-warn-dark: "#fbbf24"
   viz-1: "#2a78d6"
   viz-2: "#eb6834"
   viz-3: "#1baf7a"
@@ -30,8 +32,8 @@ colors:
   viz-neutral: "#8a94a3"
   viz-other: "#b8bec7"
   viz-cost: "#8a94a3"
-  viz-good: "#15803d"
-  viz-bad: "#dc2626"
+  viz-good: "#146c43"
+  viz-bad: "#b02a37"
   viz-ok: "#b45309"
   viz-1-dark: "#3987e5"
   viz-2-dark: "#d95926"
@@ -44,8 +46,8 @@ colors:
   viz-neutral-dark: "#7d8793"
   viz-other-dark: "#5b636e"
   viz-cost-dark: "#9aa4b1"
-  viz-good-dark: "#22c55e"
-  viz-bad-dark: "#f87171"
+  viz-good-dark: "#75b798"
+  viz-bad-dark: "#ea868f"
   viz-ok-dark: "#fbbf24"
   success: "#198754"
   info: "#0dcaf0"
@@ -152,7 +154,8 @@ components:
 > the visitor uses to complete tasks).
 >
 > The project defines custom properties only for colour (`--viz-*`,
-> `--pfm-pos`, `--pfm-neg`, the chat panel's `--chat-*`) and for a few
+> `--pfm-pos`, `--pfm-neg`, `--pfm-warn`, `--pfm-focus`, the chat panel's
+> `--chat-*`) and for a few
 > per-instance knobs (`--pfm-chart-ar`, `--pfm-chart-min`, `--pfm-chart-max`,
 > `--pfm-m-cols`). There are **no radius, spacing, shadow, type-scale or motion
 > tokens**: the `rounded`, `spacing` and `typography` keys in the frontmatter
@@ -211,27 +214,28 @@ Stated plainly, so nobody mistakes it for a decision:
   KPI tile, the rated metric tile, chips and tags, the attention strip, the
   phone card rows, the chart wrapper and legend, the dashboard blocks, fold and
   wide grid, and the focus and target rules.
+- The installed app's theme colour is the neutral top bar (`#ffffff` light,
+  `#16191d` dark through `meta theme-color`, which `applyTheme()` keeps in step
+  with the app's theme setting; `#212529` in the manifest), not Bootstrap
+  blue.
 
 ### Open questions for a distinct identity
 
 Not decisions. A future identity pass would have to answer these:
 
 1. Does the product keep Bootstrap's blue as its one accent, or get a colour of
-   its own? The data-viz slot 1 blue, the link blue and the primary blue are
-   three different blues today.
-2. Should "good / bad" have one colour pair instead of several (see Colors,
-   known inconsistencies)?
-3. Does the product want a mark, a wordmark or a favicon that is more than the
-   default, and should the installed app's theme colour stay Bootstrap blue
-   while the shell itself is neutral?
-4. Should radius, spacing, elevation and the type scale become tokens, or stay
+   its own? Today the primary family (primary, link blue) is for action and
+   the data-viz slot 1 blue is for data; see The Two Blues Rule.
+2. Does the product want a mark, a wordmark or a favicon that is more than the
+   default?
+3. Should radius, spacing, elevation and the type scale become tokens, or stay
    Bootstrap defaults plus literals?
-5. Is Inter the long-term face, and should figures get a dedicated treatment
+4. Is Inter the long-term face, and should figures get a dedicated treatment
    beyond tabular numerals?
-6. Should the Bootstrap components that carry the most weight here (small
+5. Should the Bootstrap components that carry the most weight here (small
    outline button, card header, modal header, tabs) be restyled, or is stock
    Bootstrap the intended, quiet answer for an Operate surface?
-7. The North Star name and the mood words above are inferred. What does the
+6. The North Star name and the mood words above are inferred. What does the
    owner call this?
 
 ## Colors
@@ -242,23 +246,32 @@ signed money, and a separate, colour-blind-checked palette for charts.
 ### Primary
 
 - **Bootstrap Blue** (`#0d6efd`, `primary`): filled primary buttons, the
-  keyboard focus ring, the tint behind the current sidebar page, the border of
-  the lead KPI tile, page-title icons, the installed app's theme colour. It is
-  Bootstrap's default, not a brand colour.
-- **Link Blue** (`#0b5ed7`, `link`): link text and outline-primary button text
-  in the light theme. One step darker than the primary because the primary is
-  below 4.5:1 on the shell and on card headers.
+  tint behind the current sidebar page and the loaded Wealth Simulator
+  scenario, the border of the lead KPI tile, page-title icons, the user's chat
+  bubble. It is Bootstrap's default, not a brand colour.
+- **Link Blue** (`#0b5ed7`, `link`): link text, outline-primary button text
+  and the keyboard focus ring (`--pfm-focus`) in the light theme. One step
+  darker than the primary because the primary is below 4.5:1 on the shell and
+  on card headers.
 - **Link Blue, dark theme** (`#6ea8fe`, `link-dark`; hover `#9ec5fe`): links,
-  `.text-primary` and outline-primary text on dark surfaces.
+  `.text-primary`, outline-primary text and the focus ring on dark surfaces
+  (the primary is 3.4:1 there).
 
 ### Secondary
 
-- **Gain Green** (`#146c43` light, `#75b798` dark; `--pfm-pos`) and
-  **Loss Red** (`#b02a37` light, `#ea868f` dark; `--pfm-neg`): the signed-figure
-  pair. Used for the value in a KPI tile whose tone is positive or negative,
-  gain/loss text (`.text-success` / `.text-danger` are remapped to this pair),
-  money coming in on Spending, the over-plan segment of a budget bar, and the
-  good/bad figures in result dialogs.
+- **Gain Green** (`#146c43` light, `#75b798` dark; `--pfm-pos`),
+  **Loss Red** (`#b02a37` light, `#ea868f` dark; `--pfm-neg`) and **Caution
+  Amber** (`#b45309` light, `#fbbf24` dark; `--pfm-warn`): the one semantic
+  set for good, bad and caution. Used for the value in a KPI tile whose tone is
+  positive or negative, gain/loss text (`.text-success` / `.text-danger` are
+  remapped to this pair in the light theme), money coming in on Spending, the
+  over-plan segment of a budget bar, rating words in metric tiles, the stats in
+  result dialogs, and chart marks that mean good or bad (`--viz-good`,
+  `--viz-bad` and `--viz-ok` are aliases of these three). Text is at least
+  4.8:1 on the light shell and 6.1:1 on the dark surface.
+- **Tinted chips** take the same hues from Bootstrap's subtle background,
+  border and text-emphasis triplets (`success`, `danger`, `warning`), because
+  a chip is a tinted surface, not text on the page.
 
 ### Tertiary
 
@@ -272,15 +285,20 @@ validated for colour-vision-deficiency separation on its surface.
 | `--viz-3` | `#1baf7a` | `#199e70` | Mutual fund; "flexible" spending tier |
 | `--viz-4` | `#eda100` | `#c98500` | Bond; "optional" spending tier |
 | `--viz-5` | `#e87ba4` | `#d55181` | Commodity |
-| `--viz-6` | `#008300` | `#008300` | Index fund |
+| `--viz-6` | `#008300` | `#008300` | Index fund (3.1:1 on the dark card, 4.9:1 on white: passes 3:1 for a graphic in both, so one value serves) |
 | `--viz-7` | `#4a3aa7` | `#9085e9` | Crypto |
 | `--viz-8` | `#e34948` | `#e66767` | P2P |
-| `--viz-neutral` | `#8a94a3` | `#7d8793` | Cash; totals; the within-plan part of a budget bar; "unclassified" |
+| `--viz-neutral` | `#8a94a3` | `#7d8793` | A neutral *fill*: cash; totals; the within-plan part of a budget bar; "unclassified" |
 | `--viz-other` | `#b8bec7` | `#5b636e` | The folded "Other" slice; any unknown type |
-| `--viz-cost` | `#8a94a3` | `#9aa4b1` | Cost-basis / invested reference line |
-| `--viz-good` | `#15803d` | `#22c55e` | Rating word "good"; an up step in a waterfall |
-| `--viz-bad` | `#dc2626` | `#f87171` | Rating word "bad"; a down step in a waterfall |
-| `--viz-ok` | `#b45309` | `#fbbf24` | Rating word "ok" |
+| `--viz-cost` | `#8a94a3` | `#9aa4b1` | A neutral *reference line*: cost basis / invested, loans on the balance chart (dashed, 1.5px) |
+| `--viz-good` | = `--pfm-pos` | = `--pfm-pos` | Buy markers, an up step in a waterfall, a paid-off marker |
+| `--viz-bad` | = `--pfm-neg` | = `--pfm-neg` | Sell markers, a down step, the over-plan bar, liabilities |
+| `--viz-ok` | = `--pfm-warn` | = `--pfm-warn` | Caution marks |
+
+`--viz-neutral` and `--viz-cost` share a value in the light theme but are not
+the same token: a large grey fill and a thin dashed line need different steps
+on the dark surface (the fill is darker so it does not glare, the line is
+lighter so it stays above 3:1). Keep using the one that matches the mark.
 
 Chart axes, gridlines and labels have no colour of their own: they are
 `currentColor` at 0.12 (grid), 0.3 (axis) and 0.65 (label) opacity, so they
@@ -308,9 +326,10 @@ follow the theme.
   borders, its tertiary background for hover rows, the attention strip and stat
   chips, its secondary background for neutral chips and empty bar tracks.
 - **Bootstrap status colours** (`#198754` success, `#0dcaf0` info, `#ffc107`
-  warning, `#dc3545` danger): toast and dialog icons, alerts, badges. Status
-  *text* in chips uses Bootstrap's subtle background, border and text-emphasis
-  triplets instead of these raw values.
+  warning, `#dc3545` danger): dialog icons, alerts and the stock badges that
+  are left (see Chips and tags). Status *text* in chips and toast headers uses
+  Bootstrap's subtle background, border and text-emphasis triplets instead of
+  these raw values.
 
 ### Named Rules
 
@@ -334,6 +353,12 @@ Bootstrap's text-emphasis tints, never the brand colour on the dark surface. A
 new coloured text class needs a dark-theme value before it ships. White text
 on the info cyan is not allowed: `.badge.bg-info` gets black text.
 
+**The Two Blues Rule.** The primary family (`--bs-primary`, the theme's link
+colour, `--pfm-focus`) means "you can act here": buttons, links, the focus
+ring, the current page. `--viz-1` means "this is data": the default series,
+weight bars, the ETF slice. Never draw a chart mark in the primary, and never
+use `--viz-1` for a control, a focus ring or a selection state.
+
 **The Red Is For Problems Rule.** On Budget and Spending, red means past plan
 or a real problem, amber means a pace heading past its limit, and green is used
 only where it adds information (income, money in). An ordinary expense keeps
@@ -343,13 +368,10 @@ the body colour.
 
 Recorded here because the code has them; none is a rule.
 
-- "Good" exists as `--pfm-pos`, as `--viz-good` and as Bootstrap's success
-  triplet; "bad" likewise. Result-dialog stats use the first, rated metric
-  tiles the second, chips the third.
-- The focus ring is the primary blue on controls and `--viz-1` on charts and
-  legend rows.
-- `--viz-neutral` and `--viz-cost` are the same value in the light theme and
-  different values in the dark theme.
+- Stock saturated badges are still used for some statuses (see Chips and
+  tags, "left to convert").
+- The chat panel keeps its own `--chat-*` surface greys instead of
+  Bootstrap's tertiary and secondary backgrounds.
 
 ## Typography
 
@@ -481,8 +503,9 @@ casts a real shadow.
 **The Motion Is Feedback Rule.** Motion is limited to short state transitions
 (0.12s to 0.15s on hover fills, chevrons and donut dimming) and a 0.3s fade-in
 when a page is shown. Chart.js animation is switched off globally. Under
-`prefers-reduced-motion` the hover and chevron transitions and smooth page
-scrolling stop.
+`prefers-reduced-motion` the transitions, the page fade-in, the chat typing
+bounce, the button hover rise, the command palette entrance and smooth
+scrolling all stop; script scrolls ask `pfmScrollBehavior()`.
 
 ## Shapes
 
@@ -510,9 +533,8 @@ the rows of a facts list.
 **The No Side Stripe Rule.** No coloured `border-left` accent on a card, tile,
 alert or list row. State is shown with a word, a tag or a swatch dot.
 
-One exception is still in the code: the saved scenario currently loaded in the
-Wealth Simulator is marked with a 3px slot-1 left border. It predates the rule
-and is not a pattern to copy.
+A selected row (the scenario loaded in the Wealth Simulator) is marked the way
+the current sidebar page is: the primary subtle tint, plus a word ("Loaded").
 
 ## Components
 
@@ -531,8 +553,8 @@ Stock Bootstrap, used in a narrow way.
   24px by 24px hit area.
 - **Sizes:** small is the norm, the large size is not used.
 - **Hover / Focus:** outline-primary and outline-secondary buttons rise 1px on
-  hover. Focus is the shared
-  ring (see Accessibility).
+  hover (not under reduced motion). Focus is the shared ring (see
+  Accessibility).
 
 ### KPI tile (signature)
 
@@ -579,8 +601,26 @@ pairs separated by dashed hairlines, then collapsible lists capped at 220px.
   yearly, carry over, transfer, recurring, not budgeted).
 - **Tier tag:** a tag with an 8px round swatch dot in the tier's chart colour
   and the tier name; never a coloured border.
-- **Stock Bootstrap badges** (`text-bg-*`, `bg-*`) are still used widely for
-  counts and severities.
+- **Count:** a number on its own (items folded into a group, open to-dos) is
+  `badge rounded-pill pfm-chip`.
+- **The chip rule.** A tag that carries a status or a meaning (severity, a
+  research verdict, a goal or plan status, pace, tier, an asset type) is
+  `.pfm-chip.pfm-tag`, with `-good`, `-bad` or `-warn` only when the word is
+  good, bad or a caution, and always with the word in sentence case. A
+  saturated `bg-*` / `text-bg-*` badge is not used for status. An asset type
+  is a tier-style tag: its chart colour as a dot plus `vizTypeLabel()`.
+- **Converted:** Action Items severity (High, Medium, Low; page, Dashboard
+  card and "This week"), research verdicts (Buy, Hold, Sell in the scorecard,
+  the research report and the verdict panel), goal statuses, Wealth
+  Simulator tracking status and mortgage payoff, the watchlist asset type and
+  "Buy zone".
+- **Left to convert** (stock badges still in the code): Dashboard price
+  signal and alert sections (DATA, WATCH, Buy/Sell, "stale prices"),
+  import-preview "dup" and booking-action badges, decision action, status and
+  outcome badges, caps, scorecard hit/miss, tax-loss candidates
+  ("harvestable", "2-month rule"), Google Sheets "Configured", month-close
+  states, rebalance type codes, the What's New page category badges, and the
+  Research card's held/watch badges.
 
 ### Tables and phone card rows (signature)
 
@@ -657,14 +697,15 @@ columns span the row.
   Native `alert()` and `confirm()` are not used.
 - **Toasts:** stacked top right, at most four. Header with a status icon and a
   fixed title ("Done", "Info", "Check this", "Something went wrong"), then the
-  message. They stay 4, 6, 7 and 12 seconds for success, info, warning and
-  danger.
+  message. Success, warning and danger headers take that level's subtle tint
+  and text-emphasis colour (the icon follows the text); info stays neutral.
+  They stay 4, 6, 7 and 12 seconds for success, info, warning and danger.
 
 ### Inputs
 
-Stock Bootstrap, almost always the small size. Labels are semibold. Focus is
-Bootstrap's blue border plus a soft glow (`0 0 0 0.2rem rgba(13, 110, 253,
-0.25)`), not the outline ring.
+Stock Bootstrap, almost always the small size. Labels are semibold. On focus
+the border takes the focus colour and the shared outline ring shows (the old
+soft glow was under 3:1 against the page).
 
 ### Chat
 
@@ -696,9 +737,10 @@ edge, avatars are hidden and the composer is one row. The chat has its own
 
 ### Accessibility
 
-- **Focus:** one visible ring for links, buttons, summaries, anything with a
-  `tabindex`, sidebar links: 2px solid primary, 2px offset, no glow. Charts
-  and legend rows use the same 2px ring in slot-1 blue.
+- **Focus:** one visible ring for links, buttons, tabs, summaries, form
+  controls, chart SVGs, legend rows and anything with a `tabindex`: 2px solid
+  `--pfm-focus` (the theme's link blue, `#0b5ed7` light, `#6ea8fe` dark), 2px
+  offset, no glow. Bootstrap's own focus glows are replaced, not stacked.
 - **Skip link:** first element in the page, off screen until focused, then
   0.75rem from the top left; it jumps to the main content.
 - **Live region:** a visually hidden polite status region announces the page
@@ -765,10 +807,9 @@ edge, avatars are hidden and the composer is one row. The chat has its own
   `Fmt.num()`, dates with `Fmt.date()`; they follow the owner's locale, decimal
   and date-format settings. Sentences written by the server go through
   `serverTextHtml()`.
-- **Do** write labels in plain words: "Mutual fund", "Index fund", "Large
-  charge", "Possible duplicate", "Paid another way". (Capitalisation of status
-  tags is not yet consistent: some are lower case, such as "yearly", "carry
-  over" and "not budgeted".)
+- **Do** write labels in plain words and sentence case: "Mutual fund", "Index
+  fund", "Large charge", "Possible duplicate", "Paid another way", "Yearly",
+  "Carry over", "Not budgeted", "Money in".
 - **Do** say in a confirmation what the action changes, and label the button
   with the action.
 - **Don't** build money strings by hand (a currency sign plus a number).
