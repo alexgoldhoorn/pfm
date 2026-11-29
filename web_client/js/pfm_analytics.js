@@ -25,8 +25,53 @@ const NW_STALE_DAYS = 30;
 const CF_INCOME_CATS = new Set(['salary', 'other_income']);
 const CF_CATEGORY_LABELS = {
     salary: 'Salary', other_income: 'Other income',
-    mortgage: 'Mortgage', loan: 'Loan', rest: 'Rest',
+    mortgage: 'Mortgage', loan: 'Loan', rest: 'Other expenses',
 };
+/**
+ * One row of the Manage "Assets & liabilities" table. A debt keeps the body
+ * colour: the minus says which way it counts (Red Is For Problems). On a
+ * phone (.pfm-cardtable) name and type sit left, EUR then the editable
+ * amount right, the delete button in its own column.
+ */
+function nwItemRowHtml(it) {
+    return `
+                <tr>
+                    <td class="ps-3 pfm-m-c1"><strong>${escapeForAttr(it.name)}</strong>${it.notes ? `<br><small class="text-muted">${escapeForAttr(it.notes)}</small>` : ''}${_updatedLine(it)}</td>
+                    <td class="pfm-m-c1">${pfmTag(NW_CATEGORY_LABELS[it.category] || sentenceCase(it.category))}</td>
+                    <td class="text-end pfm-m-c2 pfm-m-meta" id="nwAmtCell${it.id}" data-amount="${it.amount}" data-currency="${escapeForAttr(it.currency || 'EUR')}">
+                        <button type="button" class="nw-amt-display btn btn-link p-0 text-reset text-decoration-none" title="Update balance" onclick="window.editManualAssetAmount(${it.id})">${Fmt.money(it.amount, it.currency, 2)} <i class="bi bi-pencil-square text-muted" style="font-size:0.75em;" aria-hidden="true"></i></button>
+                    </td>
+                    <td class="text-end pfm-m-c2 pfm-m-r1">${it.is_liability ? '−' : ''}${Fmt.amt(Fmt.money(it.amount_eur, 'EUR', 0))}</td>
+                    <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete asset" aria-label="Delete asset" onclick="confirmDeleteManualAsset(${it.id})"><i class="bi bi-trash"></i></button></td>
+                </tr>`;
+}
+window.nwItemRowHtml = nwItemRowHtml;
+
+/**
+ * Open a collapsed Manage form (a Bootstrap .collapse) and run `then` once
+ * it is visible, so a focus or scroll lands on a laid-out field. Opens at
+ * once without Bootstrap; runs `then` straight away when already open.
+ */
+function nwOpenDisclosure(id, then) {
+    const el = id && document.getElementById(id);
+    let ran = false;
+    const done = () => { if (ran) return; ran = true; if (then) then(); };
+    if (!el) { done(); return; }
+    if (el.classList.contains('show')) { done(); return; }
+    if (!window.bootstrap || !bootstrap.Collapse) {
+        el.classList.add('show');
+        document.querySelectorAll(`[data-bs-target="#${id}"]`).forEach(b => b.setAttribute('aria-expanded', 'true'));
+        done();
+        return;
+    }
+    el.addEventListener('shown.bs.collapse', done, { once: true });
+    // A show() during a closing transition is ignored and never fires
+    // shown.bs.collapse; do not leave the caller waiting.
+    setTimeout(done, 600);
+    bootstrap.Collapse.getOrCreateInstance(el, { toggle: false }).show();
+}
+window.nwOpenDisclosure = nwOpenDisclosure;
+
 async function loadNetworthPage() {
     const $ = id => document.getElementById(id);
     _wireNetworthForm();
@@ -47,18 +92,9 @@ async function loadNetworthPage() {
         const items = (d.items || []).slice()
             .sort((a, b) => (a.is_liability ? 1 : 0) - (b.is_liability ? 1 : 0));
         if (!items.length) {
-            body.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">No off-brokerage items yet. Add cash, property, a mortgage… on the left.</td></tr>';
+            body.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">No off-brokerage items yet. Add cash, property, a mortgage… with <em>Add asset or liability</em>.</td></tr>';
         } else {
-            body.innerHTML = items.map(it => `
-                <tr>
-                    <td class="ps-3"><strong>${escapeForAttr(it.name)}</strong>${it.notes ? `<br><small class="text-muted">${escapeForAttr(it.notes)}</small>` : ''}${_updatedLine(it)}</td>
-                    <td>${pfmTag(NW_CATEGORY_LABELS[it.category] || sentenceCase(it.category))}</td>
-                    <td class="text-end" id="nwAmtCell${it.id}" data-amount="${it.amount}" data-currency="${escapeForAttr(it.currency || 'EUR')}">
-                        <span class="nw-amt-display" style="cursor:pointer;" title="Click to update balance" onclick="window.editManualAssetAmount(${it.id})">${Fmt.money(it.amount, it.currency, 2)} <i class="bi bi-pencil-square text-muted" style="font-size:0.75em;"></i></span>
-                    </td>
-                    <td class="text-end ${it.is_liability ? 'text-danger' : ''}">${it.is_liability ? '−' : ''}${Fmt.amt(Fmt.money(it.amount_eur, 'EUR', 0))}</td>
-                    <td class="pe-3 text-end"><button class="btn btn-sm btn-outline-danger" title="Delete asset" aria-label="Delete asset" onclick="confirmDeleteManualAsset(${it.id})"><i class="bi bi-trash"></i></button></td>
-                </tr>`).join('');
+            body.innerHTML = items.map(nwItemRowHtml).join('');
         }
         _renderDeposits(d.deposits || []);
         const cf = await _loadCashflow();
@@ -206,16 +242,16 @@ function _renderBankAccounts(accounts) {
         if (a.balance === null || a.balance === undefined) {
             return `
                 <tr>
-                    <td class="ps-3">${esc(a.name)}</td>
-                    <td class="text-end text-muted" colspan="3">No balance imported yet</td>
+                    <td class="ps-3 pfm-m-c1">${esc(a.name)}</td>
+                    <td class="text-end text-muted pfm-m-c2" colspan="3">No balance imported yet</td>
                 </tr>`;
         }
         return `
             <tr>
-                <td class="ps-3">${esc(a.name)}</td>
-                <td class="text-end">${Fmt.money(a.balance, a.currency, 2)}</td>
-                <td class="text-end">${Fmt.amt(Fmt.money(a.balance_eur, 'EUR', 0))}</td>
-                <td class="text-muted small">${Fmt.date(a.as_of)}</td>
+                <td class="ps-3 pfm-m-c1">${esc(a.name)}</td>
+                <td class="text-end pfm-m-c2 pfm-m-meta">${Fmt.money(a.balance, a.currency, 2)}</td>
+                <td class="text-end pfm-m-c2 pfm-m-r1">${Fmt.amt(Fmt.money(a.balance_eur, 'EUR', 0))}</td>
+                <td class="text-muted small pfm-m-c1" data-m-label="As of">${Fmt.date(a.as_of)}</td>
             </tr>`;
     }).join('');
 }
@@ -878,14 +914,48 @@ function _renderPlanForm(plan, categories) {
             <div class="form-check mt-md-4"><input class="form-check-input" type="checkbox" id="nwPlan_spending_includes_loan_payments" ${_rtPlan.spending_includes_loan_payments ? 'checked' : ''}>
             <label class="form-check-label small" for="nwPlan_spending_includes_loan_payments">Imported spending already includes loan payments</label></div>
         </div>
-        <div class="col-12 col-md-6">
-            <label class="form-label small mb-1" for="nwPlan_excluded_categories">Spending categories left out of the target</label>
-            <select multiple class="form-select form-select-sm" id="nwPlan_excluded_categories">
-                ${cats.map(c => `<option value="${escapeForAttr(c)}" ${excluded.has(c) ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-            </select>
-        </div>
+        <div class="col-12 col-md-6">${rtExcludedCategoriesHtml(cats, excluded)}</div>
         <div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check-lg me-1"></i>Save plan</button></div>`;
+    const summary = document.getElementById('nwPlanSummary');
+    if (summary) summary.textContent = rtPlanSummary(_rtPlan);
 }
+
+/**
+ * The "left out of the target" categories as a labelled checkbox list (a
+ * fieldset; was a raw multi-select listbox). Pure.
+ */
+function rtExcludedCategoriesHtml(cats, excluded) {
+    const ex = excluded instanceof Set ? excluded : new Set(excluded || []);
+    const list = (cats || []).length
+        ? cats.map((c, i) => `<div class="form-check"><input class="form-check-input" type="checkbox" name="nwPlanExcluded" id="nwPlanExcl${i}" value="${escapeForAttr(c)}"${ex.has(c) ? ' checked' : ''}><label class="form-check-label small" for="nwPlanExcl${i}">${esc(c)}</label></div>`).join('')
+        : '<div class="small text-muted">No spending categories yet.</div>';
+    return `<fieldset id="nwPlan_excluded_categories">
+            <legend class="form-label small mb-1">Spending categories left out of the target</legend>
+            <div class="nw-check-list">${list}</div>
+        </fieldset>`;
+}
+window.rtExcludedCategoriesHtml = rtExcludedCategoriesHtml;
+
+/** One line saying what the saved plan holds; no amounts. Pure. */
+function rtPlanSummary(plan) {
+    const p = plan || {};
+    const has = v => v !== null && v !== undefined && v !== '';
+    const parts = [];
+    if (!has(p.birth_date)) parts.push('Birth date not entered');
+    if (has(p.retirement_age)) parts.push(`retire at ${p.retirement_age}`);
+    if (has(p.horizon_age)) parts.push(`plan until ${p.horizon_age}`);
+    if (has(p.real_return_pct)) {
+        parts.push(`${Fmt.num(p.real_return_pct, 0, 2)}% real return`
+            + (has(p.pessimistic_real_return_pct) ? ` (${Fmt.num(p.pessimistic_real_return_pct, 0, 2)}% pessimistic)` : ''));
+    }
+    if (has(p.withdrawal_tax_pct)) parts.push(`${Fmt.num(p.withdrawal_tax_pct, 0, 2)}% tax on withdrawals`);
+    const n = (p.excluded_categories || []).length;
+    if (n) parts.push(`${n} spending ${n === 1 ? 'category' : 'categories'} left out`);
+    if (!parts.length) return 'No plan saved yet.';
+    const text = parts.join(' · ');
+    return text.charAt(0).toUpperCase() + text.slice(1) + '.';
+}
+window.rtPlanSummary = rtPlanSummary;
 
 // Only the fields that differ from the loaded plan.
 function _collectPlanChanges() {
@@ -906,9 +976,9 @@ function _collectPlanChanges() {
     if (chk && chk.checked !== !!_rtPlan.spending_includes_loan_payments) {
         changes.spending_includes_loan_payments = chk.checked;
     }
-    const sel = document.getElementById('nwPlan_excluded_categories');
-    if (sel) {
-        const now = Array.from(sel.selectedOptions).map(o => o.value).sort();
+    const box = document.getElementById('nwPlan_excluded_categories');
+    if (box) {
+        const now = Array.from(box.querySelectorAll('input[name="nwPlanExcluded"]:checked')).map(o => o.value).sort();
         const before = (_rtPlan.excluded_categories || []).slice().sort();
         if (now.join('\u0000') !== before.join('\u0000')) changes.excluded_categories = now;
     }
@@ -934,8 +1004,11 @@ function _fillIncomeForm(inc) {
     set('nwIncAsOf', inc.as_of);
     const idx = document.getElementById('nwIncIndexed');
     if (idx) idx.checked = inc.indexed !== false;
-    const name = document.getElementById('nwIncName');
-    if (name) name.focus();
+    // The form waits behind "Add income"; focus once it is open.
+    nwOpenDisclosure('nwIncomeWrap', () => {
+        const name = document.getElementById('nwIncName');
+        if (name) name.focus();
+    });
 }
 
 function _renderIncomes(incomes) {
@@ -946,14 +1019,15 @@ function _renderIncomes(incomes) {
     if (!_rtIncomes.length) {
         body.innerHTML = '<tr><td colspan="5" class="text-center text-muted">No retirement incomes entered.</td></tr>';
     } else {
+        // Phone (.pfm-cardtable): name and whose left, amount and ages right.
         body.innerHTML = _rtIncomes.map(i => `<tr>
-            <td>${esc(i.name)}${i.source ? `<div class="small text-muted">${esc(i.source)}</div>` : ''}</td>
-            <td>${i.owner === 'partner' ? 'Partner' : 'Me'}</td>
-            <td class="text-end">${Fmt.money(i.monthly_eur, 'EUR', 0)}</td>
-            <td class="small">${esc(i.from_age)}${i.to_age != null ? '&ndash;' + esc(i.to_age) : '+'}${i.indexed === false ? ' (not indexed)' : ''}</td>
-            <td class="text-end text-nowrap">
-                <button class="btn btn-sm btn-outline-secondary" type="button" data-inc-edit="${Number(i.id)}" title="Edit"><i class="bi bi-pencil"></i></button>
-                <button class="btn btn-sm btn-outline-danger" type="button" data-inc-del="${Number(i.id)}" title="Delete"><i class="bi bi-trash"></i></button>
+            <td class="pfm-m-c1">${esc(i.name)}${i.source ? `<div class="small text-muted">${esc(i.source)}</div>` : ''}</td>
+            <td class="pfm-m-c1 pfm-m-meta">${i.owner === 'partner' ? 'Partner' : 'Me'}</td>
+            <td class="text-end pfm-m-c2">${Fmt.money(i.monthly_eur, 'EUR', 0)}</td>
+            <td class="small pfm-m-c2" data-m-label="Ages">${esc(i.from_age)}${i.to_age != null ? '&ndash;' + esc(i.to_age) : '+'}${i.indexed === false ? ' (not indexed)' : ''}</td>
+            <td class="text-end text-nowrap pfm-m-c3 pfm-m-span2">
+                <button class="btn btn-sm btn-outline-secondary" type="button" data-inc-edit="${Number(i.id)}" title="Edit" aria-label="Edit income"><i class="bi bi-pencil"></i></button>
+                <button class="btn btn-sm btn-outline-danger" type="button" data-inc-del="${Number(i.id)}" title="Delete" aria-label="Delete income"><i class="bi bi-trash"></i></button>
             </td></tr>`).join('');
     }
     if (quick) {
@@ -1082,13 +1156,15 @@ function _renderLoans(loans) {
         tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No loans yet.</td></tr>';
         return;
     }
+    // Phone (.pfm-cardtable): name, rate and end date left; balance and
+    // monthly payment right; edit and delete in their own column.
     tbody.innerHTML = _nwLoans.map(l => `<tr>
-        <td class="ps-3">${esc(l.name)}${l.lender ? `<br><small class="text-muted">${esc(l.lender)}</small>` : ''}</td>
-        <td class="text-end">${Fmt.money(l.balance_eur, 'EUR', 0)}</td>
-        <td class="text-end">${Fmt.money(l.monthly_payment_eur, 'EUR', 0)}</td>
-        <td class="text-end">${Fmt.num(l.annual_rate_pct, 2, 2)}%</td>
-        <td>${esc(Fmt.date(l.end_date))}</td>
-        <td class="pe-3 text-end text-nowrap"><button class="btn btn-sm btn-outline-secondary me-1" title="Edit" onclick="window.editLoan(${Number(l.id)})"><i class="bi bi-pencil-square"></i></button><button class="btn btn-sm btn-outline-danger" title="Delete" onclick="window.confirmDeleteLoan(${Number(l.id)})"><i class="bi bi-trash"></i></button></td>
+        <td class="ps-3 pfm-m-c1">${esc(l.name)}${l.lender ? `<br><small class="text-muted">${esc(l.lender)}</small>` : ''}</td>
+        <td class="text-end pfm-m-c2">${Fmt.money(l.balance_eur, 'EUR', 0)}</td>
+        <td class="text-end pfm-m-c2" data-m-label="Monthly">${Fmt.money(l.monthly_payment_eur, 'EUR', 0)}</td>
+        <td class="text-end pfm-m-c1" data-m-label="Rate">${Fmt.num(l.annual_rate_pct, 2, 2)}%</td>
+        <td class="pfm-m-c1" data-m-label="Ends">${esc(Fmt.date(l.end_date))}</td>
+        <td class="pe-3 text-end text-nowrap pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-secondary me-1" title="Edit" aria-label="Edit loan" onclick="window.editLoan(${Number(l.id)})"><i class="bi bi-pencil-square"></i></button><button class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete loan" onclick="window.confirmDeleteLoan(${Number(l.id)})"><i class="bi bi-trash"></i></button></td>
     </tr>`).join('');
 }
 
@@ -1125,8 +1201,13 @@ window.editLoan = function (id) {
     });
     document.getElementById('nwLoanId').value = String(loan.id);
     document.getElementById('nwLoanSubmit').textContent = 'Save loan';
-    const form = document.getElementById('nwLoanForm');
-    if (form) form.scrollIntoView({ behavior: pfmScrollBehavior(), block: 'center' });
+    // The form waits behind "Add loan"; open it, then bring it into view.
+    nwOpenDisclosure('nwLoanFormWrap', () => {
+        const form = document.getElementById('nwLoanForm');
+        if (form) form.scrollIntoView({ behavior: pfmScrollBehavior(), block: 'center' });
+        const name = document.getElementById('nwLoanName');
+        if (name) name.focus({ preventScroll: true });
+    });
 };
 
 window.confirmDeleteLoan = async function (id) {
@@ -1200,14 +1281,16 @@ function _renderValuations(rows, portfolios) {
     }
     const names = {};
     (portfolios || []).forEach(p => { names[p.id] = p.name; });
+    // Phone (.pfm-cardtable): broker, provider and date left, value and cash
+    // right, a last error across the whole card.
     tbody.innerHTML = rows.map(v => `<tr>
-        <td class="ps-3">${esc(names[v.portfolio_id] || ('Portfolio ' + v.portfolio_id))}</td>
-        <td>${esc(v.provider)}</td>
-        <td class="text-end">${Fmt.money(v.value, v.currency || 'EUR', 0)}</td>
-        <td class="text-end">${v.cash == null ? '—' : Fmt.money(v.cash, v.currency || 'EUR', 0)}</td>
-        <td>${v.as_of ? esc(Fmt.date(v.as_of)) : '—'}</td>
-        <td class="small text-danger">${esc(v.last_error || '')}</td>
-        <td class="pe-3 text-end"><button class="btn btn-sm btn-outline-danger" title="Delete" onclick="window.confirmDeleteValuation(${Number(v.portfolio_id)})"><i class="bi bi-trash"></i></button></td>
+        <td class="ps-3 pfm-m-c1">${esc(names[v.portfolio_id] || ('Portfolio ' + v.portfolio_id))}</td>
+        <td class="pfm-m-c1 pfm-m-meta">${esc(v.provider)}</td>
+        <td class="text-end pfm-m-c2">${Fmt.money(v.value, v.currency || 'EUR', 0)}</td>
+        <td class="text-end pfm-m-c2" data-m-label="Cash">${v.cash == null ? '—' : Fmt.money(v.cash, v.currency || 'EUR', 0)}</td>
+        <td class="pfm-m-c1" data-m-label="As of">${v.as_of ? esc(Fmt.date(v.as_of)) : '—'}</td>
+        <td class="small text-danger pfm-m-full">${esc(v.last_error || '')}</td>
+        <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete valuation" onclick="window.confirmDeleteValuation(${Number(v.portfolio_id)})"><i class="bi bi-trash"></i></button></td>
     </tr>`).join('');
 }
 
@@ -1324,10 +1407,14 @@ function nwShowRetirementEdit(focusId) {
     const card = document.getElementById('nwRetirementEdit');
     if (!card) return;
     const go = () => {
-        // focus first: a focus() during the smooth scroll stops it short
         const el = (focusId && document.getElementById(focusId)) || card.querySelector('#nwPlanForm input, #nwPlanForm select');
-        if (el) el.focus({ preventScroll: true });
-        card.scrollIntoView({ block: 'start' });
+        const wrap = el && el.closest('.collapse');
+        // The plan form waits behind "Edit plan": open it before focusing.
+        nwOpenDisclosure(wrap ? wrap.id : 'nwPlanWrap', () => {
+            // focus first: a focus() during the smooth scroll stops it short
+            if (el) el.focus({ preventScroll: true });
+            card.scrollIntoView({ block: 'start' });
+        });
     };
     const tab = document.getElementById('nwTabManage');
     // Scroll once the Manage pane is shown (it fades in); at once if it is.
@@ -1410,15 +1497,17 @@ function _renderDeposits(deposits) {
         const matureBtn = d.status === 'active'
             ? `<button class="btn btn-sm btn-outline-success me-1" title="Mark deposit as matured" aria-label="Mark deposit as matured" onclick="openMatureDepositModal(${d.id}, ${d.projected_interest}, '${d.maturity_date}')"><i class="bi bi-check-circle"></i></button>`
             : '';
+        // Phone (.pfm-cardtable): name, broker, maturity and status left;
+        // principal, rate and interest right; actions in their own column.
         return `<tr>
-            <td class="ps-3"><strong>${escapeForAttr(d.name)}</strong>${d.notes ? `<br><small class="text-muted">${escapeForAttr(d.notes)}</small>` : ''}</td>
-            <td>${d.portfolio_id ? escapeForAttr(String(d.portfolio_id)) : '<span class="text-muted">—</span>'}</td>
-            <td class="text-end">${Fmt.money(d.principal, d.currency, 2)}</td>
-            <td class="text-end">${Fmt.num(d.interest_rate, 2, 2)}%</td>
-            <td>${Fmt.date(d.maturity_date)}</td>
-            <td class="text-end">${Fmt.money(d.projected_interest, d.currency, 2)}</td>
-            <td>${statusBadge}</td>
-            <td class="pe-3 text-end">${matureBtn}<button class="btn btn-sm btn-outline-danger" title="Delete deposit" aria-label="Delete deposit" onclick="confirmDeleteDeposit(${d.id})"><i class="bi bi-trash"></i></button></td>
+            <td class="ps-3 pfm-m-c1"><strong>${escapeForAttr(d.name)}</strong>${d.notes ? `<br><small class="text-muted">${escapeForAttr(d.notes)}</small>` : ''}</td>
+            <td class="pfm-m-c1" data-m-label="Broker">${d.portfolio_id ? escapeForAttr(String(d.portfolio_id)) : '<span class="text-muted">—</span>'}</td>
+            <td class="text-end pfm-m-c2">${Fmt.money(d.principal, d.currency, 2)}</td>
+            <td class="text-end pfm-m-c2" data-m-label="Rate">${Fmt.num(d.interest_rate, 2, 2)}%</td>
+            <td class="pfm-m-c1" data-m-label="Matures">${Fmt.date(d.maturity_date)}</td>
+            <td class="text-end pfm-m-c2" data-m-label="Interest">${Fmt.money(d.projected_interest, d.currency, 2)}</td>
+            <td class="pfm-m-c1">${statusBadge}</td>
+            <td class="pe-3 text-end text-nowrap pfm-m-c3 pfm-m-span2">${matureBtn}<button class="btn btn-sm btn-outline-danger" title="Delete deposit" aria-label="Delete deposit" onclick="confirmDeleteDeposit(${d.id})"><i class="bi bi-trash"></i></button></td>
         </tr>`;
     }).join('');
 }
@@ -1529,6 +1618,24 @@ function _wireDepositForm() {
     }
 }
 
+/**
+ * One Monthly Cash Flow row. Every figure keeps the body colour; the sign
+ * says the direction (+ income, − expense), so an ordinary mortgage payment
+ * is not painted as a problem. Phone layout as nwItemRowHtml.
+ */
+function cfItemRowHtml(it) {
+    const income = CF_INCOME_CATS.has(it.category);
+    return `
+            <tr>
+                <td class="ps-3 pfm-m-c1"><strong>${escapeForAttr(it.label)}</strong>${it.notes ? `<br><small class="text-muted">${escapeForAttr(it.notes)}</small>` : ''}</td>
+                <td class="pfm-m-c1">${pfmTag(CF_CATEGORY_LABELS[it.category] || sentenceCase(it.category))}</td>
+                <td class="text-end pfm-m-c2 pfm-m-meta">${Fmt.money(it.amount, it.currency, 2)}</td>
+                <td class="text-end pfm-m-c2 pfm-m-r1">${income ? '+' : '−'}${Fmt.amt(Fmt.money(it.amount_eur, 'EUR', 0))}</td>
+                <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete entry" aria-label="Delete entry" onclick="confirmDeleteCashflow(${it.id})"><i class="bi bi-trash"></i></button></td>
+            </tr>`;
+}
+window.cfItemRowHtml = cfItemRowHtml;
+
 async function _loadCashflow() {
     const body = document.getElementById('cfItemsBody');
     if (!body) return null;
@@ -1548,14 +1655,7 @@ async function _loadCashflow() {
             body.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">No entries yet. Add income and expenses below.</td></tr>';
             return d;
         }
-        body.innerHTML = d.items.map(it => `
-            <tr>
-                <td class="ps-3"><strong>${escapeForAttr(it.label)}</strong>${it.notes ? `<br><small class="text-muted">${escapeForAttr(it.notes)}</small>` : ''}</td>
-                <td>${pfmTag(CF_CATEGORY_LABELS[it.category] || sentenceCase(it.category), CF_INCOME_CATS.has(it.category) ? 'good' : '')}</td>
-                <td class="text-end">${Fmt.money(it.amount, it.currency, 2)}</td>
-                <td class="text-end ${CF_INCOME_CATS.has(it.category) ? 'text-success' : 'text-danger'}">${CF_INCOME_CATS.has(it.category) ? '' : '−'}${Fmt.amt(Fmt.money(it.amount_eur, 'EUR', 0))}</td>
-                <td class="pe-3 text-end"><button class="btn btn-sm btn-outline-danger" title="Delete entry" aria-label="Delete entry" onclick="confirmDeleteCashflow(${it.id})"><i class="bi bi-trash"></i></button></td>
-            </tr>`).join('');
+        body.innerHTML = d.items.map(cfItemRowHtml).join('');
         return d;
     } catch (err) {
         body.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-3">${esc(err.message)}</td></tr>`;
@@ -2841,15 +2941,18 @@ async function loadAnalyticsTaxReport() {
         const lotRows = lots.length ? lots.map(l => {
             const isEur = !l.currency || l.currency === 'EUR';
             const gainEur = l.gain_loss_eur != null ? l.gain_loss_eur : l.gain_loss;
+            // Phone (.pfm-cardtable): holding, sale date, quantity and days
+            // held left; the gain on the first line right, proceeds and cost
+            // under it. The currency is already in the native figures.
             return `<tr>
-                <td>${anHoldingHtml(l.name, l.symbol, true)}</td>
-                <td>${Fmt.date(l.sell_date)}</td>
-                <td class="text-end">${Fmt.num(l.quantity, 0, 4)}</td>
-                ${hasNonEur ? `<td class="text-center"><span class="badge pfm-chip pfm-tag">${esc(l.currency || 'EUR')}</span></td>` : ''}
-                <td class="text-end">${isEur ? anFmtEur2(l.proceeds) : `<span class="small">${fmtNative(l.proceeds, l.currency)}</span><div class="small text-muted">${anFmtEur2(l.proceeds_eur)}</div>`}</td>
-                <td class="text-end">${isEur ? anFmtEur2(l.cost_basis) : `<span class="small">${fmtNative(l.cost_basis, l.currency)}</span><div class="small text-muted">${anFmtEur2(l.cost_basis_eur)}</div>`}</td>
-                <td class="text-end ${{ pos: 'text-success', neg: 'text-danger' }[anSignTone(gainEur)] || ''}">${anFmtEur2(gainEur)}${!isEur ? `<div class="small">${fmtNative(l.gain_loss, l.currency)}</div>` : ''}</td>
-                <td class="text-end text-muted">${l.holding_days != null ? l.holding_days + 'd' : '—'}</td>
+                <td class="pfm-m-c1">${anHoldingHtml(l.name, l.symbol, true)}</td>
+                <td class="pfm-m-c1" data-m-label="Sold">${Fmt.date(l.sell_date)}</td>
+                <td class="text-end pfm-m-c1" data-m-label="Qty">${Fmt.num(l.quantity, 0, 4)}</td>
+                ${hasNonEur ? `<td class="text-center pfm-m-hide"><span class="badge pfm-chip pfm-tag">${esc(l.currency || 'EUR')}</span></td>` : ''}
+                <td class="text-end pfm-m-c2" data-m-label="Proceeds">${isEur ? anFmtEur2(l.proceeds) : `<span class="small">${fmtNative(l.proceeds, l.currency)}</span><div class="small text-muted">${anFmtEur2(l.proceeds_eur)}</div>`}</td>
+                <td class="text-end pfm-m-c2" data-m-label="Cost">${isEur ? anFmtEur2(l.cost_basis) : `<span class="small">${fmtNative(l.cost_basis, l.currency)}</span><div class="small text-muted">${anFmtEur2(l.cost_basis_eur)}</div>`}</td>
+                <td class="text-end pfm-m-c2 pfm-m-r1 ${{ pos: 'text-success', neg: 'text-danger' }[anSignTone(gainEur)] || ''}">${anFmtEur2(gainEur)}${!isEur ? `<div class="small">${fmtNative(l.gain_loss, l.currency)}</div>` : ''}</td>
+                <td class="text-end text-muted pfm-m-c1" data-m-label="Held">${l.holding_days != null ? l.holding_days + 'd' : '—'}</td>
             </tr>`;
         }).join('') : `<tr><td colspan="${colCount}" class="text-center text-muted small">No sales realised in ${year}.</td></tr>`;
 
@@ -2860,7 +2963,7 @@ async function loadAnalyticsTaxReport() {
                 <div class="col">${anKpiTile({ label: 'Dividends (gross, EUR)', value: anFmtEur2(d.dividends_gross_eur) })}</div>
                 <div class="col">${anKpiTile({ label: 'Withholding paid (EUR)', value: anFmtEur2((d.dividend_withholding_eur || 0) + (d.interest_withholding_eur || 0)) })}</div>
             </div>
-            <div class="table-responsive"><table class="table table-sm table-hover mb-2 pfm-tax-table">
+            <div class="table-responsive"><table class="table table-sm table-hover mb-2 pfm-tax-table pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto;">
                 <thead><tr><th>Holding</th><th>Sold</th><th class="text-end">Qty</th>${hasNonEur ? '<th>CCY</th>' : ''}<th class="text-end">Proceeds</th><th class="text-end">Cost basis</th><th class="text-end">Gain/Loss (EUR)</th><th class="text-end">Held</th></tr></thead>
                 <tbody>${lotRows}</tbody>
             </table></div>
@@ -4769,16 +4872,26 @@ function loanPaidSvg(model, W) {
 }
 window.loanPaidSvg = loanPaidSvg;
 
+/**
+ * One "Payments vs bank" row. On a phone (.pfm-cardtable) month and status
+ * sit left, the three figures stack right with their own labels.
+ */
+function loanReconRowHtml(r, scheduledLabel) {
+    const diff = r.actual_eur ? `${r.difference_eur > 0 ? '+' : r.difference_eur < 0 ? '−' : ''}${fmtEurCents(Math.abs(r.difference_eur))}` : '—';
+    return `
+        <tr><td class="pfm-m-c1">${esc(r.month)}</td><td class="text-end pfm-m-c2" data-m-label="${esc(scheduledLabel)}">${fmtEurCents(r.scheduled_eur)}</td>
+        <td class="text-end pfm-m-c2" data-m-label="Bank">${r.actual_eur ? fmtEurCents(r.actual_eur) : '—'}</td>
+        <td class="text-end pfm-m-c2" data-m-label="Difference">${diff}</td>
+        <td class="pfm-m-c1">${loanStatusBadge(r.status)}</td></tr>`;
+}
+window.loanReconRowHtml = loanReconRowHtml;
+
 /** Months before the recorded balance, compared with the rate-history payment. */
 function loanBeforeAnchorHtml(rows) {
     const recent = loanRecentRows(rows, 12);
     const differs = rows.filter(r => r.status === 'differs').length;
     return `<details class="mt-2"><summary class="small fw-semibold">Before the recorded balance (from the rate history, ${rows.length} months${differs ? `, ${differs} differ` : ''})</summary>
-        <div class="table-responsive mt-1"><table class="table table-sm mb-0"><thead><tr><th>Month</th><th class="text-end">Rate history</th><th class="text-end">Bank</th><th class="text-end">Difference</th><th>Status</th></tr></thead><tbody>${recent.map(r => `
-        <tr><td>${esc(r.month)}</td><td class="text-end">${fmtEurCents(r.scheduled_eur)}</td>
-        <td class="text-end">${r.actual_eur ? fmtEurCents(r.actual_eur) : '—'}</td>
-        <td class="text-end">${r.actual_eur ? `${r.difference_eur > 0 ? '+' : r.difference_eur < 0 ? '−' : ''}${fmtEurCents(Math.abs(r.difference_eur))}` : '—'}</td>
-        <td>${loanStatusBadge(r.status)}</td></tr>`).join('')}</tbody></table></div>
+        <div class="table-responsive mt-1"><table class="table table-sm mb-0 pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto;"><thead><tr><th>Month</th><th class="text-end">Rate history</th><th class="text-end">Bank</th><th class="text-end">Difference</th><th>Status</th></tr></thead><tbody>${recent.map(r => loanReconRowHtml(r, 'Rate history')).join('')}</tbody></table></div>
         <div class="text-muted small">Newest 12 shown. A difference usually means a period's rate or balance is a little off.</div></details>`;
 }
 window.loanBeforeAnchorHtml = loanBeforeAnchorHtml;
@@ -4788,11 +4901,7 @@ function loanReconHtml(recon) {
         return `<p class="text-muted small mb-0">${esc((recon && recon.reason) || 'No bank data to compare with.')}</p>`;
     }
     const rows = loanRecentRows(recon.rows, 12);
-    let html = !rows.length ? '<p class="text-muted small mb-0">No scheduled payment has fallen due yet.</p>' : `<div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Month</th><th class="text-end">Scheduled</th><th class="text-end">Bank</th><th class="text-end">Difference</th><th>Status</th></tr></thead><tbody>${rows.map(r => `
-        <tr><td>${esc(r.month)}</td><td class="text-end">${fmtEurCents(r.scheduled_eur)}</td>
-        <td class="text-end">${r.actual_eur ? fmtEurCents(r.actual_eur) : '—'}</td>
-        <td class="text-end">${r.actual_eur ? `${r.difference_eur > 0 ? '+' : r.difference_eur < 0 ? '−' : ''}${fmtEurCents(Math.abs(r.difference_eur))}` : '—'}</td>
-        <td>${loanStatusBadge(r.status)}</td></tr>`).join('')}</tbody></table></div>`;
+    let html = !rows.length ? '<p class="text-muted small mb-0">No scheduled payment has fallen due yet.</p>' : `<div class="table-responsive"><table class="table table-sm mb-0 pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto;"><thead><tr><th>Month</th><th class="text-end">Scheduled</th><th class="text-end">Bank</th><th class="text-end">Difference</th><th>Status</th></tr></thead><tbody>${rows.map(r => loanReconRowHtml(r, 'Scheduled')).join('')}</tbody></table></div>`;
     html += `<p class="text-muted small mb-0 mt-2">Debits in the category <strong>${esc(recon.category)}</strong>${recon.data_through ? `; statements reach ${esc(Fmt.date(recon.data_through))}` : ''}.</p>`;
     const before = recon.before_anchor || [];
     const compared = before.filter(b => b.compared);
@@ -4839,7 +4948,7 @@ function loanScheduleRowsHtml(schedule, opts = {}) {
         const extra = r.history_payments_count
             ? `<div class="text-muted small">incl. ${r.history_payments_count} before the recorded balance: ${fmtEurWhole(r.history_principal_paid_eur)} principal, ${fmtEurWhole(r.history_interest_paid_eur)} interest</div>`
             : '';
-        return `<tr class="${hist ? 'table-secondary text-muted' : ''}${now ? ' fw-semibold' : ''}"${extraAttr}${now ? ' aria-current="date"' : ''}><td>${r.year}${hist ? ` ${pfmTag('History')}` : ''}${extra}</td><td class="text-end">${fmtEurWhole(r.payments_eur)}</td><td class="text-end">${fmtEurWhole(r.principal_paid_eur)}</td><td class="text-end">${fmtEurWhole(r.interest_paid_eur)}</td><td class="text-end">${fmtEurWhole(r.balance_end_eur)}</td></tr>`;
+        return `<tr class="${hist ? 'table-secondary text-muted' : ''}${now ? ' fw-semibold' : ''}"${extraAttr}${now ? ' aria-current="date"' : ''}><td class="pfm-m-c1">${r.year}${hist ? ` ${pfmTag('History')}` : ''}${extra}</td><td class="text-end pfm-m-c2" data-m-label="Paid">${fmtEurWhole(r.payments_eur)}</td><td class="text-end pfm-m-c1" data-m-label="Principal">${fmtEurWhole(r.principal_paid_eur)}</td><td class="text-end pfm-m-c2" data-m-label="Interest">${fmtEurWhole(r.interest_paid_eur)}</td><td class="text-end pfm-m-c1" data-m-label="Balance">${fmtEurWhole(r.balance_end_eur)}</td></tr>`;
     }).join('');
 }
 window.loanScheduleRowsHtml = loanScheduleRowsHtml;
@@ -4867,10 +4976,10 @@ function loanMonthlyHtml(payments, openYear) {
             const isNext = next && r.date === next.date;
             const cls = isNext ? 'table-primary' : (r.history ? 'table-secondary text-muted' : (r.paid ? '' : 'text-muted'));
             const tag = isNext ? ` ${pfmTag('Next')}` : (r.history ? ` ${pfmTag('History')}` : '');
-            return `<tr class="${cls}"><td class="text-nowrap">${esc(Fmt.date(r.date))}${tag}</td><td class="text-end">${fmtEurCents(r.payment)}</td><td class="text-end">${fmtEurCents(r.principal)}</td><td class="text-end">${fmtEurCents(r.interest)}</td><td class="text-end">${fmtEurWhole(r.balance)}</td></tr>`;
+            return `<tr class="${cls}"><td class="text-nowrap pfm-m-c1">${esc(Fmt.date(r.date))}${tag}</td><td class="text-end pfm-m-c2">${fmtEurCents(r.payment)}</td><td class="text-end pfm-m-c1" data-m-label="Principal">${fmtEurCents(r.principal)}</td><td class="text-end pfm-m-c2" data-m-label="Interest">${fmtEurCents(r.interest)}</td><td class="text-end pfm-m-c1" data-m-label="Balance after">${fmtEurWhole(r.balance)}</td></tr>`;
         }).join('');
         return `<details class="mb-1"${g.year === open ? ' open' : ''}><summary class="small"><span class="fw-semibold">${esc(g.year)}</span>${hist ? ` ${pfmTag('History')}` : ''} <span class="text-muted">· ${g.rows.length} payments · ${fmtEurWhole(sum('principal'))} principal, ${fmtEurWhole(sum('interest'))} interest</span></summary>
-            <div class="table-responsive"><table class="table table-sm mb-2"><thead><tr><th>Date</th><th class="text-end">Payment</th><th class="text-end">Principal</th><th class="text-end">Interest</th><th class="text-end">Balance after</th></tr></thead><tbody>${body}</tbody></table></div></details>`;
+            <div class="table-responsive"><table class="table table-sm mb-2 pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto;"><thead><tr><th>Date</th><th class="text-end">Payment</th><th class="text-end">Principal</th><th class="text-end">Interest</th><th class="text-end">Balance after</th></tr></thead><tbody>${body}</tbody></table></div></details>`;
     }).join('');
 }
 window.loanMonthlyHtml = loanMonthlyHtml;
@@ -4880,10 +4989,12 @@ function loanPeriodsHtml(periods) {
     if (!(periods || []).length) {
         return '<tr><td colspan="5" class="text-muted text-center py-2">No earlier rates yet.</td></tr>';
     }
-    return periods.map(p => `<tr><td>${esc(Fmt.date(p.from_date))}</td><td class="text-end">${esc(Fmt.num(p.annual_rate_pct, 3, 3))}%</td>
-        <td class="text-end">${p.balance_eur === null || p.balance_eur === undefined ? '—' : fmtEurWhole(p.balance_eur)}</td>
-        <td class="small text-muted">${esc(p.note || '')}</td>
-        <td class="text-end text-nowrap"><button type="button" class="btn btn-sm btn-outline-secondary me-1" title="Edit" data-period-edit="${Number(p.id)}"><i class="bi bi-pencil"></i></button><button type="button" class="btn btn-sm btn-outline-danger" title="Delete" data-period-delete="${Number(p.id)}"><i class="bi bi-trash"></i></button></td></tr>`).join('');
+    // Phone (.pfm-cardtable): date and note left, rate and balance right, the
+    // two buttons in their own column so the note never squeezes them.
+    return periods.map(p => `<tr><td class="pfm-m-c1">${esc(Fmt.date(p.from_date))}</td><td class="text-end pfm-m-c2">${esc(Fmt.num(p.annual_rate_pct, 3, 3))}%</td>
+        <td class="text-end pfm-m-c2" data-m-label="Balance then">${p.balance_eur === null || p.balance_eur === undefined ? '—' : fmtEurWhole(p.balance_eur)}</td>
+        <td class="small text-muted pfm-m-c1">${esc(p.note || '')}</td>
+        <td class="text-end text-nowrap pfm-m-c3 pfm-m-span2"><button type="button" class="btn btn-sm btn-outline-secondary me-1" title="Edit" aria-label="Edit period" data-period-edit="${Number(p.id)}"><i class="bi bi-pencil"></i></button><button type="button" class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete period" data-period-delete="${Number(p.id)}"><i class="bi bi-trash"></i></button></td></tr>`).join('');
 }
 window.loanPeriodsHtml = loanPeriodsHtml;
 

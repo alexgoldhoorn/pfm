@@ -823,6 +823,40 @@ CSS is the "UX round 4" block at the end of `styles.css`.
   do not push the page down; they are still hidden when there is nothing to
   show.
 
+## Phone tables, Net Worth Manage and tab strips (UX round 5, 2026-11-29)
+
+CSS is the "UX round 5: phone tables, Net Worth Manage, tab strips" block at
+the end of `styles.css`.
+
+- **Card-table additions** (`.pfm-cardtable`, below 576px): `pfm-m-r1` pins a
+  cell to the card's first line (the headline figure of its column),
+  `pfm-m-span2` lets the action column span two lines, `pfm-m-full` spans the
+  whole card (hidden when empty, e.g. no last error). A `pfm-m-c1` cell is
+  left-aligned even when the desktop cell is `.text-end`.
+- **Converted tables:** every Loans & Mortgage table (yearly, monthly, rate
+  history, payments vs bank, before the recorded balance; see `mortgage.md`),
+  the Analytics Tax detailed per-lot report (`analytics.md`) and every Net
+  Worth › Manage table (`networth-portfolios.md`). Measured at 390px: none
+  of them is wider than its container.
+- **Net Worth › Manage:** lists first, each add form behind an outline toggle
+  (`nwOpenDisclosure`), checkboxes instead of the multi-select, neutral
+  money colours; see `networth-portfolios.md`. "What changed" shows only
+  the windows the history covers (`nwChangeLaterNote`).
+- **Scrolling tab strips** (`pfm_features.js`): `pfmSyncTabStrip(strip,
+  smooth)` scrolls the strip so the active tab sits fully inside it, clear of
+  the fade (`tabStripScrollTarget`, pure), and sets `data-fade` to
+  `start`/`end`/`both` (`tabStripFade`, pure) for the CSS edge mask; it also
+  creates the Bootstrap Tab instances so the strip gets `tablist` / `tab` /
+  `tabpanel` roles and arrow keys before the first click. It runs on every
+  `shown.bs.tab` (clicks, deep links, Back / Forward through `pfmShowTab`), on
+  `showPage` for the page's strips (`pfmSyncTabStrips`) and whenever a strip
+  changes size (a `ResizeObserver` on every `.nav-tabs`: window resizes, and a
+  strip that was hidden when its tab was shown, such as Budget's before the
+  budget loads). Applies to every `.nav-tabs` (Analytics, Spending, Budget,
+  Net Worth, …).
+- Tests: `js/tests/ux5_manage.test.mjs`; `loans_page.test.mjs` updated for
+  the new cell classes.
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this

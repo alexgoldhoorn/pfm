@@ -1934,7 +1934,7 @@
                                 <details id="lmScheduleDetails" class="mt-3">
                                     <summary class="small fw-semibold">Yearly table</summary>
                                     <div class="table-responsive mt-2">
-                                        <table class="table table-sm mb-0">
+                                        <table class="table table-sm mb-0 pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto;">
                                             <thead><tr><th>Year</th><th class="text-end">Payments</th><th class="text-end">Principal</th><th class="text-end">Interest</th><th class="text-end">Balance at year end</th></tr></thead>
                                             <tbody id="lmScheduleBody"></tbody>
                                         </table>
@@ -1953,7 +1953,7 @@
                             <div class="card-body">
                                 <div id="lmPaidToDate" class="small mb-2"></div>
                                 <div class="table-responsive">
-                                    <table class="table table-sm mb-2">
+                                    <table class="table table-sm mb-2 pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto auto;">
                                         <thead><tr><th>From</th><th class="text-end">Rate</th><th class="text-end">Balance then</th><th>Note</th><th></th></tr></thead>
                                         <tbody id="lmPeriodsBody"></tbody>
                                     </table>
@@ -4230,135 +4230,155 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         </div>
                     </div>
 
-                    <div class="row g-3">
-                        <!-- Add form -->
-                        <div class="col-12 col-lg-4">
+                    <!-- Lists first; every "Add …" form waits behind a small outline
+                         toggle (Bootstrap collapse, ids unchanged). Editing a row
+                         opens its form through nwOpenDisclosure(). -->
+                    <div class="row g-3 nw-manage">
+                        <!-- Assets & liabilities -->
+                        <div class="col-12">
                             <div class="card">
-                                <div class="card-header fw-semibold"><i class="bi bi-plus-lg me-2"></i>Add asset or liability</div>
-                                <div class="card-body">
-                                    <form id="nwAddForm" class="row g-2">
-                                        <div class="col-12">
-                                            <label for="nwName" class="form-label small mb-1">Name *</label>
-                                            <input class="form-control form-control-sm" id="nwName" placeholder="e.g. Emergency fund, Flat, Mortgage" required>
-                                        </div>
-                                        <div class="col-12">
-                                            <label for="nwCategory" class="form-label small mb-1">Type</label>
-                                            <select class="form-select form-select-sm" id="nwCategory">
-                                                <optgroup label="Assets">
-                                                    <option value="savings_account">Savings account</option>
-                                                    <option value="current_account">Current / running account</option>
-                                                    <option value="cash">Cash</option>
-                                                    <option value="property">Property</option>
-                                                    <option value="vehicle">Vehicle</option>
-                                                    <option value="pension">Pension</option>
-                                                    <option value="investment_external">Investment (external)</option>
-                                                    <option value="other">Other asset</option>
-                                                </optgroup>
-                                                <optgroup label="Liabilities (debt)">
-                                                    <option value="mortgage">Mortgage</option>
-                                                    <option value="personal_loan">Personal loan</option>
-                                                    <option value="car_loan">Car loan</option>
-                                                    <option value="credit_card">Credit card</option>
-                                                    <option value="other_debt">Other debt</option>
-                                                </optgroup>
-                                            </select>
-                                        </div>
-                                        <div class="col-6">
-                                            <label for="nwAmount" class="form-label small mb-1">Amount</label>
-                                            <input type="number" step="any" class="form-control form-control-sm" id="nwAmount" placeholder="0.00" required>
-                                        </div>
-                                        <div class="col-6">
-                                            <label for="nwCurrency" class="form-label small mb-1">Currency</label>
-                                            <input class="form-control form-control-sm" id="nwCurrency" value="EUR" maxlength="3">
-                                        </div>
-                                        <div class="col-12">
-                                            <label for="nwAsOf" class="form-label small mb-1">Amount as of</label>
-                                            <input type="date" class="form-control form-control-sm" id="nwAsOf">
-                                        </div>
-                                        <div class="col-12">
-                                            <input class="form-control form-control-sm" id="nwNotes" placeholder="Notes (optional)">
-                                        </div>
-                                        <div class="col-12">
-                                            <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-plus-lg me-1"></i>Add</button>
-                                        </div>
-                                        <div class="col-12"><div class="small" id="nwAddStatus"></div></div>
-                                    </form>
-                                    <p class="text-muted small mb-0 mt-2">Investments are pulled automatically from your tracked holdings — only add things <em>outside</em> the brokerage here.</p>
+                                <div class="card-header fw-semibold d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                    <span><i class="bi bi-list-ul me-2"></i>Assets &amp; liabilities</span>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="nwAddToggle" data-bs-toggle="collapse" data-bs-target="#nwAddWrap" aria-expanded="false" aria-controls="nwAddWrap"><i class="bi bi-plus-lg me-1"></i>Add asset or liability</button>
                                 </div>
-                            </div>
-                        </div>
-                        <!-- Items table -->
-                        <div class="col-12 col-lg-8">
-                            <div class="card">
-                                <div class="card-header fw-semibold"><i class="bi bi-list-ul me-2"></i>Assets &amp; liabilities</div>
                                 <div class="table-responsive">
-                                    <table class="table table-hover mb-0">
-                                        <thead><tr><th class="ps-3">Name</th><th>Type</th><th class="text-end">Amount</th><th class="text-end">EUR</th><th class="pe-3"></th></tr></thead>
+                                    <table class="table table-hover mb-0 pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto auto;">
+                                        <thead><tr><th class="ps-3">Name</th><th>Type</th><th class="text-end">Amount</th><th class="text-end">EUR</th><th class="pe-3"><span class="visually-hidden">Actions</span></th></tr></thead>
                                         <tbody id="nwItemsBody"><tr><td colspan="5" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading items…</td></tr></tbody>
                                     </table>
+                                </div>
+                                <div class="collapse" id="nwAddWrap">
+                                    <div class="card-body border-top">
+                                        <form id="nwAddForm" class="row g-2 align-items-end">
+                                            <div class="col-12 col-md-4">
+                                                <label for="nwName" class="form-label small mb-1">Name *</label>
+                                                <input class="form-control form-control-sm" id="nwName" placeholder="e.g. Emergency fund, Flat, Mortgage" required>
+                                            </div>
+                                            <div class="col-12 col-md-4">
+                                                <label for="nwCategory" class="form-label small mb-1">Type</label>
+                                                <select class="form-select form-select-sm" id="nwCategory">
+                                                    <optgroup label="Assets">
+                                                        <option value="savings_account">Savings account</option>
+                                                        <option value="current_account">Current / running account</option>
+                                                        <option value="cash">Cash</option>
+                                                        <option value="property">Property</option>
+                                                        <option value="vehicle">Vehicle</option>
+                                                        <option value="pension">Pension</option>
+                                                        <option value="investment_external">Investment (external)</option>
+                                                        <option value="other">Other asset</option>
+                                                    </optgroup>
+                                                    <optgroup label="Liabilities (debt)">
+                                                        <option value="mortgage">Mortgage</option>
+                                                        <option value="personal_loan">Personal loan</option>
+                                                        <option value="car_loan">Car loan</option>
+                                                        <option value="credit_card">Credit card</option>
+                                                        <option value="other_debt">Other debt</option>
+                                                    </optgroup>
+                                                </select>
+                                            </div>
+                                            <div class="col-6 col-md-2">
+                                                <label for="nwAmount" class="form-label small mb-1">Amount</label>
+                                                <input type="number" step="any" class="form-control form-control-sm" id="nwAmount" placeholder="0.00" required>
+                                            </div>
+                                            <div class="col-6 col-md-2">
+                                                <label for="nwCurrency" class="form-label small mb-1">Currency</label>
+                                                <input class="form-control form-control-sm" id="nwCurrency" value="EUR" maxlength="3">
+                                            </div>
+                                            <div class="col-6 col-md-3">
+                                                <label for="nwAsOf" class="form-label small mb-1">Amount as of</label>
+                                                <input type="date" class="form-control form-control-sm" id="nwAsOf">
+                                            </div>
+                                            <div class="col-6 col-md-6">
+                                                <label for="nwNotes" class="form-label small mb-1">Notes</label>
+                                                <input class="form-control form-control-sm" id="nwNotes" placeholder="Optional">
+                                            </div>
+                                            <div class="col-12 col-md-3">
+                                                <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-plus-lg me-1"></i>Add</button>
+                                            </div>
+                                            <div class="col-12"><div class="small" id="nwAddStatus"></div></div>
+                                        </form>
+                                        <p class="text-muted small mb-0 mt-2">Investments are pulled automatically from your tracked holdings — only add things <em>outside</em> the brokerage here.</p>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                         <!-- Loans -->
                         <div class="col-12 mt-2">
                             <div class="card">
-                                <div class="card-header fw-semibold d-flex justify-content-between align-items-center"><span><i class="bi bi-cash-coin me-2"></i>Loans</span><a href="#" class="small fw-normal" data-page="loans">Loans &amp; Mortgage page <i class="bi bi-arrow-right"></i></a></div>
-                                <div class="card-body border-bottom">
-                                    <form id="nwLoanForm" class="row g-2">
-                                        <input type="hidden" id="nwLoanId">
-                                        <div class="col-12 col-md-3"><label for="nwLoanName" class="form-label small mb-1">Name *</label><input class="form-control form-control-sm" id="nwLoanName" required></div>
-                                        <div class="col-6 col-md-2"><label for="nwLoanPrincipal" class="form-label small mb-1">Principal *</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="nwLoanPrincipal" required></div>
-                                        <div class="col-6 col-md-2"><label for="nwLoanRate" class="form-label small mb-1">Rate % *</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="nwLoanRate" required></div>
-                                        <div class="col-6 col-md-2"><label for="nwLoanStart" class="form-label small mb-1">Start date *</label><input type="date" class="form-control form-control-sm" id="nwLoanStart" required></div>
-                                        <div class="col-6 col-md-1"><label for="nwLoanTerm" class="form-label small mb-1">Months *</label><input type="number" min="1" class="form-control form-control-sm" id="nwLoanTerm" required></div>
-                                        <div class="col-12 col-md-2"><label for="nwLoanExtra" class="form-label small mb-1">Extra / month</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="nwLoanExtra" value="0"></div>
-                                        <div class="col-12 col-md-3"><input class="form-control form-control-sm" id="nwLoanLender" placeholder="Lender (optional)"></div>
-                                        <div class="col-12 col-md-5"><input class="form-control form-control-sm" id="nwLoanNotes" placeholder="Notes (optional)"></div>
-                                        <div class="col-12 col-md-4 d-flex gap-2 justify-content-md-end flex-wrap">
-                                            <input class="form-control form-control-sm" id="nwLoanDetectCategory" placeholder="Bank category" list="lmCategoryList" style="max-width:9rem;" title="Spending category holding the loan's debits (optional)">
-                                            <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="nwLoanDetect" title="Fill the form from a recurring debit in your bank rows. Enter the principal and months first to get the rate."><i class="bi bi-search me-1"></i>Detect from bank</button>
-                                            <a class="small align-self-center" data-bs-toggle="collapse" href="#nwLoanRateRow" role="button">Rate change</a>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary" id="nwLoanCancel">Clear</button>
-                                            <button type="submit" class="btn btn-sm btn-primary" id="nwLoanSubmit">Add loan</button>
-                                        </div>
-                                        <div class="collapse" id="nwLoanRateRow">
-                                            <div class="row g-2">
-                                                <div class="col-6 col-md-3"><label for="nwLoanRateAsOf" class="form-label small mb-1">Rate changed on</label><input type="date" class="form-control form-control-sm" id="nwLoanRateAsOf"></div>
-                                                <div class="col-6 col-md-3"><label for="nwLoanBalanceAsOf" class="form-label small mb-1">Balance on that date</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="nwLoanBalanceAsOf"></div>
-                                            </div>
-                                        </div>
-                                        <div class="col-12"><div class="small" id="nwLoanStatus"></div></div>
-                                    </form>
+                                <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                    <span><i class="bi bi-cash-coin me-2"></i>Loans</span>
+                                    <span class="d-flex align-items-center flex-wrap gap-2">
+                                        <a href="#" class="small fw-normal" data-page="loans">Loans &amp; Mortgage page <i class="bi bi-arrow-right"></i></a>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="nwLoanToggle" data-bs-toggle="collapse" data-bs-target="#nwLoanFormWrap" aria-expanded="false" aria-controls="nwLoanFormWrap"><i class="bi bi-plus-lg me-1"></i>Add loan</button>
+                                    </span>
                                 </div>
                                 <div class="table-responsive">
-                                    <table class="table table-hover mb-0">
-                                        <thead><tr><th class="ps-3">Name</th><th class="text-end">Balance</th><th class="text-end">Monthly payment</th><th class="text-end">Rate</th><th>Ends</th><th class="pe-3"></th></tr></thead>
+                                    <table class="table table-hover mb-0 pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto auto;">
+                                        <thead><tr><th class="ps-3">Name</th><th class="text-end">Balance</th><th class="text-end">Monthly payment</th><th class="text-end">Rate</th><th>Ends</th><th class="pe-3"><span class="visually-hidden">Actions</span></th></tr></thead>
                                         <tbody id="nwLoansBody"><tr><td colspan="6" class="text-center text-muted py-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading loans…</td></tr></tbody>
                                     </table>
+                                </div>
+                                <div class="collapse" id="nwLoanFormWrap">
+                                    <div class="card-body border-top">
+                                        <form id="nwLoanForm" class="row g-2">
+                                            <input type="hidden" id="nwLoanId">
+                                            <div class="col-12 col-md-3"><label for="nwLoanName" class="form-label small mb-1">Name *</label><input class="form-control form-control-sm" id="nwLoanName" required></div>
+                                            <div class="col-6 col-md-2"><label for="nwLoanPrincipal" class="form-label small mb-1">Principal *</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="nwLoanPrincipal" required></div>
+                                            <div class="col-6 col-md-2"><label for="nwLoanRate" class="form-label small mb-1">Rate % *</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="nwLoanRate" required></div>
+                                            <div class="col-6 col-md-2"><label for="nwLoanStart" class="form-label small mb-1">Start date *</label><input type="date" class="form-control form-control-sm" id="nwLoanStart" required></div>
+                                            <div class="col-6 col-md-1"><label for="nwLoanTerm" class="form-label small mb-1">Months *</label><input type="number" min="1" class="form-control form-control-sm" id="nwLoanTerm" required></div>
+                                            <div class="col-12 col-md-2"><label for="nwLoanExtra" class="form-label small mb-1">Extra / month</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="nwLoanExtra" value="0"></div>
+                                            <div class="col-12 col-md-3"><label for="nwLoanLender" class="form-label small mb-1">Lender</label><input class="form-control form-control-sm" id="nwLoanLender" placeholder="Optional"></div>
+                                            <div class="col-12 col-md-5"><label for="nwLoanNotes" class="form-label small mb-1">Notes</label><input class="form-control form-control-sm" id="nwLoanNotes" placeholder="Optional"></div>
+                                            <div class="col-12 col-md-4"><label for="nwLoanDetectCategory" class="form-label small mb-1">Bank category</label>
+                                                <div class="d-flex gap-2">
+                                                    <input class="form-control form-control-sm" id="nwLoanDetectCategory" placeholder="automatic" list="lmCategoryList" title="Spending category holding the loan's debits (optional)">
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="nwLoanDetect" title="Fill the form from a recurring debit in your bank rows. Enter the principal and months first to get the rate."><i class="bi bi-search me-1"></i>Detect from bank</button>
+                                                </div>
+                                            </div>
+                                            <div class="collapse" id="nwLoanRateRow">
+                                                <div class="row g-2">
+                                                    <div class="col-6 col-md-3"><label for="nwLoanRateAsOf" class="form-label small mb-1">Rate changed on</label><input type="date" class="form-control form-control-sm" id="nwLoanRateAsOf"></div>
+                                                    <div class="col-6 col-md-3"><label for="nwLoanBalanceAsOf" class="form-label small mb-1">Balance on that date</label><input type="number" step="any" min="0" class="form-control form-control-sm" id="nwLoanBalanceAsOf"></div>
+                                                </div>
+                                            </div>
+                                            <div class="col-12 d-flex gap-2 flex-wrap align-items-center">
+                                                <button type="submit" class="btn btn-sm btn-primary" id="nwLoanSubmit">Add loan</button>
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" id="nwLoanCancel">Clear</button>
+                                                <a class="small" data-bs-toggle="collapse" href="#nwLoanRateRow" role="button" aria-expanded="false" aria-controls="nwLoanRateRow">Rate change</a>
+                                            </div>
+                                            <div class="col-12"><div class="small" id="nwLoanStatus"></div></div>
+                                        </form>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                         <!-- Account valuations -->
                         <div class="col-12 mt-2">
                             <div class="card">
-                                <div class="card-header fw-semibold d-flex align-items-center justify-content-between">
+                                <div class="card-header fw-semibold d-flex align-items-center justify-content-between flex-wrap gap-2">
                                     <span><i class="bi bi-plug me-2"></i>Account valuations (API)</span>
-                                    <button class="btn btn-sm btn-outline-secondary" id="nwValuationsRefresh"><i class="bi bi-arrow-clockwise me-1"></i>Refresh now</button>
-                                </div>
-                                <div class="card-body border-bottom">
-                                    <form id="nwValuationForm" class="row g-2 align-items-end">
-                                        <div class="col-12 col-md-4"><label for="nwValPortfolio" class="form-label small mb-1">Broker</label><select class="form-select form-select-sm" id="nwValPortfolio"></select></div>
-                                        <div class="col-6 col-md-2"><label for="nwValProvider" class="form-label small mb-1">Provider</label><input class="form-control form-control-sm" id="nwValProvider" value="indexa" disabled></div>
-                                        <div class="col-6 col-md-3"><label for="nwValAccountRef" class="form-label small mb-1">Account reference *</label><input class="form-control form-control-sm" id="nwValAccountRef" required></div>
-                                        <div class="col-12 col-md-3"><button type="submit" class="btn btn-sm btn-primary w-100">Add</button></div>
-                                        <div class="col-12"><div class="small" id="nwValStatus"></div></div>
-                                    </form>
+                                    <span class="d-flex flex-wrap gap-2">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="nwValuationsRefresh"><i class="bi bi-arrow-clockwise me-1"></i>Refresh now</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="nwValToggle" data-bs-toggle="collapse" data-bs-target="#nwValFormWrap" aria-expanded="false" aria-controls="nwValFormWrap"><i class="bi bi-plus-lg me-1"></i>Add account</button>
+                                    </span>
                                 </div>
                                 <div class="table-responsive">
-                                    <table class="table table-hover mb-0">
-                                        <thead><tr><th class="ps-3">Broker</th><th>Provider</th><th class="text-end">Value</th><th class="text-end">Cash</th><th>As of</th><th>Last error</th><th class="pe-3"></th></tr></thead>
+                                    <table class="table table-hover mb-0 pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto auto;">
+                                        <thead><tr><th class="ps-3">Broker</th><th>Provider</th><th class="text-end">Value</th><th class="text-end">Cash</th><th>As of</th><th>Last error</th><th class="pe-3"><span class="visually-hidden">Actions</span></th></tr></thead>
                                         <tbody id="nwValuationsBody"><tr><td colspan="7" class="text-center text-muted py-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading valuations…</td></tr></tbody>
                                     </table>
+                                </div>
+                                <div class="collapse" id="nwValFormWrap">
+                                    <div class="card-body border-top">
+                                        <form id="nwValuationForm" class="row g-2 align-items-end">
+                                            <div class="col-12 col-md-4"><label for="nwValPortfolio" class="form-label small mb-1">Broker</label><select class="form-select form-select-sm" id="nwValPortfolio"></select></div>
+                                            <div class="col-6 col-md-2"><label for="nwValProvider" class="form-label small mb-1">Provider</label><input class="form-control form-control-sm" id="nwValProvider" value="indexa" disabled></div>
+                                            <div class="col-6 col-md-3"><label for="nwValAccountRef" class="form-label small mb-1">Account reference *</label><input class="form-control form-control-sm" id="nwValAccountRef" required></div>
+                                            <div class="col-12 col-md-3"><button type="submit" class="btn btn-sm btn-primary w-100">Add</button></div>
+                                            <div class="col-12"><div class="small" id="nwValStatus"></div></div>
+                                        </form>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -4371,7 +4391,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                     </span>
                                 </div>
                                 <div class="table-responsive">
-                                    <table class="table table-hover mb-0">
+                                    <table class="table table-hover mb-0 pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto;">
                                         <thead><tr><th class="ps-3">Account</th><th class="text-end">Balance</th><th class="text-end">EUR</th><th>As of</th></tr></thead>
                                         <tbody id="nwBankAccountsBody"></tbody>
                                     </table>
@@ -4381,13 +4401,14 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <!-- Fixed Deposits section -->
                         <div class="col-12 mt-2">
                             <div class="card">
-                                <div class="card-header fw-semibold d-flex align-items-center justify-content-between">
+                                <div class="card-header fw-semibold d-flex align-items-center justify-content-between flex-wrap gap-2">
                                     <span><i class="bi bi-bank me-2"></i>Fixed Deposits
                                         <span class="ms-1 text-muted" style="cursor:help" title="Track fixed-term deposits. When the maturity date arrives and you mark it matured, an interest transaction is automatically posted to a synthetic DEPOSITS cash asset. Active deposit principals are included in your Net Worth total."><i class="bi bi-info-circle"></i></span>
                                     </span>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="depToggle" data-bs-toggle="collapse" data-bs-target="#depFormWrap" aria-expanded="false" aria-controls="depFormWrap"><i class="bi bi-plus-lg me-1"></i>Add deposit</button>
                                 </div>
                                 <div class="table-responsive">
-                                    <table class="table table-hover mb-0">
+                                    <table class="table table-hover mb-0 pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto auto;">
                                         <thead><tr>
                                             <th class="ps-3">Name</th>
                                             <th>Broker</th>
@@ -4396,14 +4417,14 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             <th>Maturity</th>
                                             <th class="text-end">Projected Interest</th>
                                             <th>Status</th>
-                                            <th class="pe-3"></th>
+                                            <th class="pe-3"><span class="visually-hidden">Actions</span></th>
                                         </tr></thead>
                                         <tbody id="nwDepositsBody"><tr><td colspan="8" class="text-center text-muted py-3">No fixed deposits yet.</td></tr></tbody>
                                     </table>
                                 </div>
                                 <!-- Add deposit form -->
+                                <div class="collapse" id="depFormWrap">
                                 <div class="card-body border-top">
-                                    <p class="small text-muted mb-2">Add a fixed-term deposit manually:</p>
                                     <form id="nwDepositForm" class="row g-2 align-items-end">
                                         <div class="col-12 col-sm-4">
                                             <label for="depName" class="form-label small mb-1">Name *</label>
@@ -4445,24 +4466,26 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                         <div id="depExtractPreview" class="mt-2"></div>
                                     </div>
                                 </div>
+                                </div>
                             </div>
                         </div>
                         <!-- Monthly Cash Flow section -->
                         <div class="col-12 mt-2">
                             <div class="card">
-                                <div class="card-header fw-semibold d-flex align-items-center justify-content-between">
+                                <div class="card-header fw-semibold d-flex align-items-center justify-content-between flex-wrap gap-2">
                                     <span><i class="bi bi-arrow-left-right me-2"></i>Monthly Cash Flow
                                         <span class="ms-1 text-muted" style="cursor:help" title="Rough monthly income and recurring expenses. Update when your situation changes. Used by Goals and Forecast projections."><i class="bi bi-info-circle"></i></span>
                                     </span>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="cfToggle" data-bs-toggle="collapse" data-bs-target="#cfFormWrap" aria-expanded="false" aria-controls="cfFormWrap"><i class="bi bi-plus-lg me-1"></i>Add income or expense</button>
                                 </div>
-                                <!-- Summary cards -->
+                                <!-- Summary: figures in body colour; the label says which way the money goes, Net carries the tone. -->
                                 <div class="card-body pb-0">
                                     <div class="row g-2 mb-3">
                                         <div class="col-6 col-md-2">
-                                            <div class="card h-100 border-success">
+                                            <div class="card h-100">
                                                 <div class="card-body py-2">
                                                     <div class="small text-muted mb-1">Monthly income</div>
-                                                    <div class="fs-6 fw-bold text-success" id="cfIncome">—</div>
+                                                    <div class="fs-6 fw-bold" id="cfIncome">—</div>
                                                 </div>
                                             </div>
                                         </div>
@@ -4470,7 +4493,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             <div class="card h-100">
                                                 <div class="card-body py-2">
                                                     <div class="small text-muted mb-1">Mortgage</div>
-                                                    <div class="fs-6 fw-bold text-danger" id="cfMortgage">—</div>
+                                                    <div class="fs-6 fw-bold" id="cfMortgage">—</div>
                                                 </div>
                                             </div>
                                         </div>
@@ -4478,7 +4501,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             <div class="card h-100">
                                                 <div class="card-body py-2">
                                                     <div class="small text-muted mb-1">Loan</div>
-                                                    <div class="fs-6 fw-bold text-danger" id="cfLoan">—</div>
+                                                    <div class="fs-6 fw-bold" id="cfLoan">—</div>
                                                 </div>
                                             </div>
                                         </div>
@@ -4486,7 +4509,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             <div class="card h-100">
                                                 <div class="card-body py-2">
                                                     <div class="small text-muted mb-1">Other expenses</div>
-                                                    <div class="fs-6 fw-bold text-danger" id="cfRest">—</div>
+                                                    <div class="fs-6 fw-bold" id="cfRest">—</div>
                                                 </div>
                                             </div>
                                         </div>
@@ -4504,18 +4527,18 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             <div class="small text-muted mb-1">Actual (last 30 days, from imported spending) <span class="ms-1" style="cursor:help" title="Computed from categorized bank imports on the Spending page. Comparison only — does not affect the figures above or Goals/Forecast projections."><i class="bi bi-info-circle"></i></span></div>
                                         </div>
                                         <div class="col-6 col-md-3">
-                                            <div class="card h-100 border-success">
+                                            <div class="card h-100">
                                                 <div class="card-body py-2">
                                                     <div class="small text-muted mb-1">Actual income</div>
-                                                    <div class="fs-6 fw-bold text-success" id="cfActualIncome">—</div>
+                                                    <div class="fs-6 fw-bold" id="cfActualIncome">—</div>
                                                 </div>
                                             </div>
                                         </div>
                                         <div class="col-6 col-md-3">
-                                            <div class="card h-100 border-danger">
+                                            <div class="card h-100">
                                                 <div class="card-body py-2">
                                                     <div class="small text-muted mb-1">Actual spending</div>
-                                                    <div class="fs-6 fw-bold text-danger" id="cfActualSpent">—</div>
+                                                    <div class="fs-6 fw-bold" id="cfActualSpent">—</div>
                                                 </div>
                                             </div>
                                         </div>
@@ -4531,20 +4554,20 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 </div>
                                 <!-- Entries table -->
                                 <div class="table-responsive">
-                                    <table class="table table-hover mb-0">
+                                    <table class="table table-hover mb-0 pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto auto;">
                                         <thead><tr>
                                             <th class="ps-3">Label</th>
                                             <th>Category</th>
                                             <th class="text-end">Amount / month</th>
                                             <th class="text-end">EUR</th>
-                                            <th class="pe-3"></th>
+                                            <th class="pe-3"><span class="visually-hidden">Actions</span></th>
                                         </tr></thead>
                                         <tbody id="cfItemsBody"><tr><td colspan="5" class="text-center text-muted py-3">No entries yet.</td></tr></tbody>
                                     </table>
                                 </div>
                                 <!-- Add form -->
+                                <div class="collapse" id="cfFormWrap">
                                 <div class="card-body border-top">
-                                    <p class="small text-muted mb-2">Add a recurring monthly income or expense:</p>
                                     <form id="cfAddForm" class="row g-2 align-items-end">
                                         <div class="col-12 col-sm-3">
                                             <label for="cfLabel" class="form-label small mb-1">Label *</label>
@@ -4582,6 +4605,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                         <div class="col-12"><div class="small" id="cfAddStatus"></div></div>
                                     </form>
                                 </div>
+                                </div>
                             </div>
                         </div>
                         <!-- Retirement plan and incomes (the read-out stays on the Overview) -->
@@ -4590,17 +4614,27 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 <div class="card-header fw-semibold"><i class="bi bi-sunset me-2"></i>Retirement plan and incomes
                                     <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="The inputs behind the Retirement read-out on the Overview tab."></i></div>
                                 <div class="card-body">
-                                    <h2 class="h6 mb-2">Plan</h2>
-                                    <form id="nwPlanForm" class="row g-2"></form>
-                                    <h2 class="h6 mt-4 mb-2">Retirement incomes</h2>
+                                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                        <h2 class="h6 mb-0">Plan</h2>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="nwPlanToggle" data-bs-toggle="collapse" data-bs-target="#nwPlanWrap" aria-expanded="false" aria-controls="nwPlanWrap"><i class="bi bi-pencil-square me-1"></i>Edit plan</button>
+                                    </div>
+                                    <p class="small text-muted mb-2" id="nwPlanSummary"></p>
+                                    <div class="collapse" id="nwPlanWrap">
+                                        <form id="nwPlanForm" class="row g-2 pt-1"></form>
+                                    </div>
+                                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-4 mb-2">
+                                        <h2 class="h6 mb-0">Retirement incomes</h2>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="nwIncToggle" data-bs-toggle="collapse" data-bs-target="#nwIncomeWrap" aria-expanded="false" aria-controls="nwIncomeWrap"><i class="bi bi-plus-lg me-1"></i>Add income</button>
+                                    </div>
                                     <div class="table-responsive">
-                                        <table class="table table-sm align-middle mb-2">
-                                            <thead><tr><th>Name</th><th>Whose</th><th class="text-end">EUR/month</th><th>Ages</th><th></th></tr></thead>
+                                        <table class="table table-sm align-middle mb-2 pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto auto;">
+                                            <thead><tr><th>Name</th><th>Whose</th><th class="text-end">EUR/month</th><th>Ages</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
                                             <tbody id="nwIncomesBody"><tr><td colspan="5" class="text-muted text-center"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading incomes…</td></tr></tbody>
                                         </table>
                                     </div>
                                     <div id="nwIncomeQuick" class="d-flex flex-wrap gap-2 mb-2"></div>
-                                    <form id="nwIncomeForm" class="row g-2">
+                                    <div class="collapse" id="nwIncomeWrap">
+                                    <form id="nwIncomeForm" class="row g-2 pt-1">
                                         <input type="hidden" id="nwIncId">
                                         <div class="col-12 col-md-4"><label for="nwIncName" class="form-label small mb-1">Name</label><input class="form-control form-control-sm" id="nwIncName" required></div>
                                         <div class="col-6 col-md-2"><label for="nwIncOwner" class="form-label small mb-1">Whose</label><select class="form-select form-select-sm" id="nwIncOwner"><option value="self">Me</option><option value="partner">Partner</option></select></div>
@@ -4610,8 +4644,9 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                         <div class="col-12 col-md-4"><label for="nwIncSource" class="form-label small mb-1">Source</label><input class="form-control form-control-sm" id="nwIncSource" placeholder="e.g. simulator, letter"></div>
                                         <div class="col-6 col-md-3"><label for="nwIncAsOf" class="form-label small mb-1">As of</label><input type="date" class="form-control form-control-sm" id="nwIncAsOf"></div>
                                         <div class="col-6 col-md-3 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" id="nwIncIndexed" checked><label class="form-check-label small" for="nwIncIndexed">Indexed to inflation</label></div></div>
-                                        <div class="col-12 col-md-2 d-flex align-items-end"><button class="btn btn-sm btn-primary w-100" type="submit" id="nwIncSubmit"><i class="bi bi-plus-lg me-1"></i>Save</button></div>
+                                        <div class="col-12 col-md-2 d-flex align-items-end"><button class="btn btn-sm btn-primary w-100" type="submit" id="nwIncSubmit"><i class="bi bi-check-lg me-1"></i>Save</button></div>
                                     </form>
+                                    </div>
                                 </div>
                             </div>
                         </div>
