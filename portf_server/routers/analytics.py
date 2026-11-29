@@ -8,6 +8,7 @@ import os
 import statistics
 import threading
 from collections import defaultdict
+from contextlib import nullcontext
 from datetime import date, datetime, timedelta
 from typing import Literal, Optional
 
@@ -65,7 +66,7 @@ from portf_manager.services.price_updater import (
 from portf_manager import market
 
 from ..auth_middleware import APIKeyManager, require_api_key
-from ..dependencies import get_api_key_manager, get_database
+from ..dependencies import get_api_key_manager, get_database, reuses_connection
 
 # Reuse the portfolios router's resilient FX helper: it pre-seeds typical
 # rates with fresh timestamps (so the first request never blocks on yfinance)
@@ -554,6 +555,7 @@ def get_attribution(
 
 
 @router.get("/progress")
+@reuses_connection
 def get_progress(
     benchmark: str = Query(
         DEFAULT_BENCHMARK, description="Benchmark ticker for the yearly comparison"
@@ -1411,6 +1413,15 @@ def compute_data_freshness(db: Database, stale_days: int = 4) -> dict:
     than ``stale_days`` or missing altogether. Manual-price assets
     (``auto_price=0``) are excluded from the stale check.
     """
+    # An asset and a price read per held asset, plus the history check: one
+    # shared connection instead of one per read.
+    reuse = getattr(db, "reuse_connection", None)
+    with reuse() if callable(reuse) else nullcontext():
+        return _compute_data_freshness(db, stale_days)
+
+
+def _compute_data_freshness(db: Database, stale_days: int) -> dict:
+    """The body of :func:`compute_data_freshness`."""
     positions, _ = _compute_positions(db)
     held_ids = [aid for aid, d in positions.items() if d["quantity"] > 0]
 

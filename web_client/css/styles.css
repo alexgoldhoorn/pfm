@@ -2215,3 +2215,41 @@ td.pfm-date { white-space: nowrap; }
     #forecastPage > .row > #fcInputsCol { width: 46rem; columns: 2; column-gap: 1rem; }
     #fcInputsCol > .card { break-inside: avoid; }
 }
+
+/* ==========================================================================
+   UX round 7: speed, palette and Undo toast (pfm-ux7-speed)
+   ========================================================================== */
+/* Undo toasts: their own stack at the bottom right (bottom centre on a
+   phone), so they never cover a page header's buttons at the top right.
+   --pfm-toast-lift (set from JS) keeps them above a bar stuck to the bottom
+   of the screen. A slim bar under the row empties as the 8 seconds run out;
+   it stops while the toast is hovered or focused. Under reduced motion the
+   bar is hidden and the seconds show as text instead. */
+.pfm-action-toasts {
+    position: fixed; z-index: 2100;
+    right: 0; bottom: var(--pfm-toast-lift, 0px);
+    padding: 1rem;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+@media (max-width: 575.98px) {
+    .pfm-action-toasts {
+        left: 0; right: 0; width: auto;
+        display: flex; flex-direction: column; align-items: center;
+        padding: .75rem 16px calc(.75rem + env(safe-area-inset-bottom));
+    }
+    .pfm-action-toasts > .toast { width: 100%; max-width: 400px; }
+}
+.pfm-toast-action { overflow: hidden; }
+.pfm-toast-timer { height: 3px; background: var(--bs-secondary-bg); }
+.pfm-toast-timer-bar {
+    height: 100%; background: var(--bs-primary);
+    transform-origin: left center; transform: scaleX(1);
+}
+.pfm-toast-secs {
+    display: none; flex: 0 0 auto; min-width: 2.5em; text-align: right;
+    font-size: .8125rem; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+    .pfm-toast-timer { display: none; }
+    .pfm-toast-secs { display: inline; }
+}

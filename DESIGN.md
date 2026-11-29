@@ -533,10 +533,12 @@ casts a real shadow.
 
 **The Motion Is Feedback Rule.** Motion is limited to short state transitions
 (0.12s to 0.15s on hover fills, chevrons and donut dimming) and a 0.3s fade-in
-when a page is shown. Chart.js animation is switched off globally. Under
-`prefers-reduced-motion` the transitions, the page fade-in, the chat typing
-bounce, the button hover rise, the command palette entrance and smooth
-scrolling all stop; script scrolls ask `pfmScrollBehavior()`.
+when a page is shown, plus one timed motion: the Undo toast's countdown bar,
+which empties linearly over the 8 seconds it waits. Chart.js animation is
+switched off globally. Under `prefers-reduced-motion` the transitions, the
+page fade-in, the chat typing bounce, the button hover rise, the command
+palette entrance and smooth scrolling all stop, and the countdown bar is
+replaced by the seconds as text; script scrolls ask `pfmScrollBehavior()`.
 
 ## Shapes
 
@@ -820,11 +822,17 @@ columns span the row.
   message. Success, warning and danger headers take that level's subtle tint
   and text-emphasis colour (the icon follows the text); info stays neutral.
   They stay 4, 6, 7 and 12 seconds for success, info, warning and danger.
-- **Undo toast** (the action toast): one row in the same stack, no header, an
-  opaque body with a hairline border, a muted trash icon, "Deleted <thing>",
-  then a small outline-primary **Undo** and a ×. It is the receipt for a
-  single-row delete, which never asks first: the row disappears at once and
-  the delete is only sent after 8 seconds (or when the user leaves the page).
+- **Undo toast** (the action toast): its own stack at the bottom right
+  (bottom centre, full width up to 400px, on a phone), so it never covers a
+  page header's buttons at the top right; it sits above any bar stuck to the
+  bottom of the screen. One row, no header, an opaque body with a hairline
+  border, a muted trash icon, "Deleted <thing>", then a small outline-primary
+  **Undo** and a ×. A 3px primary bar under the row empties over the 8
+  seconds and stops while the toast is hovered or focused; under reduced
+  motion there is no bar and the seconds left show as muted text instead.
+  It is the receipt for a single-row delete, which never asks first: the row
+  disappears at once and the delete is only sent after 8 seconds (or when
+  the user leaves the page).
   Hovering it or tabbing into it pauses the countdown. A delete that fails
   brings the row back with a danger toast that says so. A confirmation
   dialog is kept for deletes at scale (several rows, a portfolio, a budget

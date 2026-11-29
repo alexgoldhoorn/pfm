@@ -369,6 +369,11 @@ function createPageManager() {
         loadDashboardPage: async function() {
             const el = id => document.getElementById(id);
 
+            // A load (first show or Refresh) asks the server again, and the
+            // blocks of the previous load stop waiting to be shown.
+            if (window.apiClient.clearGetCache) window.apiClient.clearGetCache();
+            if (window.dashCancelDeferred) window.dashCancelDeferred();
+
             // Alerts banner + price-data freshness chip + action items summary
             // load independently (non-blocking).
             loadDashboardAlerts();
@@ -376,6 +381,33 @@ function createPageManager() {
             if (window.initDashLayout) window.initDashLayout();
             if (window.loadDashboardActionItems) window.loadDashboardActionItems();
             if (window.loadDashboardNextEuro) window.loadDashboardNextEuro();
+
+            // Every block that does not need the holdings below starts now,
+            // in parallel with them (it used to wait for them, then for the
+            // top positions). A block loads when it is shown: folded, off or
+            // below the screen it waits (dashLoadWhenShown).
+            const whenShown = window.dashLoadWhenShown || ((id, ...fns) => fns.forEach(fn => fn()));
+            const loaders = name => (window[name] ? [window[name]] : []);
+            whenShown('progress', loadDashboardProgress);
+            whenShown('risk', loadDashboardRisk);
+            whenShown('networth', ...loaders('loadDashboardNetWorth'));
+            whenShown('investments', ...loaders('loadDashboardNetworthHistory'));
+            whenShown('movers', ...loaders('loadDashboardMovers'));
+            whenShown('cashflow', ...loaders('loadDashboardCashflow'));
+            whenShown('upcoming', ...loaders('loadDashboardUpcoming'));
+            whenShown('cash', ...loaders('loadDashboardBankAccounts'), ...loaders('loadDashboardSpending'));
+            whenShown('subscriptions', ...loaders('loadDashboardSubscriptions'));
+            whenShown('loans', ...loaders('loadDashboardLoans'));
+            whenShown('goals', ...loaders('loadDashboardGoals'));
+            whenShown('budget', ...loaders('loadDashboardBudget'));
+            whenShown('monthclose', ...loaders('loadDashboardMonthClose'));
+            // The Return tile sits above the blocks: always at once.
+            const periodSel = el('dashReturnPeriod');
+            if (periodSel && !periodSel._bound) {
+                periodSel._bound = true;
+                periodSel.addEventListener('change', () => loadDashboardReturn(periodSel.value));
+            }
+            loadDashboardReturn(periodSel ? periodSel.value : 'all');
 
             // KPI tiles show whole euros (cents are noise at this scale and made
             // the figure wrap); the exact amount is in each tile's title.
@@ -433,26 +465,14 @@ function createPageManager() {
             const totalPnlPct = parseFloat(summary.total_pnl_pct || 0);
             const openPositions = holdings.filter(h => parseFloat(h.quantity || 0) > 0).length;
 
-            // Wealth Simulator live preview + Bank Accounts + Spending
-            // summary + Budget — independent, non-blocking (a failure in any
-            // one must not blank the rest of the dashboard).
+            // Wealth Simulator live preview (needs the positions' value) —
+            // non-blocking: a failure must not blank the rest of the dashboard.
             try {
                 if (window.loadDashboardForecastPreview) {
                     Promise.resolve(window.loadDashboardForecastPreview(totalValue))
                         .catch(e => console.error('Forecast preview failed:', e));
                 }
             } catch (e) { console.error('Forecast preview failed:', e); }
-            if (window.loadDashboardBankAccounts) window.loadDashboardBankAccounts();
-            if (window.loadDashboardSpending) window.loadDashboardSpending();
-            if (window.loadDashboardNetworthHistory) window.loadDashboardNetworthHistory();
-            if (window.loadDashboardBudget) window.loadDashboardBudget();
-            if (window.loadDashboardGoals) window.loadDashboardGoals();
-            if (window.loadDashboardNetWorth) window.loadDashboardNetWorth();
-            if (window.loadDashboardCashflow) window.loadDashboardCashflow();
-            ['loadDashboardUpcoming', 'loadDashboardMonthClose', 'loadDashboardLoans',
-                'loadDashboardSubscriptions', 'loadDashboardMovers'].forEach(fn => {
-                if (window[fn]) window[fn]();
-            });
 
             // Headline is positions + all idle cash. The positions' current
             // value sits under Invested, next to the cost it compares with.
@@ -558,16 +578,6 @@ function createPageManager() {
                 refreshTopBtn.addEventListener('click', () => this.loadDashboardPage());
             }
 
-            // --- Return KPI with period selector ---
-            const periodSel = el('dashReturnPeriod');
-            if (periodSel && !periodSel._bound) {
-                periodSel._bound = true;
-                periodSel.addEventListener('change', () => loadDashboardReturn(periodSel.value));
-            }
-            loadDashboardReturn(periodSel ? periodSel.value : 'all');
-            loadDashboardRisk();
-            loadDashboardProgress();
-
             initTooltips();
             this.hideLoadingSpinners();
         },
@@ -637,11 +647,11 @@ function createPageManager() {
                             <td class="text-end">${fmtPrice(tx.fees, tx.currency)}</td>
                             <td class="text-nowrap">
                                 <div class="btn-group btn-group-sm">
-                                    <button class="btn btn-outline-secondary" title="Edit transaction" aria-label="Edit transaction"
+                                    <button class="btn btn-outline-secondary" title="Edit transaction" aria-label="Edit ${esc(txTypeLabel(tx.transaction_type).toLowerCase())} ${esc(tx.name || tx.symbol || '')} of ${esc(Fmt.date(tx.transaction_date))}"
                                         onclick="openEditTransaction(${tx.id})">
                                         <i class="bi bi-pencil"></i>
                                     </button>
-                                    <button class="btn btn-outline-danger" title="Delete transaction" aria-label="Delete transaction"
+                                    <button class="btn btn-outline-danger" title="Delete transaction" aria-label="Delete ${esc(txTypeLabel(tx.transaction_type).toLowerCase())} ${esc(tx.name || tx.symbol || '')} of ${esc(Fmt.date(tx.transaction_date))}"
                                         onclick="confirmDeleteTransaction(${tx.id}, ${esc(JSON.stringify(tx.symbol || ''))}, this)">
                                         <i class="bi bi-trash"></i>
                                     </button>

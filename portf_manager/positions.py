@@ -9,7 +9,17 @@ at that date, leaving total cost unchanged (so average cost per share scales).
 ``dividend`` and unknown types don't affect positions.
 """
 
-from typing import Any, Callable, Dict, Hashable, Iterable, List, Optional, Tuple
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    Hashable,
+    Iterable,
+    Iterator,
+    List,
+    Optional,
+    Tuple,
+)
 
 
 def _sort_key(tx: dict):
@@ -39,27 +49,68 @@ def compute_positions(
     positions: Dict[Hashable, dict] = {}
     realised = 0.0
     for tx in sorted(transactions, key=_sort_key):
-        k = key(tx)
-        t = (tx.get("transaction_type") or "").lower()
-        qty = float(tx.get("quantity") or 0)
-        total = float(tx.get("total_amount") or 0)
-        pos = positions.setdefault(k, {"quantity": 0.0, "cost": 0.0})
-        if t == "buy":
-            pos["quantity"] += qty
-            pos["cost"] += total
-        elif t == "sell":
-            if pos["quantity"] > 0:
-                avg = pos["cost"] / pos["quantity"]
-                gain = total - avg * qty
-                realised += gain
-                if on_sell is not None:
-                    on_sell(tx, gain)
-                pos["cost"] *= max(pos["quantity"] - qty, 0.0) / pos["quantity"]
-            pos["quantity"] -= qty
-        elif t == "split" and qty > 0:
-            # Quantity scales by the ratio; cost basis is unchanged.
-            pos["quantity"] *= qty
+        realised += _apply_tx(positions, tx, key, on_sell)
     return positions, realised
+
+
+def _apply_tx(
+    positions: Dict[Hashable, dict],
+    tx: dict,
+    key: Callable[[dict], Hashable],
+    on_sell: Optional[Callable[[dict, float], None]] = None,
+) -> float:
+    """Apply one transaction to *positions* in place; return the realised gain."""
+    k = key(tx)
+    t = (tx.get("transaction_type") or "").lower()
+    qty = float(tx.get("quantity") or 0)
+    total = float(tx.get("total_amount") or 0)
+    pos = positions.setdefault(k, {"quantity": 0.0, "cost": 0.0})
+    gain = 0.0
+    if t == "buy":
+        pos["quantity"] += qty
+        pos["cost"] += total
+    elif t == "sell":
+        if pos["quantity"] > 0:
+            avg = pos["cost"] / pos["quantity"]
+            gain = total - avg * qty
+            if on_sell is not None:
+                on_sell(tx, gain)
+            pos["cost"] *= max(pos["quantity"] - qty, 0.0) / pos["quantity"]
+        pos["quantity"] -= qty
+    elif t == "split" and qty > 0:
+        # Quantity scales by the ratio; cost basis is unchanged.
+        pos["quantity"] *= qty
+    return gain
+
+
+def positions_by_day(
+    transactions: List[dict],
+    day_of: Callable[[dict], str],
+    key: Callable[[dict], Hashable] = lambda tx: tx["asset_id"],
+) -> Iterator[Tuple[str, Dict[Hashable, dict]]]:
+    """Yield ``(day, positions)`` after the last transaction of each day.
+
+    One chronological pass, the same steps as :func:`compute_positions`: the
+    positions after *day* equal ``compute_positions`` over every transaction
+    whose ``day_of(tx) <= day``. Days come in ascending order. The yielded
+    dict is updated in place by the next step, so read it before advancing.
+
+    Args:
+        transactions: rows with transaction_type, quantity, total_amount, date.
+        day_of: the day a transaction counts on (e.g. its date's first 10
+            characters); must sort the same way as the transaction date.
+        key: how to group, as in :func:`compute_positions`.
+    """
+    positions: Dict[Hashable, dict] = {}
+    current: Optional[str] = None
+    for tx in sorted(transactions, key=_sort_key):
+        day = day_of(tx)
+        if current is not None and day != current:
+            yield current, positions
+        current = day
+        _apply_tx(positions, tx, key)
+    if current is not None:
+        yield current, positions
 
 
 def self_managed_held_asset_ids(

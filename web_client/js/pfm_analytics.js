@@ -39,10 +39,10 @@ function nwItemRowHtml(it) {
                     <td class="ps-3 pfm-m-c1"><strong>${escapeForAttr(it.name)}</strong>${it.notes ? `<br><small class="text-muted">${escapeForAttr(it.notes)}</small>` : ''}${_updatedLine(it)}</td>
                     <td class="pfm-m-c1">${pfmTag(NW_CATEGORY_LABELS[it.category] || sentenceCase(it.category))}</td>
                     <td class="text-end pfm-m-c2 pfm-m-meta" id="nwAmtCell${it.id}" data-amount="${it.amount}" data-currency="${escapeForAttr(it.currency || 'EUR')}">
-                        <button type="button" class="nw-amt-display btn btn-link p-0 text-reset text-decoration-none" title="Update balance" onclick="window.editManualAssetAmount(${it.id})">${Fmt.money(it.amount, it.currency, 2)} <i class="bi bi-pencil-square text-muted" style="font-size:0.75em;" aria-hidden="true"></i></button>
+                        <button type="button" class="nw-amt-display btn btn-link p-0 text-reset text-decoration-none" title="Update balance" aria-label="Update balance of ${escapeForAttr(it.name)}" onclick="window.editManualAssetAmount(${it.id})">${Fmt.money(it.amount, it.currency, 2)} <i class="bi bi-pencil-square text-muted" style="font-size:0.75em;" aria-hidden="true"></i></button>
                     </td>
                     <td class="text-end pfm-m-c2 pfm-m-r1">${it.is_liability ? '−' : ''}${Fmt.amt(Fmt.money(it.amount_eur, 'EUR', 0))}</td>
-                    <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete asset" aria-label="Delete asset" onclick="confirmDeleteManualAsset(${it.id}, this)"><i class="bi bi-trash"></i></button></td>
+                    <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete asset" aria-label="Delete ${escapeForAttr(it.name)}" onclick="confirmDeleteManualAsset(${it.id}, this)"><i class="bi bi-trash"></i></button></td>
                 </tr>`;
 }
 window.nwItemRowHtml = nwItemRowHtml;
@@ -634,14 +634,16 @@ const NW_SOURCE_LABELS = {
 };
 
 // Pure: the edit control for one balance-sheet line, by edit.kind.
-function _balanceSheetEditControl(edit) {
+function _balanceSheetEditControl(edit, label) {
     const kind = edit && edit.kind;
     const id = Number(edit && edit.id);
+    // The row's name in the accessible name: every row has the same icon.
+    const of = label ? ` ${esc(label)}` : '';
     if (kind === 'manual') {
-        return `<button class="btn btn-sm btn-outline-secondary" title="Update amount" onclick="window.editManualAssetFromSheet(${id})"><i class="bi bi-pencil-square"></i></button>`;
+        return `<button class="btn btn-sm btn-outline-secondary" title="Update amount" aria-label="Update amount of${of}" onclick="window.editManualAssetFromSheet(${id})"><i class="bi bi-pencil-square"></i></button>`;
     }
     if (kind === 'loan') {
-        return `<button class="btn btn-sm btn-outline-secondary" title="Edit loan" onclick="window.editLoan(${id})"><i class="bi bi-pencil-square"></i></button>`;
+        return `<button class="btn btn-sm btn-outline-secondary" title="Edit loan" aria-label="Edit loan${of}" onclick="window.editLoan(${id})"><i class="bi bi-pencil-square"></i></button>`;
     }
     if (kind === 'valuation') {
         return `<button class="btn btn-sm btn-outline-secondary" title="Refresh from the account API" onclick="window.refreshValuations()"><i class="bi bi-arrow-clockwise"></i></button>`;
@@ -689,7 +691,7 @@ function renderBalanceSheetRows(sheet) {
                 <td class="d-none d-md-table-cell">${pfmTag(src)}</td>
                 <td class="d-none d-md-table-cell small">${warn}${asOf}</td>
                 <td class="text-end text-nowrap pfm-m-c2">${amount}</td>
-                <td class="pe-3 text-end pfm-m-c3">${_balanceSheetEditControl(l.edit)}</td>
+                <td class="pe-3 text-end pfm-m-c3">${_balanceSheetEditControl(l.edit, l.label)}</td>
             </tr>`;
         }).join('');
         return head + body;
@@ -1108,8 +1110,8 @@ function _renderIncomes(incomes) {
             <td class="text-end pfm-m-c2">${Fmt.money(i.monthly_eur, 'EUR', 0)}</td>
             <td class="small pfm-m-c2" data-m-label="Ages">${esc(i.from_age)}${i.to_age != null ? '&ndash;' + esc(i.to_age) : '+'}${i.indexed === false ? ' (not indexed)' : ''}</td>
             <td class="text-end text-nowrap pfm-m-c3 pfm-m-span2">
-                <button class="btn btn-sm btn-outline-secondary" type="button" data-inc-edit="${Number(i.id)}" title="Edit" aria-label="Edit income"><i class="bi bi-pencil"></i></button>
-                <button class="btn btn-sm btn-outline-danger" type="button" data-inc-del="${Number(i.id)}" title="Delete" aria-label="Delete income"><i class="bi bi-trash"></i></button>
+                <button class="btn btn-sm btn-outline-secondary" type="button" data-inc-edit="${Number(i.id)}" title="Edit" aria-label="Edit income ${esc(i.name)}"><i class="bi bi-pencil"></i></button>
+                <button class="btn btn-sm btn-outline-danger" type="button" data-inc-del="${Number(i.id)}" title="Delete" aria-label="Delete income ${esc(i.name)}"><i class="bi bi-trash"></i></button>
             </td></tr>`).join('');
     }
     if (quick) {
@@ -1241,7 +1243,7 @@ function _renderLoans(loans) {
         <td class="text-end pfm-m-c2" data-m-label="Monthly">${Fmt.money(l.monthly_payment_eur, 'EUR', 0)}</td>
         <td class="text-end pfm-m-c1" data-m-label="Rate">${Fmt.num(l.annual_rate_pct, 2, 2)}%</td>
         <td class="pfm-m-c1 pfm-date" data-m-label="Ends">${esc(Fmt.date(l.end_date))}</td>
-        <td class="pe-3 text-end text-nowrap pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-secondary me-1" title="Edit" aria-label="Edit loan" onclick="window.editLoan(${Number(l.id)})"><i class="bi bi-pencil-square"></i></button><button class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete loan" onclick="window.confirmDeleteLoan(${Number(l.id)}, this)"><i class="bi bi-trash"></i></button></td>
+        <td class="pe-3 text-end text-nowrap pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-secondary me-1" title="Edit" aria-label="Edit loan ${esc(l.name)}" onclick="window.editLoan(${Number(l.id)})"><i class="bi bi-pencil-square"></i></button><button class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete loan ${esc(l.name)}" onclick="window.confirmDeleteLoan(${Number(l.id)}, this)"><i class="bi bi-trash"></i></button></td>
     </tr>`).join('');
 }
 
@@ -1372,7 +1374,7 @@ function _renderValuations(rows, portfolios) {
         <td class="text-end pfm-m-c2" data-m-label="Cash">${v.cash == null ? '—' : Fmt.money(v.cash, v.currency || 'EUR', 0)}</td>
         <td class="pfm-m-c1 pfm-date" data-m-label="As of">${v.as_of ? esc(Fmt.date(v.as_of)) : '—'}</td>
         <td class="small text-danger pfm-m-full">${esc(v.last_error || '')}</td>
-        <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete valuation" onclick="window.confirmDeleteValuation(${Number(v.portfolio_id)}, this)"><i class="bi bi-trash"></i></button></td>
+        <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete valuation of ${esc(names[v.portfolio_id] || ('Portfolio ' + v.portfolio_id))}" onclick="window.confirmDeleteValuation(${Number(v.portfolio_id)}, this)"><i class="bi bi-trash"></i></button></td>
     </tr>`).join('');
 }
 
@@ -1581,7 +1583,7 @@ function _renderDeposits(deposits) {
             ? pfmTag('Active', 'good')
             : pfmTag(sentenceCase(d.status));
         const matureBtn = d.status === 'active'
-            ? `<button class="btn btn-sm btn-outline-success me-1" title="Mark deposit as matured" aria-label="Mark deposit as matured" onclick="openMatureDepositModal(${d.id}, ${d.projected_interest}, '${d.maturity_date}')"><i class="bi bi-check-circle"></i></button>`
+            ? `<button class="btn btn-sm btn-outline-success me-1" title="Mark deposit as matured" aria-label="Mark deposit ${escapeForAttr(d.name)} as matured" onclick="openMatureDepositModal(${d.id}, ${d.projected_interest}, '${d.maturity_date}')"><i class="bi bi-check-circle"></i></button>`
             : '';
         // Phone (.pfm-cardtable): name, broker, maturity and status left;
         // principal, rate and interest right; actions in their own column.
@@ -1593,7 +1595,7 @@ function _renderDeposits(deposits) {
             <td class="pfm-m-c1 pfm-date" data-m-label="Matures">${Fmt.date(d.maturity_date)}</td>
             <td class="text-end pfm-m-c2" data-m-label="Interest">${Fmt.money(d.projected_interest, d.currency, 2)}</td>
             <td class="pfm-m-c1">${statusBadge}</td>
-            <td class="pe-3 text-end text-nowrap pfm-m-c3 pfm-m-span2">${matureBtn}<button class="btn btn-sm btn-outline-danger" title="Delete deposit" aria-label="Delete deposit" onclick="confirmDeleteDeposit(${d.id}, this)"><i class="bi bi-trash"></i></button></td>
+            <td class="pe-3 text-end text-nowrap pfm-m-c3 pfm-m-span2">${matureBtn}<button class="btn btn-sm btn-outline-danger" title="Delete deposit" aria-label="Delete deposit ${escapeForAttr(d.name)}" onclick="confirmDeleteDeposit(${d.id}, this)"><i class="bi bi-trash"></i></button></td>
         </tr>`;
     }).join('');
 }
@@ -1717,7 +1719,7 @@ function cfItemRowHtml(it) {
                 <td class="pfm-m-c1">${pfmTag(CF_CATEGORY_LABELS[it.category] || sentenceCase(it.category))}</td>
                 <td class="text-end pfm-m-c2 pfm-m-meta">${Fmt.money(it.amount, it.currency, 2)}</td>
                 <td class="text-end pfm-m-c2 pfm-m-r1">${income ? '+' : '−'}${Fmt.amt(Fmt.money(it.amount_eur, 'EUR', 0))}</td>
-                <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete entry" aria-label="Delete entry" onclick="confirmDeleteCashflow(${it.id}, this)"><i class="bi bi-trash"></i></button></td>
+                <td class="pe-3 text-end pfm-m-c3 pfm-m-span2"><button class="btn btn-sm btn-outline-danger" title="Delete entry" aria-label="Delete ${escapeForAttr(it.label)}" onclick="confirmDeleteCashflow(${it.id}, this)"><i class="bi bi-trash"></i></button></td>
             </tr>`;
 }
 window.cfItemRowHtml = cfItemRowHtml;
@@ -4858,7 +4860,7 @@ async function loadWatchlist() {
                     <td class="text-end">${distCell}</td>
                     <td class="text-muted small">${esc(w.notes || '')}</td>
                     <td class="pe-3">
-                        <button class="btn btn-sm btn-outline-danger" onclick="window.deleteWatchlistRow('${(w.symbol || '').replace(/'/g, "\\'")}', this)" title="Remove from watchlist">
+                        <button class="btn btn-sm btn-outline-danger" onclick="window.deleteWatchlistRow('${(w.symbol || '').replace(/'/g, "\\'")}', this)" title="Remove from watchlist" aria-label="Remove ${esc(w.name || w.symbol || '')} from watchlist">
                             <i class="bi bi-trash"></i>
                         </button>
                     </td>
@@ -5317,7 +5319,7 @@ function loanPeriodsHtml(periods) {
     return periods.map(p => `<tr><td class="pfm-m-c1 pfm-date">${esc(Fmt.date(p.from_date))}</td><td class="text-end pfm-m-c2">${esc(Fmt.num(p.annual_rate_pct, 3, 3))}%</td>
         <td class="text-end pfm-m-c2" data-m-label="Balance then">${p.balance_eur === null || p.balance_eur === undefined ? '—' : fmtEurWhole(p.balance_eur)}</td>
         <td class="small text-muted pfm-m-c1">${esc(p.note || '')}</td>
-        <td class="text-end text-nowrap pfm-m-c3 pfm-m-span2"><button type="button" class="btn btn-sm btn-outline-secondary me-1" title="Edit" aria-label="Edit period" data-period-edit="${Number(p.id)}"><i class="bi bi-pencil"></i></button><button type="button" class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete period" data-period-delete="${Number(p.id)}"><i class="bi bi-trash"></i></button></td></tr>`).join('');
+        <td class="text-end text-nowrap pfm-m-c3 pfm-m-span2"><button type="button" class="btn btn-sm btn-outline-secondary me-1" title="Edit" aria-label="Edit rate from ${esc(Fmt.date(p.from_date))}" data-period-edit="${Number(p.id)}"><i class="bi bi-pencil"></i></button><button type="button" class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete rate from ${esc(Fmt.date(p.from_date))}" data-period-delete="${Number(p.id)}"><i class="bi bi-trash"></i></button></td></tr>`).join('');
 }
 window.loanPeriodsHtml = loanPeriodsHtml;
 

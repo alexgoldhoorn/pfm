@@ -236,6 +236,8 @@ def test_goals_render_on_their_page_and_the_dashboard(page, server_url):
         page.locator(
             "#appShell .sidebar-nav-link[data-page='dashboard']"
         ).first.dispatch_event("click")
+        # Blocks below the fold load when shown: unfold and scroll to Goals.
+        _show_dashboard_block(page, "goals")
         page.wait_for_function(
             "document.getElementById('dashGoalsCard').style.display === ''"
         )
@@ -246,6 +248,19 @@ def test_goals_render_on_their_page_and_the_dashboard(page, server_url):
     finally:
         for gid in created:
             httpx.delete(f"{server_url}/api/v1/goals/{gid}", headers=headers)
+
+
+def _show_dashboard_block(page, block: str) -> None:
+    """Unfold the Dashboard ("Show N more sections") and scroll *block* into
+    view: a folded or off-screen block only loads its data once shown."""
+    fold = page.locator("#dashFold button[aria-expanded='false']")
+    if fold.count():
+        fold.click()
+    page.evaluate(
+        "b => { const el = document.querySelector(`#dashBlocks > [data-block='${b}']`);"
+        " if (el) el.scrollIntoView(); }",
+        block,
+    )
 
 
 def _month_back(today, k: int):
@@ -859,7 +874,11 @@ def test_dashboard_blocks_can_be_moved_and_hidden(page, server_url):
             "movers": "dashMoversArea",
         }
         assert set(cards) | {"loans"} <= set(default)
-        # Every card settles on a message or figures, never on "Loading…"
+        # Every card settles on a message or figures, never on "Loading…",
+        # once shown (a folded or off-screen block loads when it is shown).
+        for block in cards:
+            _show_dashboard_block(page, block)
+            page.wait_for_timeout(50)
         page.wait_for_function(
             "ids => ids.every(i => !document.getElementById(i)"
             ".textContent.includes('Loading'))",

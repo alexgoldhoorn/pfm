@@ -4,6 +4,11 @@ FastAPI Dependencies for Portfolio Management System
 This module provides dependency injection for database and authentication management.
 """
 
+import functools
+import inspect
+from contextlib import nullcontext
+from typing import Any, Callable
+
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
@@ -23,6 +28,42 @@ def get_database() -> Database:
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Database not available"
     )
+
+
+def reuses_connection(endpoint: Callable[..., Any]) -> Callable[..., Any]:
+    """Run a plain-``def`` endpoint inside ``Database.reuse_connection()``.
+
+    For read-heavy GET endpoints that make hundreds of small reads (an asset
+    and a price per holding): one shared connection per request thread saves
+    re-reading the schema on every read. The database is the first keyword
+    argument with a ``reuse_connection`` method (``db`` or ``database``).
+    The signature is kept (``functools.wraps``), so FastAPI resolves the same
+    dependencies. Plain ``def`` only: the connection belongs to the thread
+    FastAPI runs the endpoint in.
+
+    Args:
+        endpoint: the route function.
+
+    Returns:
+        The wrapped function.
+    """
+    if inspect.iscoroutinefunction(endpoint):
+        raise TypeError("reuses_connection wraps plain def endpoints only")
+
+    @functools.wraps(endpoint)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        db = next(
+            (
+                v
+                for v in kwargs.values()
+                if callable(getattr(v, "reuse_connection", None))
+            ),
+            None,
+        )
+        with db.reuse_connection() if db is not None else nullcontext():
+            return endpoint(*args, **kwargs)
+
+    return wrapper
 
 
 def get_auth_manager() -> AuthManager:
