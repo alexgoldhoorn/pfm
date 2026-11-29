@@ -2058,3 +2058,15 @@ body.pfm-cmdk-open { overflow: hidden; }
     /* Budget overview: the income and spending tables fill their card. */
     #budgetPage .bg-split-main .table { width: 100%; min-width: 0; }
 }
+
+/* ==========================================================================
+   Critique 5 follow-ups (2026-11-29)
+   ========================================================================== */
+/* KPI labels are focusable tooltip triggers (tabindex=0): give them a 24px
+   hit area (WCAG 2.5.8) without moving the label text. */
+.kpi-label[tabindex] { display: inline-block; min-height: 24px; line-height: 24px; }
+/* The correlation table (12 columns) is wider than a phone card: scroll it
+   inside its own box instead of spilling past the card edge. */
+.pfm-corr-wrap { overflow-x: auto; }
+/* Wealth Simulator refresh link button: 24px target. */
+#fcRefreshBtn { min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center; }
