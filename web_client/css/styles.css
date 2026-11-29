@@ -1309,3 +1309,33 @@ button[onclick^="showPageHelp"] { min-width: 24px; min-height: 24px; }
 @media (min-width: 576px) {
     #assetsTable td:first-child { min-width: 15rem; }
 }
+
+/* ── Budget & Spending colour meaning (UX round 2, 2026-11-29) ──────────────
+   Neutral by default. Red only past plan or for a real problem, amber for a
+   pace heading past its limit, green only where it adds information (income,
+   money in). Every coloured state also has a word, sign or label. */
+
+/* Budget line bar: neutral fill up to plan, a coloured segment only past it. */
+.pfm-bgbar {
+    display: flex; height: 6px; border-radius: 3px; overflow: hidden;
+    background: var(--bs-secondary-bg);
+}
+.pfm-bgbar-within { background: var(--viz-neutral); }
+.pfm-bgbar-over { border-left: 1px solid var(--bs-body-bg); }
+.pfm-bgbar-bad { background: var(--pfm-neg); }
+.pfm-bgbar-good { background: var(--pfm-pos); }
+
+/* Status tags (pace, tier, yearly, transfer, recurring): 12px, AA in both
+   themes. Builds on .pfm-chip; warn is the amber step between neutral and bad. */
+.badge.pfm-tag { font-size: .75rem; font-weight: 600; line-height: 1.2; vertical-align: .1em; }
+.pfm-chip-warn {
+    background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis);
+    border-color: var(--bs-warning-border-subtle);
+}
+/* Essentiality tag: a small swatch dot, not a coloured border. */
+.pfm-tier-tag { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; }
+.pfm-tier-tag .pfm-swatch { width: 8px; height: 8px; border-radius: 50%; }
+
+/* Spending amounts: expenses keep the body colour; money in is green. */
+/* !important like Bootstrap's text utilities: .table cells set their own colour. */
+.pfm-amt-in { color: var(--pfm-pos) !important; }

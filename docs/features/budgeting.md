@@ -320,8 +320,41 @@ before the earliest last import over the accounts that have rows in the window:
   and `change` (`to_yearly`, `add_rollover` or null). Applying a change uses the
   existing bulk and line `PUT` endpoints; the proposal itself changes nothing.
 
+### Colour meaning on the Budget page (2026-11-29)
+
+Neutral by default; colour only where it means something. From a design
+critique that found the page "a wall of red".
+
+- **Line bars** (`_bgProgressBar`, pure part `budgetBarSegments(planned,
+  actual, favourableWhenUnder)`): a neutral fill (`--viz-neutral`) up to plan
+  and a separate segment for anything past it. The bar scales to the larger of
+  plan and actual, so the boundary between the two parts is the plan. The
+  segment past plan is red (`--pfm-neg`) for costs and green (`--pfm-pos`) for
+  income/contributions; under plan nothing is coloured. A cost with nothing
+  planned is all red segment. The label (`"125% of plan, 25% past it"`) is the
+  bar's `title` and `aria-label`. Used by the Overview table and the Dashboard
+  "Budget this month" block. `budgetRowStatus` is kept (tested) but no longer
+  drives a colour.
+- **Monthly chart** (`_renderBgTrendChart`, pure part `budgetTrendSplit`):
+  stacked bars "Spent within plan" (neutral) + "Over plan" (red, only the part
+  above that month's plan), planned spend a dashed `--viz-1` line in its own
+  stack (`stack: 'plan'`) so it is not added on top. The tooltip footer gives
+  the month's total actual.
+- **Pace chips** (`CC_PACE_STATUS`): On track / Too early / Irregular are a
+  neutral `.pfm-chip`; At risk is amber (`.pfm-chip-warn`); Over is red
+  (`.pfm-chip-bad`). All 12px (`.pfm-tag`), AA in both themes.
+- **Variance vs pace:** the variance covers the whole selected period, the pace
+  only the month in progress, so a line can be over for six months yet on track
+  this month. The column is headed **This month** (not "Pace"), the phone row
+  says "This month:", and both headers carry a title naming the period.
+- **Tags:** essentiality (`tierBadgeHtml`) is a neutral chip with a round
+  `.pfm-swatch` dot, not a coloured left border; "yearly", "carry over" and
+  "not budgeted" are neutral `.pfm-chip pfm-tag` (no more white on cyan).
+- CSS for all of this sits in one block at the end of `styles.css`
+  ("Budget & Spending colour meaning").
+
 ## Must-know gotchas before editing
 
 _Area: Budgeting. Kept here from the CLAUDE.md feature table._
 
-`GET /summary` must stay before `/{budget_id}`. Positive variance always means favourable. Attribute unbudgeted actuals by SIGN, not tree root. Budget and `/spending/trend` must reconcile to the cent. An all-digits investment `ref_key` is a broker — use `line_uses_category()`. `net` is cash flow, not "better off". Never show a flattering variance for a month with nothing imported. On a yearly line `monthly_amount` is the YEARLY figure and `planned_total` only the set-aside; its limit is a rolling 12 months (yearly amount less the 11 months before, no January reset). Variance on fund/rollover lines is against `available_total`; a rollover window total is carry-in + planned - actual and the January reset only touches the per-month carry. Pace = actual + recurring still due + baseline everyday average x share of month left (`cashflow_forecast.everyday_outflows`, not a run rate); without a baseline it is a run rate from 25% of the month, else `too_early` (null projection, no Action Item). It exists only for a month with imports and is an estimate. Seed proposals only suggest `yearly`/rollover (`existing_line_id` + `change`) and write nothing; a suggested yearly `suggested_amount` is the YEARLY figure. A lumpy line (everyday spending in at most a third of a 6+ month baseline) has pace status `irregular`: no everyday average, no Action Item.
+`GET /summary` must stay before `/{budget_id}`. Positive variance always means favourable. Attribute unbudgeted actuals by SIGN, not tree root. Budget and `/spending/trend` must reconcile to the cent. An all-digits investment `ref_key` is a broker — use `line_uses_category()`. `net` is cash flow, not "better off". Never show a flattering variance for a month with nothing imported. On a yearly line `monthly_amount` is the YEARLY figure and `planned_total` only the set-aside; its limit is a rolling 12 months (yearly amount less the 11 months before, no January reset). Variance on fund/rollover lines is against `available_total`; a rollover window total is carry-in + planned - actual and the January reset only touches the per-month carry. Pace = actual + recurring still due + baseline everyday average x share of month left (`cashflow_forecast.everyday_outflows`, not a run rate); without a baseline it is a run rate from 25% of the month, else `too_early` (null projection, no Action Item). It exists only for a month with imports and is an estimate. Seed proposals only suggest `yearly`/rollover (`existing_line_id` + `change`) and write nothing; a suggested yearly `suggested_amount` is the YEARLY figure. A lumpy line (everyday spending in at most a third of a 6+ month baseline) has pace status `irregular`: no everyday average, no Action Item. Bar and chart colour means "past plan" only: never colour a whole bar by status (use `budgetBarSegments`), and keep the pace column labelled as this month, since variance and pace cover different periods.

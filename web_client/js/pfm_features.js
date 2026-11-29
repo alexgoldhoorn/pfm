@@ -8150,6 +8150,14 @@ function spDescriptionCellHtml(row) {
 }
 window.spDescriptionCellHtml = spDescriptionCellHtml;
 
+// Pure: the class for a Spending amount. An expense is normal life and keeps
+// the body text colour (its minus sign already says which way it went); only
+// money coming in (income, refunds) is green. Zero stays plain.
+function spAmountClass(amount) {
+    return Number(amount) > 0 ? 'pfm-amt-in' : '';
+}
+window.spAmountClass = spAmountClass;
+
 const _SP_CADENCE_LABELS = { weekly: 'Week', monthly: 'Month', quarterly: 'Quarter', yearly: 'Year' };
 
 // Pure: short cadence label for the Recurring table's "Every" column.
@@ -8160,17 +8168,20 @@ window.recurringCadenceLabel = recurringCadenceLabel;
 
 // Pure: status + price-change badges for one recurring series.
 function recurringStatusBadges(item) {
+    // Quiet chips: red only for a missed charge, amber for something to
+    // re-check (came back, price up), neutral for settled states.
+    const chip = (tone, title, text) => `<span class="badge pfm-chip pfm-tag${tone ? ' pfm-chip-' + tone : ''}"${title ? ` title="${title}"` : ''}>${text}</span>`;
     const badges = [];
-    if (item.status === 'missed') badges.push('<span class="badge bg-danger" title="A statement covering the due date is imported, but the charge isn\'t in it">Missed</span>');
-    if (item.status === 'ended') badges.push('<span class="badge bg-secondary">Ended</span>');
-    if (item.status === 'cancelled') badges.push('<span class="badge bg-secondary" title="You marked this as cancelled; it is left out of the yearly total and the forecast">Cancelled</span>');
-    if (item.status === 'paid_elsewhere') badges.push('<span class="badge bg-info text-dark" title="You pay this another way (cash, another account); it still counts in the yearly total but not in the forecast">Paid another way</span>');
-    if (item.resolution_stale) badges.push('<span class="badge bg-warning text-dark" title="Charged again since you marked it. It counts as active; clear the mark or mark it again.">Came back</span>');
+    if (item.status === 'missed') badges.push(chip('bad', 'A statement covering the due date is imported, but the charge isn&#39;t in it', 'Missed'));
+    if (item.status === 'ended') badges.push(chip('', '', 'Ended'));
+    if (item.status === 'cancelled') badges.push(chip('', 'You marked this as cancelled; it is left out of the yearly total and the forecast', 'Cancelled'));
+    if (item.status === 'paid_elsewhere') badges.push(chip('', 'You pay this another way (cash, another account); it still counts in the yearly total but not in the forecast', 'Paid another way'));
+    if (item.resolution_stale) badges.push(chip('warn', 'Charged again since you marked it. It counts as active; clear the mark or mark it again.', 'Came back'));
     const pct = item.price_change_pct;
     if (pct != null) {
         badges.push(pct > 0
-            ? `<span class="badge bg-warning text-dark" title="Last charge vs the one before">▲ +${pct}%</span>`
-            : `<span class="badge bg-info text-dark" title="Last charge vs the one before">▼ ${pct}%</span>`);
+            ? chip('warn', 'Last charge vs the one before', `▲ +${pct}%`)
+            : chip('good', 'Last charge vs the one before', `▼ ${pct}%`));
     }
     return badges.join(' ');
 }
@@ -8704,7 +8715,8 @@ async function _renderSpTrendChart() {
                         type: 'bar',
                         label: 'Spent',
                         data: months.map(m => m.spent_eur),
-                        backgroundColor: cssVar('--viz-bad'),
+                        // Spending is normal life, not an alarm: neutral bar.
+                        backgroundColor: cssVar('--viz-neutral'),
                     },
                     {
                         type: 'bar',
@@ -8716,7 +8728,10 @@ async function _renderSpTrendChart() {
                         type: 'line',
                         label: 'Net',
                         data: months.map(m => m.net_eur),
-                        borderColor: cssVar('--viz-neutral'),
+                        // The spent bars are neutral grey now, so the net line
+                        // takes the accent to stay distinct from them.
+                        borderColor: cssVar('--viz-1'),
+                        backgroundColor: cssVar('--viz-1'),
                         fill: false,
                     },
                 ],
@@ -8885,8 +8900,8 @@ function _renderSpendingCategoryChart(byCategoryEur) {
                 datasets: [{
                     label: 'Spent (30d, EUR)',
                     data: values,
-                    backgroundColor: cssVar('--viz-bad'),
-                    borderColor: cssVar('--viz-bad'),
+                    backgroundColor: cssVar('--viz-neutral'),
+                    borderColor: cssVar('--viz-neutral'),
                     borderWidth: 1,
                 }]
             },
@@ -8946,7 +8961,7 @@ async function openSpCategoryTransactionsModal(categoryName, days) {
             <tr>
                 <td>${Fmt.date(r.date)}</td>
                 <td>${esc(r.description)}</td>
-                <td class="text-end ${r.amount < 0 ? 'text-danger' : 'text-success'}">${Fmt.money(r.amount, r.currency, 2)}</td>
+                <td class="text-end ${spAmountClass(r.amount)}">${Fmt.money(r.amount, r.currency, 2)}</td>
             </tr>`).join('') : '<tr><td colspan="3" class="text-center text-muted py-2">No transactions in this period.</td></tr>';
     }
     if (linkEl) {
@@ -9140,7 +9155,7 @@ async function _fetchAndRenderSpendingTable() {
                 <td class="pfm-m-hide">${esc(r.portfolio_name || '')}</td>
                 <td class="pfm-m-c2">${spDescriptionCellHtml(r)}${spOneOffBadgeHtml(r)}</td>
                 <td class="sp-cat-cell pfm-m-c2" data-id="${r.id}" title="Click to change category" style="cursor:pointer;">${spCategoryCellInnerHtml(r)}</td>
-                <td class="text-end text-nowrap pfm-m-c3 ${r.amount < 0 ? 'text-danger' : 'text-success'}">${Fmt.money(r.amount, r.currency, 2)}</td>
+                <td class="text-end text-nowrap pfm-m-c3 ${spAmountClass(r.amount)}">${Fmt.money(r.amount, r.currency, 2)}</td>
                 <td class="pe-3 text-end pfm-m-c3">${spOneOffButtonHtml(r)}</td>
             </tr>`).join('') : '<tr><td colspan="7" class="text-center text-muted py-3">No transactions match the current filters.</td></tr>';
     }
@@ -9347,7 +9362,7 @@ window.spRuleOfferText = spRuleOfferText;
 // A missing transfer_source (older API) reads as marked by hand.
 function spTransferBadge(row) {
     if (!row.is_transfer) return '';
-    const badge = ' <span class="badge bg-info ms-1">Transfer</span>';
+    const badge = ' <span class="badge pfm-chip pfm-tag ms-1">Transfer</span>';
     if (row.transfer_link_id !== null && row.transfer_link_id !== undefined) return badge;
     const why = row.transfer_source === 'pattern'
         ? 'Flagged by your own-accounts list'
@@ -10610,6 +10625,46 @@ function budgetRowStatus(plannedTotal, actualTotal, favourableWhenUnder) {
 }
 
 /**
+ * Widths for a budget line's bar: a neutral part up to plan and a separate
+ * part for anything past it. Colour is for meaning only, so only the part past
+ * plan is coloured: red for a cost (spent more than planned), green for income
+ * or contributions (more came in than planned). The bar scales to the larger
+ * of plan and actual, so the boundary between the two parts is the plan.
+ *
+ * @returns {{withinPct: number, overPct: number, overTone: 'bad'|'good'|null,
+ *   pct: number, label: string}}
+ */
+function budgetBarSegments(plannedTotal, actualTotal, favourableWhenUnder) {
+    const planned = Math.max(0, Number(plannedTotal) || 0);
+    const actual = Math.max(0, Number(actualTotal) || 0);
+    const pct = planned ? (actual / planned) * 100 : 0;
+    const scale = Math.max(planned, actual);
+    if (!scale) return { withinPct: 0, overPct: 0, overTone: null, pct, label: 'nothing planned or spent' };
+    const within = Math.min(actual, planned);
+    const over = Math.max(0, actual - planned);
+    const withinPct = (within / scale) * 100;
+    const overPct = (over / scale) * 100;
+    const overTone = over > 0 ? (favourableWhenUnder ? 'bad' : 'good') : null;
+    let label;
+    if (!planned) label = 'not planned';
+    else if (over > 0) label = `${Math.round(pct)}% of plan, ${Math.round(pct - 100)}% past it`;
+    else label = `${Math.round(pct)}% of plan`;
+    return { withinPct, overPct, overTone, pct, label };
+}
+
+/**
+ * Split each month's actual spend into the part within plan and the part over
+ * it, for the Budget's monthly chart (neutral bar, red only above the plan).
+ */
+function budgetTrendSplit(plannedByMonth, actualByMonth) {
+    const planned = plannedByMonth || [];
+    const actual = actualByMonth || [];
+    const within = actual.map((a, i) => Math.min(Number(a) || 0, Math.max(0, Number(planned[i]) || 0)));
+    const over = actual.map((a, i) => Math.max(0, (Number(a) || 0) - Math.max(0, Number(planned[i]) || 0)));
+    return { within, over };
+}
+
+/**
  * The `count` calendar months ending at `endMonth` ("YYYY-MM"), oldest first.
  * Client mirror of the service's month_range, used for the override grid.
  */
@@ -10714,6 +10769,8 @@ function budgetNetBreakdown(variance) {
 window.budgetNetBreakdown = budgetNetBreakdown;
 window.budgetMonthsWithoutActivity = budgetMonthsWithoutActivity;
 window.budgetRowStatus = budgetRowStatus;
+window.budgetBarSegments = budgetBarSegments;
+window.budgetTrendSplit = budgetTrendSplit;
 window.budgetMonthRange = budgetMonthRange;
 window.expandBudgetLineMonths = expandBudgetLineMonths;
 window.budgetCoverageConflict = budgetCoverageConflict;
@@ -10746,13 +10803,17 @@ function _bgVarianceCell(varianceEur, favourable) {
     return `<span class="${cls} text-nowrap">${sign}${Fmt.amt(Fmt.money(Math.abs(amount), 'EUR', 0))}</span>`;
 }
 
-const BG_BAR_CLASS = { good: 'bg-success', near: 'bg-secondary', bad: 'bg-danger' };
-
+/**
+ * Progress bar for a budget line: neutral up to plan, coloured only past it.
+ * The label goes in the title and aria-label so the meaning is not colour alone.
+ */
 function _bgProgressBar(plannedTotal, actualTotal, favourableWhenUnder) {
-    const { status, barPct, pct } = budgetRowStatus(plannedTotal, actualTotal, favourableWhenUnder);
-    const label = plannedTotal ? `${Math.round(pct)}% of plan` : 'not planned';
-    return `<div class="progress" style="height:6px;" title="${esc(label)}">
-        <div class="progress-bar ${BG_BAR_CLASS[status]}" style="width:${barPct}%"></div>
+    const seg = budgetBarSegments(plannedTotal, actualTotal, favourableWhenUnder);
+    const over = seg.overPct > 0
+        ? `<div class="pfm-bgbar-over pfm-bgbar-${seg.overTone}" style="width:${seg.overPct.toFixed(2)}%"></div>`
+        : '';
+    return `<div class="pfm-bgbar" role="img" aria-label="${esc(seg.label)}" title="${esc(seg.label)}">
+        <div class="pfm-bgbar-within" style="width:${seg.withinPct.toFixed(2)}%"></div>${over}
     </div>`;
 }
 
@@ -10948,6 +11009,11 @@ function _renderBgVariance() {
     const warningsNote = (variance.warnings && variance.warnings.length) ? `<div class="alert alert-warning py-2 small mb-3"><ul class="mb-0 ps-3">${variance.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : '';
     const throughNote = variance.data_through ? `<div class="small text-muted mb-2"><i class="bi bi-calendar-check me-1"></i>Bank data through ${esc(Fmt.date(variance.data_through))}.</div>` : '';
 
+    // The table's variance covers the whole period, the pace column only the
+    // month in progress; the headers say so, so the two never read as a
+    // contradiction (a line can be over for the period yet on track this month).
+    const monthCount = (variance.months || []).length;
+    const periodText = monthCount === 1 ? 'this month' : `the ${monthCount} months shown`;
     area.innerHTML = throughNote + warningsNote + missingNote + BG_SECTION_ORDER.map(key => {
         const section = variance.sections.find(s => s.key === key);
         if (!section || (!section.lines.length && !section.unbudgeted.length)) return '';
@@ -10960,14 +11026,14 @@ function _renderBgVariance() {
                 <td>
                     <div>${esc(_bgLabel(line.label))}
                         ${line.tier ? tierBadgeHtml(line.tier) : ''}
-                        ${line.period === 'yearly' ? ` <span class="badge text-bg-info" title="${escapeForAttr((window.METRIC_HELP || {}).budgetYearly || '')}">yearly</span>` : ''}
-                        ${line.rollover && line.period !== 'yearly' ? ` <span class="badge text-bg-info" title="${escapeForAttr((window.METRIC_HELP || {}).budgetRollover || '')}">carry over</span>` : ''}
+                        ${line.period === 'yearly' ? ` <span class="badge pfm-chip pfm-tag" title="${escapeForAttr((window.METRIC_HELP || {}).budgetYearly || '')}">yearly</span>` : ''}
+                        ${line.rollover && line.period !== 'yearly' ? ` <span class="badge pfm-chip pfm-tag" title="${escapeForAttr((window.METRIC_HELP || {}).budgetRollover || '')}">carry over</span>` : ''}
                     </div>
                     ${line.notes ? `<div class="text-muted small">${esc(line.notes)}</div>` : ''}
                     ${line.link_label ? `<div class="text-muted small">against ${_bgEur(line.link_amount_eur)} outstanding on ${esc(line.link_label)}${line.link_principal_eur !== undefined && line.link_principal_eur !== null ? ` (this month: ${_bgEur(line.link_principal_eur)} principal, ${_bgEur(line.link_interest_eur)} interest)` : ''}</div>` : ''}
                     ${line.link_broken ? `<div class="text-warning small"><i class="bi bi-exclamation-triangle me-1"></i>Linked item no longer exists</div>` : ''}
                     ${fund ? `<div class="text-muted small"><i class="bi bi-piggy-bank me-1"></i>${esc(fund)}</div>` : ''}
-                    ${pace ? `<div class="small d-md-none" title="${escapeForAttr(pace.text)}"><span class="badge ${pace.badge}">${esc(pace.label)}</span> <span class="text-muted">${esc(pace.short)}</span></div>` : ''}
+                    ${pace ? `<div class="small d-md-none" title="${escapeForAttr(pace.text)}"><span class="text-muted">This month:</span> <span class="badge ${pace.badge}">${esc(pace.label)}</span> <span class="text-muted">${esc(pace.short)}</span></div>` : ''}
                     ${_bgProgressBar(budgetLinePlan(line), line.actual_total, section.favourable_when_under)}
                 </td>
                 <td class="text-end">${_bgEur(line.planned_total)}${budgetPlanDiffers(line) ? `<div class="small text-muted" title="Variance is measured against this">available ${_bgEur(budgetLinePlan(line))}${carried ? ` (carried ${Fmt.money(carried, 'EUR', 0)})` : ''}</div>` : ''}</td>
@@ -10989,7 +11055,7 @@ function _renderBgVariance() {
         // adds up — the whole point of showing them.
         const unbudgeted = section.unbudgeted.map(item => `
             <tr class="table-warning-subtle">
-                <td class="text-muted"><i class="bi bi-exclamation-circle me-1"></i>${esc(_bgLabel(item.label))} ${item.tier ? tierBadgeHtml(item.tier) : ''} <span class="badge text-bg-light">not budgeted</span></td>
+                <td class="text-muted"><i class="bi bi-exclamation-circle me-1"></i>${esc(_bgLabel(item.label))} ${item.tier ? tierBadgeHtml(item.tier) : ''} <span class="badge pfm-chip pfm-tag">not budgeted</span></td>
                 <td class="text-end text-muted">—</td>
                 <td class="text-end">${_bgEur(item.actual_total)}</td>
                 <td class="text-end text-muted">—</td>
@@ -11021,9 +11087,9 @@ function _renderBgVariance() {
                             <th>Line</th>
                             <th class="text-end">Planned</th>
                             <th class="text-end">Actual</th>
-                            <th class="text-end">Variance</th>
+                            <th class="text-end" title="Actual against plan over ${esc(periodText)}">Variance</th>
                             <th class="text-end">%</th>
-                            <th class="text-end d-none d-md-table-cell">Pace</th>
+                            <th class="text-end d-none d-md-table-cell" title="Where this month is heading by month end; the variance covers ${esc(periodText)}">This month</th>
                         </tr></thead>
                         <tbody>${rows}${unbudgeted}${suppressed}</tbody>
                     </table>
@@ -11377,19 +11443,39 @@ function _renderBgTrendChart() {
 
         canvas.style.display = '';
         if (errorEl) errorEl.style.display = 'none';
+        // Actual spend is a neutral bar; only the part above the planned line
+        // is red, so a month under plan shows no red at all. The bars stack;
+        // the planned line sits in its own stack so it is not added on top.
+        const split = budgetTrendSplit(plannedByMonth, actualByMonth);
         _bgTrendChartInstance = new Chart(canvas, {
             data: {
                 labels: months.map(monthKeyLabel),
                 datasets: [
-                    { type: 'bar', label: 'Actual spend', data: actualByMonth, backgroundColor: cssVar('--viz-bad') },
-                    { type: 'line', label: 'Planned spend', data: plannedByMonth, borderColor: cssVar('--viz-1'), borderDash: [5, 4], fill: false, tension: 0.1 },
+                    { type: 'bar', label: 'Spent within plan', data: split.within, backgroundColor: cssVar('--viz-neutral'), stack: 'spend', order: 2 },
+                    { type: 'bar', label: 'Over plan', data: split.over, backgroundColor: cssVar('--viz-bad'), stack: 'spend', order: 2 },
+                    { type: 'line', label: 'Planned spend', data: plannedByMonth, borderColor: cssVar('--viz-1'), backgroundColor: cssVar('--viz-1'), borderWidth: 2, borderDash: [5, 4], pointRadius: 3, fill: false, tension: 0.1, stack: 'plan', order: 1 },
                 ],
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                plugins: { legend: { display: true, position: 'top' }, tooltip: { callbacks: chartEurTooltip } },
-                scales: { y: { beginAtZero: true, ticks: { callback: v => Fmt.money(v, 'EUR', 0) } } },
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { display: true, position: 'top' },
+                    tooltip: {
+                        callbacks: {
+                            ...chartEurTooltip,
+                            footer: items => {
+                                const i = items.length ? items[0].dataIndex : -1;
+                                return i < 0 ? '' : `Actual spend: ${Fmt.money(actualByMonth[i], 'EUR', 0)}`;
+                            },
+                        },
+                    },
+                },
+                scales: {
+                    x: { stacked: true },
+                    y: { stacked: true, beginAtZero: true, ticks: { callback: v => Fmt.money(v, 'EUR', 0) } },
+                },
             },
         });
     } catch (err) {
@@ -11967,15 +12053,17 @@ function ccPreviousMonth(month) {
 
 // ── Unusual charges ─────────────────────────────────────────────────────────
 
+// Every unusual charge is "worth a look", not an alarm: one amber chip, the
+// word says which kind.
 const CC_ANOMALY_KINDS = {
-    large_charge: { label: 'Large charge', badge: 'text-bg-danger' },
-    new_merchant: { label: 'New merchant', badge: 'text-bg-warning' },
-    category_spike: { label: 'Category spike', badge: 'text-bg-warning' },
-    possible_duplicate: { label: 'Possible duplicate', badge: 'text-bg-info' },
+    large_charge: { label: 'Large charge', badge: 'pfm-chip pfm-tag pfm-chip-warn' },
+    new_merchant: { label: 'New merchant', badge: 'pfm-chip pfm-tag pfm-chip-warn' },
+    category_spike: { label: 'Category spike', badge: 'pfm-chip pfm-tag pfm-chip-warn' },
+    possible_duplicate: { label: 'Possible duplicate', badge: 'pfm-chip pfm-tag pfm-chip-warn' },
 };
 
 function anomalyKindMeta(kind) {
-    return CC_ANOMALY_KINDS[kind] || { label: String(kind || 'Unusual'), badge: 'text-bg-secondary' };
+    return CC_ANOMALY_KINDS[kind] || { label: String(kind || 'Unusual'), badge: 'pfm-chip pfm-tag' };
 }
 
 /**
@@ -12034,7 +12122,7 @@ function tierMeta(tier) {
 function tierBadgeHtml(tier) {
     if (!tier || tier === 'unclassified') return '';
     const meta = tierMeta(tier);
-    return `<span class="badge text-bg-light border" style="border-left:3px solid var(${meta.cssVar}) !important;" title="Essentiality: ${esc(meta.label)}">${esc(meta.label)}</span>`;
+    return `<span class="badge pfm-chip pfm-tag pfm-tier-tag" title="Essentiality: ${esc(meta.label)}"><span class="pfm-swatch" style="background:var(${meta.cssVar});" aria-hidden="true"></span>${esc(meta.label)}</span>`;
 }
 
 /**
@@ -12095,18 +12183,20 @@ function tierTotalsModel(tierTotals) {
 
 // ── Budget: pace, yearly funds, carry-over ──────────────────────────────────
 
+// Neutral unless the pace needs attention: amber when heading past the limit,
+// red once already past it. "On track" is the normal case and stays quiet.
 const CC_PACE_STATUS = {
-    on_track: { label: 'On track', badge: 'text-bg-success' },
-    at_risk: { label: 'At risk', badge: 'text-bg-warning' },
-    over: { label: 'Over', badge: 'text-bg-danger' },
-    too_early: { label: 'Too early', badge: 'text-bg-secondary' },
-    irregular: { label: 'Irregular', badge: 'text-bg-info' },
+    on_track: { label: 'On track', badge: 'pfm-chip pfm-tag' },
+    at_risk: { label: 'At risk', badge: 'pfm-chip pfm-tag pfm-chip-warn' },
+    over: { label: 'Over', badge: 'pfm-chip pfm-tag pfm-chip-bad' },
+    too_early: { label: 'Too early', badge: 'pfm-chip pfm-tag' },
+    irregular: { label: 'Irregular', badge: 'pfm-chip pfm-tag' },
 };
 
 /** Badge and sentence for a line's (or the section's) pace; null when there is none. */
 function paceMeta(pace) {
     if (!pace || !pace.status) return null;
-    const meta = CC_PACE_STATUS[pace.status] || { label: String(pace.status), badge: 'text-bg-secondary' };
+    const meta = CC_PACE_STATUS[pace.status] || { label: String(pace.status), badge: 'pfm-chip pfm-tag' };
     const projected = ccMoney(pace.projected_month_end_eur);
     const limit = ccMoney(pace.limit_eur);
     const through = pace.data_through ? ` Data through ${Fmt.date(pace.data_through)}.` : '';
@@ -12656,7 +12746,7 @@ window.spendingYearModel = spendingYearModel;
 // One-off flag helpers for the Transactions table.
 function spOneOffBadgeHtml(row) {
     return row && row.one_off
-        ? ' <span class="badge text-bg-warning-subtle border" title="One-off: counts in totals, left out of averages and baselines">one-off</span>'
+        ? ' <span class="badge pfm-chip pfm-tag" title="One-off: counts in totals, left out of averages and baselines">one-off</span>'
         : '';
 }
 function spOneOffButtonHtml(row) {
@@ -12899,7 +12989,7 @@ function _renderSpQueue() {
     body.innerHTML = `<ul class="list-group list-group-flush">${shown.map(g => `
         <li class="list-group-item sp-queue-group" data-index="${g.index}">
             <div class="d-flex flex-wrap justify-content-between gap-1">
-                <span class="fw-semibold text-break">${esc(g.merchant)} <span class="badge text-bg-light border fw-normal">${esc(g.directionLabel)}</span></span>
+                <span class="fw-semibold text-break">${esc(g.merchant)} <span class="badge pfm-chip pfm-tag fw-normal">${esc(g.directionLabel)}</span></span>
                 <span class="small text-nowrap">${g.count} row${g.count === 1 ? '' : 's'} &middot; ${esc(g.total)}</span>
             </div>
             <div class="small text-muted">${esc(g.range)}</div>

@@ -185,6 +185,9 @@ test("tierTotalsModel drops empty tiers; tierBadgeHtml is empty without a tier",
     assert.equal(w.tierBadgeHtml(null), "");
     assert.equal(w.tierBadgeHtml("unclassified"), "");
     assert.match(w.tierBadgeHtml("fixed"), /Fixed/);
+    // A swatch dot marks the tier, never a coloured border.
+    assert.match(w.tierBadgeHtml("fixed"), /pfm-swatch/);
+    assert.doesNotMatch(w.tierBadgeHtml("fixed"), /border-left/);
 });
 
 // ── pace, funds ─────────────────────────────────────────────────────────────
@@ -194,12 +197,14 @@ test("paceMeta: null without a pace, a status badge and sentence with one", () =
     assert.equal(w.paceMeta(undefined), null);
     const ok = w.paceMeta({ status: "on_track", projected_month_end_eur: 380, limit_eur: 400, actual_to_date_eur: 150, data_through: "2026-11-10" });
     assert.equal(ok.label, "On track");
-    assert.match(ok.badge, /success/);
+    // On track is the normal case: a neutral chip, no green.
+    assert.match(ok.badge, /pfm-chip/);
+    assert.doesNotMatch(ok.badge, /success|good|warn|bad|danger/);
     assert.match(ok.text, /Heading for/);
     const risk = w.paceMeta({ status: "at_risk", projected_month_end_eur: 520, limit_eur: 400, actual_to_date_eur: 250 });
-    assert.match(risk.badge, /warning/);
+    assert.match(risk.badge, /pfm-chip-warn/);
     const over = w.paceMeta({ status: "over", projected_month_end_eur: 700, limit_eur: 400, actual_to_date_eur: 450 });
-    assert.match(over.badge, /danger/);
+    assert.match(over.badge, /pfm-chip-bad/);
     assert.match(over.text, /Already over/);
     assert.match(over.short, /450 spent, → .*700 of .*400/);
     assert.match(ok.short, /^→ .*380 of .*400$/);
@@ -209,7 +214,8 @@ test("paceMeta: null without a pace, a status badge and sentence with one", () =
 test("paceMeta: too_early has no projection and says so", () => {
     const m = w.paceMeta({ status: "too_early", projected_month_end_eur: null, limit_eur: 400, actual_to_date_eur: 150, data_through: "2026-11-03" });
     assert.equal(m.label, "Too early");
-    assert.match(m.badge, /secondary/);
+    assert.match(m.badge, /pfm-chip/);
+    assert.doesNotMatch(m.badge, /warn|bad/);
     assert.equal(m.projected, "—");
     assert.match(m.text, /Too early to project: .*150 spent so far of .*400/);
     assert.doesNotMatch(m.text, /Heading for/);
@@ -401,4 +407,50 @@ test("serverTextHtml: ISO dates follow the date setting, months are spelled out"
     } finally {
         [w.PREFS.dateFormat, w.PREFS.numberLocale] = prev;
     }
+});
+
+// ── Colour meaning: budget bars, monthly chart, spending amounts ─────────────
+
+test("budgetBarSegments: a cost under plan is all neutral", () => {
+    const s = plain(w.budgetBarSegments(400, 300, true));
+    assert.equal(s.withinPct, 75);
+    assert.equal(s.overPct, 0);
+    assert.equal(s.overTone, null);
+    assert.equal(s.label, "75% of plan");
+});
+
+test("budgetBarSegments: a cost over plan colours only the overage", () => {
+    const s = plain(w.budgetBarSegments(400, 500, true));
+    assert.equal(s.withinPct, 80);
+    assert.equal(s.overPct, 20);
+    assert.equal(s.overTone, "bad");
+    assert.match(s.label, /125% of plan, 25% past it/);
+});
+
+test("budgetBarSegments: income past plan is good, not red", () => {
+    assert.equal(w.budgetBarSegments(3000, 3300, false).overTone, "good");
+    assert.equal(w.budgetBarSegments(3000, 2000, false).overTone, null);
+});
+
+test("budgetBarSegments: unplanned spend is all overage; nothing at all is empty", () => {
+    const s = plain(w.budgetBarSegments(0, 50, true));
+    assert.equal(s.withinPct, 0);
+    assert.equal(s.overPct, 100);
+    assert.equal(s.overTone, "bad");
+    assert.equal(s.label, "not planned");
+    const none = plain(w.budgetBarSegments(0, 0, true));
+    assert.equal(none.overPct, 0);
+    assert.equal(none.overTone, null);
+});
+
+test("budgetTrendSplit: only the part of a month above plan is over", () => {
+    const s = plain(w.budgetTrendSplit([100, 100, 0], [80, 130, 20]));
+    assert.deepEqual(s.within, [80, 100, 0]);
+    assert.deepEqual(s.over, [0, 30, 20]);
+});
+
+test("spAmountClass: expenses plain, money in green, zero plain", () => {
+    assert.equal(w.spAmountClass(-12.5), "");
+    assert.equal(w.spAmountClass(0), "");
+    assert.equal(w.spAmountClass(25), "pfm-amt-in");
 });
