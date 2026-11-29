@@ -503,7 +503,7 @@ conventions it set:
 - **Tap targets** are at least 24px (WCAG 2.5.8); small buttons are 32px on
   `pointer: coarse`.
 - **Dashboard fold:** `_dashApplyFold()` hides visible blocks past the first
-  `DASH_FOLD_KEEP` (6) behind "Show N more sections" (`#dashFold`, not a
+  `DASH_FOLD_KEEP` (6; 10 on the wide grid) behind "Show N more sections" (`#dashFold`, not a
   `.dash-block`), remembered in `localStorage.pfmDashShowAll`. Edit mode shows
   every block. `dashFoldedIds(layout, keep)` is the pure part.
 - **Net Worth** has Overview / Manage tabs (`#nwPaneOverview`,
@@ -520,6 +520,67 @@ conventions it set:
   (`_bgLabel`).
 - Dark mode tints Bootstrap's contextual table rows (`.table-warning` etc.),
   which otherwise keep their light fills.
+
+## Large screens, contrast and targets (2026-11-29)
+
+The wide view (1920 and 2560 px) shows more instead of stretching. Below
+1800px nothing changed in layout.
+
+- **Dashboard grid:** from 1800px `#dashBlocks` (not in edit mode) is a
+  two-column CSS grid. `DASH_WIDE_BLOCKS` (`attention`, `investments`, `cash`,
+  the ones that already hold two columns) take the whole row; every other
+  block, including a future one, takes half. `dashGridFullIds(entries)` (pure,
+  tested) also widens a half block left alone on its row (its neighbour is
+  wide, hidden, empty or missing), so the grid has no holes and the user's
+  saved order is never reflowed (no `grid-auto-flow: dense`). `_dashApplyGrid()`
+  sets `.dash-span-full` / `.dash-block-empty` from `_dashApplyFold()` and from a
+  MutationObserver on inline `style` changes inside `#dashBlocks` (loaders show
+  and hide their cards after the layout is applied). A block is empty when all
+  its top-level elements are `display: none` inline; a loader that hides its
+  card with a class instead leaves an empty half cell. Edit mode stays the
+  single-column bar list. On the grid the fold keeps `DASH_FOLD_KEEP_WIDE` (10)
+  blocks above "Show N more sections" instead of 6.
+- **Charts keep their shape.** Chart.js charts sit in a `.pfm-chart` wrapper
+  (`aspect-ratio: var(--pfm-chart-ar, 3)`, `min-height: var(--pfm-chart-min)`,
+  `max-height: var(--pfm-chart-max, 420px)`) with `maintainAspectRatio: false`;
+  set `--pfm-chart-min` to the old fixed height so phones are unchanged. Never
+  a fixed `height:` on a chart wrapper. Hand-drawn SVG charts take their height
+  from `chartHeightFor(width, {min, max, ratio})` (pfm_core, tested) and draw
+  at the measured width (Loans no longer scales a 900-unit viewBox up, which
+  made its labels 2.5x).
+- **Chart.js animation is off** (`Chart.defaults.animation = false` in
+  `applyChartJsDefaults`). A resize during the entrance animation (the
+  scrollbar appearing as the page fills in) left the points at their pre-resize
+  positions: the Dashboard net-worth line was drawn in the left part of its
+  chart while the axes spanned the full width.
+- **KPI values** use `clamp()`: `.kpi-value` 1.3rem to 2.1rem, lead tile 1.55rem
+  to 2.6rem (phone sizes unchanged).
+- **Reading measure:** `p`, `div.small.text-muted` and `.form-text` inside a
+  `.page-content` stop at 80ch; `.text-end` / `.text-center` ones keep their side
+  with auto margins.
+- **List-page tables** (Action Items, Net Worth, Budget, Spending, Analytics,
+  Loans, Assets) are `width: auto` with `min-width: min(100%, 64rem)` from 1800px,
+  so a figure stays next to its label instead of 1000px away.
+- **Side by side from 1800px:** Action Items cards two a row (`.ai-list`; an
+  opened group takes the row), Analytics "What drove the return" four lists a
+  row (`.pfm-wide-quarter`), Loans balance and paid charts (`.pfm-wide-half`),
+  Net Worth overview balance sheet and history (retirement below, full row).
+- **Contrast (both themes at least 4.5:1 for text):** light mode links and
+  `.btn-outline-primary` text are `#0b5ed7`, `.btn-outline-secondary` text
+  `#5c636a` (Bootstrap's were 4.3-4.4:1 on the `#f8f9fa` shell and card headers);
+  `.badge.bg-info` has black text. Dark mode uses Bootstrap's text-emphasis
+  tints for text: `.text-primary`/links/outline-primary `#6ea8fe`,
+  `.text-success`/outline-success `#75b798`, `.text-danger`/outline-danger
+  `#ea868f`, `.text-secondary`/outline-secondary `#adb5bd`, muted text
+  (`--bs-secondary-color`) alpha .9 instead of .75. Light gain/loss text uses
+  `--pfm-pos` / `--pfm-neg`. Control borders keep
+  the brand colour (3:1 is enough for an outline). A new coloured text class in
+  dark mode needs the same treatment.
+- **Targets:** `assetLinks()` anchors carry `.pfm-icon-link` and borderless
+  `.btn-link.p-0` buttons in tables are at least 24x24; a row checkbox sits in a
+  `<label class="pfm-check-hit">` (24px hit area, box unchanged). The Dashboard
+  Return-period select, range buttons, attention toggles and Loans summaries are
+  24px tall; the select has a visible focus ring.
 
 ## Rules summary (from CLAUDE.md)
 
@@ -560,6 +621,11 @@ Full reference (dashboard layout, chart helpers, page-by-page wiring):
   reference it).
 - Check new pages at 390px width for horizontal overflow. Wide tables get
   `.pfm-cardtable` with `pfm-m-*` cell classes rather than sideways scrolling.
+- Charts: a Chart.js canvas goes in a `.pfm-chart` wrapper (`--pfm-chart-min`
+  for the phone height), an SVG chart takes its height from `chartHeightFor()`;
+  never a fixed pixel height. Chart.js animation stays off.
+- Dark mode: coloured text uses the text-emphasis tints (see "Large screens,
+  contrast and targets"), never the brand colour on the dark surface.
 - KPI tiles: `.kpi-card` plus `dataset.tone`; never a coloured card background.
   No coloured `border-left` accents on cards or list rows.
 - Icon-only buttons need a `title` (it becomes the `aria-label`); tap targets

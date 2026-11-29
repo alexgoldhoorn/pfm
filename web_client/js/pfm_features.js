@@ -1012,7 +1012,7 @@ function _renderActionItems() {
     // One severity picked: a flat list. All: a section per severity, only
     // High open by default so the page starts on what matters most.
     if (_aiState.severity !== 'all') {
-        wrap.innerHTML = items.map(item => _aiEntryHtml(item)).join('');
+        wrap.innerHTML = `<div class="ai-list">${items.map(item => _aiEntryHtml(item)).join('')}</div>`;
         return;
     }
     wrap.innerHTML = groupActionItemsBySeverity(items).map(g => {
@@ -1020,7 +1020,7 @@ function _renderActionItems() {
         const label = AI_SEVERITY_LABEL[g.severity] || g.severity;
         return `<details class="ai-sev-section mb-3" data-ai-sev-section="${esc(g.severity)}"${open ? ' open' : ''}>
             <summary class="ai-sev-summary">${esc(label)} <span class="text-muted fw-normal">· ${actionItemCount(g.items)}</span></summary>
-            <div class="mt-2">${g.items.map(item => _aiEntryHtml(item)).join('')}</div>
+            <div class="ai-list mt-2">${g.items.map(item => _aiEntryHtml(item)).join('')}</div>
         </details>`;
     }).join('');
     wrap.querySelectorAll('details[data-ai-sev-section]').forEach(d => {
@@ -4700,7 +4700,7 @@ function setupForecastPage() {
         compare = compare || [];
         const container = document.getElementById('fcChartContainer');
         const W = container.clientWidth || 600;
-        const H = 340;
+        const H = chartHeightFor(W, { min: 340, max: 480, ratio: 3.2 });
         const PAD = { top: 20, right: 20, bottom: 40, left: 72 };
         const innerW = W - PAD.left - PAD.right;
         const innerH = H - PAD.top - PAD.bottom;
@@ -5371,7 +5371,7 @@ function setupForecastPage() {
 // (those stay exclusive to the full Wealth Simulator page).
 function renderDashboardForecastChart(container, data, years) {
     const W = container.clientWidth || 240;
-    const H = 190;
+    const H = chartHeightFor(W, { min: 190, max: 300, ratio: 2.6 });
     // Left padding fits the widest y-axis label; bottom fits year labels.
     const PAD = { top: 10, right: 12, bottom: 22, left: 52 };
     const innerW = W - PAD.left - PAD.right;
@@ -9254,7 +9254,7 @@ async function _fetchAndRenderSpendingTable() {
     if (tbody) {
         tbody.innerHTML = rows.length ? rows.map(r => `
             <tr>
-                <td class="ps-3 pfm-m-c1"><input type="checkbox" class="form-check-input sp-row-check" data-id="${r.id}" aria-label="Select transaction"></td>
+                <td class="ps-3 pfm-m-c1"><label class="pfm-check-hit"><input type="checkbox" class="form-check-input sp-row-check" data-id="${r.id}" aria-label="Select transaction"></label></td>
                 <td class="pfm-m-c2 pfm-m-meta">${Fmt.date(r.date)}</td>
                 <td class="pfm-m-hide">${esc(r.portfolio_name || '')}</td>
                 <td class="pfm-m-c2">${spDescriptionCellHtml(r)}${spOneOffBadgeHtml(r)}</td>
@@ -13203,7 +13203,7 @@ function _renderSpYear(data) {
         <div class="small text-muted">${esc(m.fullPrevious)}</div>
         ${m.oneOffText ? `<div class="small text-muted">${esc(m.oneOffText)}</div>` : ''}
         <div class="fw-semibold small mt-3 mb-1">Spending by month</div>
-        <div style="position: relative; height: 240px;"><canvas id="spYearChartCanvas"></canvas></div>
+        <div class="pfm-chart" style="--pfm-chart-min:240px;"><canvas id="spYearChartCanvas"></canvas></div>
         <div id="spYearChartNote" class="small text-muted mt-1">A month with no imported statement has no bar: it is unknown, not zero.</div>
         ${m.compared ? `
         <div class="fw-semibold small mt-3 mb-1">By category</div>
@@ -14468,6 +14468,10 @@ window.applyDashLayout = applyDashLayout;
 
 // ── Dashboard fold: the first few sections, the rest one tap away ───────────
 const DASH_FOLD_KEEP = 6;
+// The two-column grid (min-width 1800px, see styles.css) shows about twice
+// the blocks in the same height, so more stay above the fold there.
+const DASH_FOLD_KEEP_WIDE = 10;
+const DASH_WIDE_QUERY = '(min-width: 1800px)';
 const DASH_FOLD_PREF = 'pfmDashShowAll';
 
 /** Ids of the visible blocks past the first `keep`, in layout order. */
@@ -14478,6 +14482,75 @@ function dashFoldedIds(layout, keep) {
 }
 window.dashFoldedIds = dashFoldedIds;
 
+// ── Dashboard grid on wide screens (CSS: #dashBlocks at min-width 1800px) ──
+// Blocks that need the full row: the strip, and the investments and cash
+// groups, which already hold two columns of their own. Every other block
+// takes half a row; a block id not listed here (a future block) also does.
+const DASH_WIDE_BLOCKS = ['attention', 'investments', 'cash'];
+
+/**
+ * Ids that span the full row in the two-column dashboard grid, from the
+ * shown blocks in layout order ([{id, wide}]). A half block left alone on
+ * its row (its neighbour is wide, hidden, empty or there is none) widens too,
+ * so the grid never leaves a hole and never reorders the user's blocks.
+ */
+function dashGridFullIds(entries) {
+    const full = [];
+    let pending = null;
+    (entries || []).forEach(e => {
+        if (e.wide) {
+            if (pending) full.push(pending);
+            pending = null;
+            full.push(e.id);
+        } else if (pending) {
+            pending = null;
+        } else {
+            pending = e.id;
+        }
+    });
+    if (pending) full.push(pending);
+    return full;
+}
+window.dashGridFullIds = dashGridFullIds;
+
+// A block whose every top-level element is hidden inline (its loader found
+// nothing to show) takes no grid cell.
+function _dashBlockEmpty(el) {
+    const kids = Array.from(el.children).filter(ch => !ch.classList.contains('dash-block-bar'));
+    return kids.length > 0 && kids.every(ch => ch.style.display === 'none');
+}
+
+function _dashApplyGrid() {
+    const els = _dashBlockEls();
+    const entries = [];
+    els.forEach(el => {
+        const empty = _dashBlockEmpty(el);
+        el.classList.toggle('dash-block-empty', empty);
+        const shown = !empty && !el.classList.contains('dash-block-off')
+            && !el.classList.contains('dash-block-folded');
+        if (shown) entries.push({ id: el.dataset.block, wide: DASH_WIDE_BLOCKS.includes(el.dataset.block) });
+    });
+    const full = new Set(dashGridFullIds(entries));
+    els.forEach(el => el.classList.toggle('dash-span-full', full.has(el.dataset.block)));
+}
+
+// Loaders show and hide cards after the layout is applied: re-pair the grid
+// whenever an inline display changes inside #dashBlocks (once per frame).
+function _dashWatchGrid() {
+    const root = document.getElementById('dashBlocks');
+    if (!root || root._gridWatch || !window.MutationObserver) return;
+    let queued = false;
+    root._gridWatch = new MutationObserver(() => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => { queued = false; _dashApplyGrid(); });
+    });
+    root._gridWatch.observe(root, { subtree: true, attributes: true, attributeFilter: ['style'] });
+    // Crossing the grid breakpoint changes how many blocks stay above the fold.
+    const mq = window.matchMedia && window.matchMedia(DASH_WIDE_QUERY);
+    if (mq && mq.addEventListener) mq.addEventListener('change', () => _dashApplyFold());
+}
+
 function _dashShowAll() {
     try { return localStorage.getItem(DASH_FOLD_PREF) === '1'; } catch (e) { return false; }
 }
@@ -14485,11 +14558,13 @@ function _dashShowAll() {
 function _dashApplyFold() {
     const root = document.getElementById('dashBlocks');
     if (!root || !_dashLayout.current) return;
-    const extra = dashFoldedIds(_dashLayout.current, DASH_FOLD_KEEP);
+    const wide = window.matchMedia && window.matchMedia(DASH_WIDE_QUERY).matches;
+    const extra = dashFoldedIds(_dashLayout.current, wide ? DASH_FOLD_KEEP_WIDE : DASH_FOLD_KEEP);
     const showAll = _dashShowAll();
     const folded = new Set(showAll ? [] : extra);
     const els = _dashBlockEls();
     els.forEach(el => el.classList.toggle('dash-block-folded', folded.has(el.dataset.block)));
+    _dashApplyGrid();
     let fold = document.getElementById('dashFold');
     if (!extra.length) { if (fold) fold.remove(); return; }
     if (!fold) {
@@ -14604,6 +14679,7 @@ async function initDashLayout() {
     if (!_dashLayout.wired) {
         _dashLayout.wired = true;
         _dashLayoutWire();
+        _dashWatchGrid();
         applyDashLayout(_dashLayoutCacheRead());
     }
     if (_dashLayout.loaded) return;
@@ -14699,7 +14775,7 @@ async function loadDashboardNetWorth() {
                 ${changeHtml}
             </div>
             <div class="col-12 col-md-8">
-                <div id="dashNwChartWrap" style="position:relative;height:190px;${m.hasChart ? '' : 'display:none;'}"><canvas id="dashNwChart"></canvas></div>
+                <div id="dashNwChartWrap" class="pfm-chart" style="--pfm-chart-min:190px;--pfm-chart-max:320px;${m.hasChart ? '' : 'display:none;'}"><canvas id="dashNwChart"></canvas></div>
             </div>
         </div>`;
     if (_dashNwChart) { _dashNwChart.destroy(); _dashNwChart = null; }

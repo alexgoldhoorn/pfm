@@ -850,11 +850,30 @@ function applyChartJsDefaults() {
     Chart.defaults.plugins.tooltip.padding = 10;
     Chart.defaults.plugins.tooltip.boxPadding = 4;
     Chart.defaults.plugins.tooltip.usePointStyle = true;
+    // No entrance animation: a resize while it runs (the scrollbar appearing
+    // as the page fills in) left the points at their pre-resize positions,
+    // e.g. the Dashboard net-worth line squeezed into the left of its chart.
+    Chart.defaults.animation = false;
+}
+
+/**
+ * Pixel height for a chart drawn `width` px wide: width / ratio, kept between
+ * `min` and `max`, so a chart keeps a readable shape from a phone to 2560px
+ * instead of flattening to a thin strip at a fixed height.
+ */
+function chartHeightFor(width, opts) {
+    const o = opts || {};
+    const min = o.min || 180;
+    const max = Math.max(min, o.max || 420);
+    const ratio = o.ratio || 3;
+    const w = Number(width);
+    if (!Number.isFinite(w) || w <= 0) return min;
+    return Math.round(Math.min(max, Math.max(min, w / ratio)));
 }
 
 Object.assign(window, {
     vizColor, vizTypeColor, vizTypeLabel, spCategoryLabel, fmtEurWhole, fmtEurCents, donutSlices,
-    nearestIndex, chartTipHtml, attachLineHover, renderDonut, applyChartJsDefaults,
+    nearestIndex, chartTipHtml, attachLineHover, renderDonut, applyChartJsDefaults, chartHeightFor,
 });
 
 // Dashboard "Needs attention" strip: one slim line that summarises price
@@ -2343,8 +2362,8 @@ function assetLinks(symbol) {
     if (!symbol) return '';
     const s = encodeURIComponent(symbol);
     return `
-      <a href="https://finance.yahoo.com/quote/${s}" target="_blank" rel="noopener" class="text-decoration-none me-1" title="View on Yahoo Finance"><i class="bi bi-graph-up"></i></a>
-      <a href="https://www.google.com/search?q=${s}+site:simplywall.st" target="_blank" rel="noopener" class="text-decoration-none" title="Search for this asset on Simply Wall St"><i class="bi bi-search"></i></a>`;
+      <a href="https://finance.yahoo.com/quote/${s}" target="_blank" rel="noopener" class="text-decoration-none pfm-icon-link me-1" title="View on Yahoo Finance"><i class="bi bi-graph-up"></i></a>
+      <a href="https://www.google.com/search?q=${s}+site:simplywall.st" target="_blank" rel="noopener" class="text-decoration-none pfm-icon-link" title="Search for this asset on Simply Wall St"><i class="bi bi-search"></i></a>`;
 }
 
 // ---------------------------------------------------------------------------

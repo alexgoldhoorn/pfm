@@ -376,7 +376,7 @@ window.niceTicks = niceTicks;
 // gain for the hovered day.
 function renderDashboardNetworthSparkline(area, snaps) {
     const W = area.clientWidth || 600;
-    const H = 230;
+    const H = chartHeightFor(W, { min: 230, max: 340, ratio: 3.2 });
     const PAD = { top: 12, right: 14, bottom: 26, left: 58 };
     const innerW = W - PAD.left - PAD.right;
     const innerH = H - PAD.top - PAD.bottom;
@@ -744,7 +744,7 @@ function renderRetirementChart(readiness) {
     if (n < 2) { wrap.style.display = 'none'; return; }
     wrap.style.display = '';
     const W = wrap.clientWidth || 600;
-    const H = 260;
+    const H = chartHeightFor(W, { min: 260, max: 400, ratio: 3.2 });
     const PAD = { top: 12, right: 16, bottom: 30, left: 64 };
     const innerW = W - PAD.left - PAD.right;
     const innerH = H - PAD.top - PAD.bottom;
@@ -2007,12 +2007,10 @@ function attributionHtml(d) {
             <div class="small text-muted">${esc(Fmt.date(p.start))} – ${esc(Fmt.date(p.end))}</div>
         </div>
         <div class="row g-3">
-            <div class="col-12 col-md-6"><h5 class="h6 small text-uppercase text-muted">Top contributors</h5>${attributionRowsHtml(d.top_contributors, 'symbol')}</div>
-            <div class="col-12 col-md-6"><h5 class="h6 small text-uppercase text-muted">Top detractors</h5>${attributionRowsHtml(d.top_detractors, 'symbol')}</div>
-        </div>
-        <div class="row g-3 mt-1">
-            <div class="col-12 col-md-6"><h5 class="h6 small text-uppercase text-muted">By asset type</h5>${attributionRowsHtml(d.by_type, 'asset_type')}</div>
-            <div class="col-12 col-md-6"><h5 class="h6 small text-uppercase text-muted">By broker</h5>${attributionRowsHtml(d.by_portfolio, 'portfolio')}</div>
+            <div class="col-12 col-md-6 pfm-wide-quarter"><h5 class="h6 small text-uppercase text-muted">Top contributors</h5>${attributionRowsHtml(d.top_contributors, 'symbol')}</div>
+            <div class="col-12 col-md-6 pfm-wide-quarter"><h5 class="h6 small text-uppercase text-muted">Top detractors</h5>${attributionRowsHtml(d.top_detractors, 'symbol')}</div>
+            <div class="col-12 col-md-6 pfm-wide-quarter"><h5 class="h6 small text-uppercase text-muted">By asset type</h5>${attributionRowsHtml(d.by_type, 'asset_type')}</div>
+            <div class="col-12 col-md-6 pfm-wide-quarter"><h5 class="h6 small text-uppercase text-muted">By broker</h5>${attributionRowsHtml(d.by_portfolio, 'portfolio')}</div>
         </div>${unpriced}`;
 }
 window.attributionHtml = attributionHtml;
@@ -2145,7 +2143,7 @@ function renderNetworthChart(snaps) {
     const placeholder = document.getElementById('anNetworthPlaceholder');
     const svg = document.getElementById('anNetworthSvg');
     const W = container.clientWidth || 600;
-    const H = 300;
+    const H = chartHeightFor(W, { min: 300, max: 440, ratio: 3.2 });
     const PAD = { top: 16, right: 20, bottom: 36, left: 64 };
     const innerW = W - PAD.left - PAD.right;
     const innerH = H - PAD.top - PAD.bottom;
@@ -3530,7 +3528,7 @@ async function loadAnalyticsProgress() {
 
             <h6 class="fw-semibold" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.marketGrowth)}">Money in vs market growth</h6>
             <p class="small mb-2">You put in <strong>${anFmtEur(c.net_contributions_eur)}</strong> (purchases minus sale proceeds). The market added <strong class="${c.growth_eur >= 0 ? 'text-success' : 'text-danger'}">${anFmtEur(c.growth_eur)}</strong>, and dividends and interest paid out <strong>${anFmtEur(d.income_eur)}</strong>.</p>
-            <div class="mb-4" style="position:relative;height:240px;"><canvas id="anProgressChart" aria-label="Net contributions and market value by month"></canvas></div>
+            <div class="pfm-chart mb-4" style="--pfm-chart-min:240px;"><canvas id="anProgressChart" aria-label="Net contributions and market value by month"></canvas></div>
 
             <h6 class="fw-semibold" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.calendarYears)}">Year by year</h6>
             <div class="table-responsive mb-1">
@@ -4389,7 +4387,7 @@ function loanBalanceSvg(model, W) {
     const n = model.years.length;
     if (!n) return '';
     W = W || 560;
-    const H = 200, PAD = { top: 10, right: 12, bottom: 24, left: 52 };
+    const H = chartHeightFor(W, { min: 200, max: 320, ratio: 3.2 }), PAD = { top: 10, right: 12, bottom: 24, left: 52 };
     const innerW = W - PAD.left - PAD.right;
     const nt = niceTicks(0, Math.max(...model.balance, 1), 4);
     const xOf = i => PAD.left + (n === 1 ? innerW / 2 : (i / (n - 1)) * innerW);
@@ -4418,7 +4416,7 @@ function loanPaidSvg(model, W) {
     const n = model.years.length;
     if (!n) return '';
     W = W || 560;
-    const H = 200, PAD = { top: 10, right: 12, bottom: 24, left: 52 };
+    const H = chartHeightFor(W, { min: 200, max: 320, ratio: 3.2 }), PAD = { top: 10, right: 12, bottom: 24, left: 52 };
     const innerW = W - PAD.left - PAD.right;
     const totals = model.principal.map((p, i) => p + model.interest[i]);
     const nt = niceTicks(0, Math.max(...totals, 1), 4);
@@ -4676,7 +4674,8 @@ async function _lmLoadOverview() {
         note.textContent = ov.summary.anchor_note || '';
         note.style.display = ov.summary.anchor_note ? 'block' : 'none';
         const model = loanChartModel(ov.schedule);
-        const W = Math.max(320, Math.min(900, $('lmBalanceChart').clientWidth || 560));
+        // Drawn at the real width (no scaled-up viewBox, so labels stay 11px).
+        const W = Math.max(320, $('lmBalanceChart').clientWidth || 560);
         $('lmBalanceChart').innerHTML = loanBalanceSvg(model, W);
         $('lmPaidChart').innerHTML = loanPaidSvg(model, W);
         $('lmScheduleBody').innerHTML = loanScheduleRowsHtml(ov.schedule);
