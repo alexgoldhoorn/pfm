@@ -1056,8 +1056,10 @@ body {
 [aria-expanded="true"] > .pfm-chev { transform: rotate(90deg); }
 
 /* Keyboard focus on charts and legend rows (see attachLineHover / renderDonut):
-   the shared ring below ([tabindex]); a mouse focus on a chart shows none. */
-svg[tabindex]:focus { outline: none; }
+   the shared ring below ([tabindex]); a mouse focus on a chart shows none.
+   Only a non-keyboard focus loses the outline: a plain svg[tabindex]:focus
+   rule out-specified the shared :focus-visible ring and hid it for keyboards. */
+svg[tabindex]:focus:not(:focus-visible) { outline: none; }
 svg[tabindex]:focus-visible { border-radius: 4px; }
 
 /* Page headers (title + actions) wrap on phones instead of pushing the page
@@ -1650,4 +1652,25 @@ body.pfm-cmdk-open { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
     .pfm-cmdk { animation: none; }
+}
+
+/* ==========================================================================
+   UX round 4, truth and navigation (2026-11-29)
+   ========================================================================== */
+/* Light-mode caution text: Bootstrap's #ffc107 is 1.6:1 on white. Use the
+   semantic caution colour (--pfm-warn, #b45309, 5.0:1 on white and 4.8:1 on
+   the shell), like .text-success / .text-danger above. Dark mode keeps
+   Bootstrap's yellow (over 9:1 on the dark surface). Toast header icons keep
+   their own rule (they follow the header text). */
+:root:not([data-bs-theme="dark"]) .text-warning { color: var(--pfm-warn) !important; }
+
+/* A signed figure inside a sentence (the Dashboard history split): only the
+   figure takes the gain/loss colour, set from JS with data-tone; the sign
+   and the words around it carry the meaning on their own. */
+.pfm-tone[data-tone="pos"] { color: var(--pfm-pos); }
+.pfm-tone[data-tone="neg"] { color: var(--pfm-neg); }
+.pfm-history-split { max-width: 32rem; }
+@media (max-width: 575.98px) {
+    /* On a phone the split takes its own row, left-aligned under the value. */
+    .pfm-history-split { text-align: start !important; flex: 1 1 100%; max-width: none; }
 }

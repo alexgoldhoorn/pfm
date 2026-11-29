@@ -763,16 +763,18 @@ def test_shortcut_launch_and_shared_statement_import(page, server_url):
     assert pf.status_code in (200, 201), pf.text
     pid = pf.json()["id"]
 
-    # A shortcut: the page opens and the flag leaves the address.
+    # A shortcut: the page opens and the address keeps naming it, so a
+    # reload stays there.
     page.goto(f"{server_url}/index.html?page=spending")
     page.wait_for_load_state("networkidle")
     assert page.locator("#spendingPage").is_visible()
     assert not page.locator("#dashboardPage").is_visible()
-    assert page.evaluate("location.search") == ""
-    # An unknown page falls back to the landing page.
+    assert page.evaluate("location.search") == "?page=spending"
+    # An unknown page falls back to the landing page, and the address says so.
     page.goto(f"{server_url}/index.html?page=nosuchpage")
     page.wait_for_load_state("networkidle")
     assert page.locator("#dashboardPage").is_visible()
+    assert page.evaluate("location.search") == "?page=dashboard"
 
     # The share itself: the real service worker takes the POST and parks the file.
     location = page.evaluate(
@@ -955,10 +957,66 @@ def test_command_palette_and_shortcuts(page, server_url):
     page.keyboard.press("Escape")
     assert not page.locator("#pfmKeysHelp").is_visible()
 
+    # A typo matches nothing: no option is active, so Enter neither opens
+    # a page nor asks the AI; Down then selects "Ask AI".
+    page.keyboard.press("Control+k")
+    page.keyboard.type("zzqxv")
+    assert page.get_attribute("#pfmCmdkInput", "aria-activedescendant") is None
+    assert (
+        "No page, action or asset matches" in page.locator("#pfmCmdkList").inner_text()
+    )
+    page.keyboard.press("Enter")
+    assert palette.is_visible()
+    assert page.locator("#transactionsPage").is_visible()
+    page.keyboard.press("ArrowDown")
+    assert page.get_attribute("#pfmCmdkInput", "aria-activedescendant") == (
+        "pfmCmdkOpt0"
+    )
+    assert page.locator("#pfmCmdkOpt0").inner_text().startswith("Ask AI")
+    page.keyboard.press("Escape")
+
     # Typing in a field never triggers a shortcut
     page.evaluate("window.navigationManager.showPage('research')")
     page.click("#researchTicker")
     page.keyboard.type("gd")
     assert page.locator("#researchPage").is_visible()
     assert page.input_value("#researchTicker").endswith("gd")
+    assert page.errors == []
+
+
+def test_back_and_forward_move_between_pages(page, server_url):
+    """Each page has an address; Back and Forward stay inside the app."""
+    page.goto(f"{server_url}/index.html")
+    page.wait_for_load_state("networkidle")
+    assert page.locator("#dashboardPage").is_visible()
+    assert page.evaluate("location.search") == "?page=dashboard"
+    start_len = page.evaluate("history.length")
+
+    for name in ("spending", "networth"):
+        link = page.locator(f"#appShell .sidebar-nav-link[data-page='{name}']")
+        link.first.dispatch_event("click")
+        assert page.locator(f"#{name}Page").is_visible()
+        assert page.evaluate("location.search") == f"?page={name}"
+    assert page.evaluate("history.length") == start_len + 2
+
+    # Showing the page already shown (a refresh) adds no entry.
+    page.evaluate("window.navigationManager.showPage('networth')")
+    assert page.evaluate("history.length") == start_len + 2
+
+    page.go_back()
+    assert page.locator("#spendingPage").is_visible()
+    assert not page.locator("#networthPage").is_visible()
+    assert page.evaluate("location.search") == "?page=spending"
+    page.go_back()
+    assert page.locator("#dashboardPage").is_visible()
+    assert page.evaluate("document.title").startswith("Dashboard")
+    page.go_forward()
+    assert page.locator("#spendingPage").is_visible()
+    # Back/Forward did not push: the entry count is unchanged.
+    assert page.evaluate("history.length") == start_len + 2
+
+    # A deep link opens its page directly.
+    page.goto(f"{server_url}/index.html?page=budget")
+    page.wait_for_load_state("networkidle")
+    assert page.locator("#budgetPage").is_visible()
     assert page.errors == []

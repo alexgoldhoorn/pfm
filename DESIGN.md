@@ -392,8 +392,10 @@ single-storey `a` and open digits switched on (`font-feature-settings: "cv11",
   1.15, letter-spacing -0.01em, no wrapping): every other KPI value.
 - **Title** (700, 1.3rem, line-height 1.2, no wrapping): the value in a rated
   metric tile; result-dialog stats are 1.35rem at line-height 1.1. Page titles
-  are a Bootstrap `h4` with a leading icon and a muted one-line description
-  under it; card headers are Bootstrap card headers in semibold.
+  are the page's one `h1`, styled `.h4`, with a leading icon and a muted
+  one-line description under it; card headers are Bootstrap card headers in
+  semibold and are not headings. Headings inside a page start at `h2` and take
+  their size from `.h5` / `.h6`, so no level is skipped.
 - **Body** (Bootstrap's default size and line height, not set by the project):
   tables, forms, prose. Prose, muted notes and form help text inside a page
   stop at `80ch`.
@@ -750,7 +752,10 @@ edge, avatars are hidden and the composer is one row. The chat has its own
   are at least 2rem tall on coarse pointers.
 - **Icon-only controls** need a `title`; a script copies it to `aria-label`.
 - **Reduced motion:** see Elevation & Depth.
-- **Contrast:** see The 4.5 To 1 Rule.
+- **Contrast:** see The 4.5 To 1 Rule. Light-mode `.text-warning` is
+  Caution Amber (`--pfm-warn`), like `.text-success` / `.text-danger`.
+- **Headings and addresses:** one `h1` per page (see Typography); every page
+  has its own address (`?page=`), and Back / Forward move between pages.
 
 ## Do's and Don'ts
 

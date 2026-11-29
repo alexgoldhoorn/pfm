@@ -494,8 +494,8 @@ function createPageManager() {
             if (el('dashPnlPct')) {
                 el('dashPnlPct').textContent = '(' + fmtPct(totalPnlPct) + ')';
             }
-            const pnlCard = el('dashPnlCard');
-            if (pnlCard) pnlCard.dataset.tone = totalPnl >= 0 ? 'pos' : 'neg';
+            // The tile's tone follows its Return value, set by
+            // loadDashboardReturn once that value exists (never on a dash).
 
             if (el('totalAssets')) el('totalAssets').textContent = openPositions;
             // Per-asset-type breakdown (e.g. "12 stock · 19 etf · 4 index · 10 crypto")

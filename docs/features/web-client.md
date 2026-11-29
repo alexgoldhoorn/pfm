@@ -428,9 +428,10 @@ the Net Worth chart; the snapshot calls have their own names on purpose.)
 
 The web client is an installable PWA (`manifest.json`, `sw.js`). Two launch
 paths besides the plain start URL, both read once in `authManager.showDashboard`
-through `parseLaunchParams(location.search)` (`pfm_core.js`, pure) and then
-removed from the address with `history.replaceState`, so a reload repeats
-neither:
+through `parseLaunchParams(location.search)` (`pfm_core.js`, pure). Since
+2026-11-29 the address is then rewritten with `history.replaceState` to the
+page shown (`?page=<name>`, see "History and deep links"), so `?shared=` is
+dropped (a reload does not import again) and `?page=` stays:
 
 - **Shortcuts** (`manifest.json` `shortcuts`): `/?page=<name>` opens that page
   instead of the landing page. The name must be lower-case letters and have a
@@ -717,6 +718,53 @@ same apart from the fixes below.
   CSS was never closed, so the palette, `.pfm-kbd` and the sidebar Search
   trigger were only styled from 1800px.
 
+## Truth and navigation (2026-11-29, UX round 4)
+
+- **Portfolio value history header** (Dashboard): the green "+X% (+€Y)" value
+  growth (deposits included) is gone. `historyValueSplit(v0, v1, netAdded)` /
+  `historyValueSplitHtml(split, state)` (pfm_analytics.js, pure, tested) write
+  "Value +€A: you added €B, the market +€C" for the selected range, where A is
+  the last minus the first snapshot value in the window, B is purchases minus
+  sale proceeds from `GET /analytics/attribution?start=&end=` (the window's
+  first and last snapshot dates; `apiClient.getAttributionRange`), and C = A −
+  B. Money taken out reads "you took out". Only the market figure is coloured
+  (`.pfm-tone[data-tone]`); the sign and words carry the meaning. While B is
+  loading, or when the call fails, only "Value ±€A" shows with a sentence;
+  the market part is never guessed. B is cached per window
+  (`_dashHistoryAdded`), and a late answer for an older range is dropped.
+- **History and deep links:** every page has an address, `?page=<name>`, plus
+  `&tab=<pane id>` for a Bootstrap tab (`?page=analytics&tab=anPaneRisk`).
+  `showPage(name, {history, tab})` records it through `pfmRecordPage`:
+  `pageHistoryMode(addressPage, page, requested)` (pfm_core.js, pure) pushes a
+  new entry, skips a push to the page already in the address (refresh, theme
+  switch) and honours `'replace'` (the first page after sign-in) and `'none'`
+  (Back / Forward). A `popstate` listener shows the entry's page with
+  `history: 'none'` and re-shows its tab (`pfmShowTab`). A `shown.bs.tab`
+  inside the current page *replaces* the entry's address (Back goes to the
+  previous page, not the previous tab). `pageUrl(page, tab, path)` builds the
+  address; `parseLaunchParams` returns `tab` (pane ids: letter first, then
+  letters, digits, `-`, `_`). Only Bootstrap tabs (`data-bs-toggle="tab"`)
+  are tracked; Research's own `data-rtab` tabs are not.
+- **Headings:** each page title is a real `<h1 class="h4 mb-0">` (same size as
+  the old `h4`); headings inside a page's content are `h2` styled `.h5`/`.h6`,
+  and the help texts' sub-headings `h3.h6` (under the Help page's `h2`
+  accordion headers). Card headers are not headings. Left as `h5`/`h6` for
+  now because parallel work owns them: the Tax tab (`loadAnalyticsTax`), the
+  Risk & Diversification pane (stress summary, ongoing charges, overlap,
+  diversification blocks) and the Wealth Simulator's method notes; convert
+  them to `h2` the same way.
+- **Command palette, no match:** `pfmPaletteResults(ranked, query)` (pure)
+  adds "Ask AI" last from three letters, and when nothing else matches leaves
+  no option active (`active` -1, no `aria-activedescendant`) under a "No page,
+  action or asset matches" line: Enter does nothing, so a typo never starts an
+  LLM call. ↓ (`pfmPaletteStep`) or a click picks Ask AI.
+- **Fixes:** chart SVGs show the shared keyboard ring again
+  (`svg[tabindex]:focus:not(:focus-visible)` instead of a bare `:focus` rule
+  that out-specified `:focus-visible`); light-mode `.text-warning` uses
+  `--pfm-warn` (was Bootstrap's #ffc107, 1.6:1 on white); the Dashboard Return
+  tile gets `data-tone` only once its value exists (it was set from the
+  unrealised P&L, so the loading "…" or a "—" showed green).
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this
@@ -781,6 +829,10 @@ Full reference (dashboard layout, chart helpers, page-by-page wiring):
   scrolls use `pfmScrollBehavior()`.
 - Icon-only buttons need a `title` (it becomes the `aria-label`); tap targets
   at least 24px.
+- Every page has an address (`?page=<name>[&tab=<pane id>]`): navigate with
+  `navigationManager.showPage(name)` so history and Back work; never strip
+  `?page=` from the address. Page titles are the page's one `h1`; headings in
+  page content start at `h2` (styled with `.h5` / `.h6`).
 - Installed app (PWA): `manifest.json` shortcuts open `/?page=<name>`; a shared
   statement is a `POST /share-target` answered by `sw.js`, never the backend, and
   imported through the `import-file` endpoints (never a second import path).

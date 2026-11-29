@@ -71,12 +71,12 @@ test("attributionUnpricedHtml: one short line, the list behind details", () => {
     assert.ok(!summary.includes("AAA"));
 });
 
-test("attributionHtml: sub-headings are h5 under the page's h4", () => {
+test("attributionHtml: sub-headings are h2 under the page's h1", () => {
     const html = win.attributionHtml({
         period: { start: "2026-01-01", end: "2026-11-01" },
         totals: { gain_eur: 10, return_pct: 1, start_value_eur: 1, end_value_eur: 2, income_eur: 0 },
         by_asset: [row()], top_contributors: [], top_detractors: [], by_type: [], by_portfolio: [],
     });
-    assert.match(html, /<h5[^>]*>Top contributors<\/h5>/);
-    assert.ok(!/<h6/.test(html));
+    assert.match(html, /<h2[^>]*>Top contributors<\/h2>/);
+    assert.ok(!/<h[3-6]/.test(html));
 });

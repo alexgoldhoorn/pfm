@@ -306,7 +306,7 @@
                 <div id="dashboardPage" class="page-content">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-speedometer2 me-2 text-primary"></i>Dashboard<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('dashboard')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-speedometer2 me-2 text-primary"></i>Dashboard<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('dashboard')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Portfolio overview and recent activity</p>
                         </div>
                         <div class="d-flex align-items-center gap-2">
@@ -877,7 +877,7 @@
                 <div id="assetsPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-coin me-2 text-primary"></i>Assets<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('assets')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-coin me-2 text-primary"></i>Assets<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('assets')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Current positions with cost basis, live price and P&amp;L, plus the full catalogue of tracked securities and funds. Prices update daily from Yahoo Finance; values in EUR.</p>
                         </div>
                         <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addAssetModal">
@@ -1016,7 +1016,7 @@
                                 <div class="row g-4">
                                     <!-- Target allocation form -->
                                     <div class="col-12 col-lg-5">
-                                        <h5 class="h6 fw-semibold mb-2"><i class="bi bi-bullseye me-2"></i>Target Allocation</h5>
+                                        <h2 class="h6 fw-semibold mb-2"><i class="bi bi-bullseye me-2"></i>Target Allocation</h2>
                                         <p class="text-muted small mb-2">Set a target percentage for each asset type. Targets should sum to 100%.</p>
                                         <form id="rebalanceTargetsForm">
                                             <div id="rebalanceTargetsRows">
@@ -1033,7 +1033,7 @@
 
                                     <!-- Analysis -->
                                     <div class="col-12 col-lg-7">
-                                        <h6 class="fw-semibold mb-2"><i class="bi bi-graph-up me-2"></i>Analysis</h6>
+                                        <h2 class="h6 fw-semibold mb-2"><i class="bi bi-graph-up me-2"></i>Analysis</h2>
                                         <div class="table-responsive">
                                             <table class="table table-sm table-hover mb-3" id="rebalanceAnalysisTable">
                                                 <thead>
@@ -1052,7 +1052,7 @@
                                         </div>
                                         <p class="small text-muted mb-2" id="rebalanceManaged" style="display:none;"></p>
                                         <div class="border rounded p-3 mb-3" id="rebalanceCaps">
-                                            <h6 class="fw-semibold mb-2"><i class="bi bi-rulers me-2"></i>Caps <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="capsHelp"></i> <span class="small text-muted fw-normal" id="capsAsOf"></span></h6>
+                                            <h2 class="h6 fw-semibold mb-2"><i class="bi bi-rulers me-2"></i>Caps <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="capsHelp"></i> <span class="small text-muted fw-normal" id="capsAsOf"></span></h2>
                                             <div id="capsBody"><p class="text-muted small mb-0">Loading…</p></div>
                                             <form id="capForm" class="row g-2 align-items-end mt-1">
                                                 <div class="col-6 col-sm-3">
@@ -1085,7 +1085,7 @@
                                 <div class="row g-4 mt-1">
                                     <div class="col-12">
                                         <hr class="mt-0">
-                                        <h6 class="fw-semibold mb-2"><i class="bi bi-signpost-split me-2"></i>Trade Plan</h6>
+                                        <h2 class="h6 fw-semibold mb-2"><i class="bi bi-signpost-split me-2"></i>Trade Plan</h2>
                                         <p class="text-muted small mb-3">
                                             Planning output only. Review before placing orders.
                                             Tax fields are estimates based on current data and latest prices.
@@ -1237,7 +1237,7 @@
                 <div id="transactionsPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-start justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-arrow-left-right me-2 text-primary"></i>Transactions<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('transactions')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-arrow-left-right me-2 text-primary"></i>Transactions<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('transactions')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Full transaction history: buys, sells, and dividends across all brokers.</p>
                         </div>
                         <div class="d-flex gap-2 flex-wrap justify-content-end">
@@ -1345,7 +1345,7 @@
                 <div id="analyticsPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-bar-chart-line me-2 text-primary"></i>Analytics<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('analytics')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-bar-chart-line me-2 text-primary"></i>Analytics<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('analytics')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Performance vs benchmark, net worth history, dividend income and a Spanish IRPF tax estimate.</p>
                         </div>
                         <div class="d-flex gap-2">
@@ -1652,7 +1652,7 @@
                 <div id="watchlistPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-eye me-2 text-primary"></i>Watchlist<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('watchlist')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-eye me-2 text-primary"></i>Watchlist<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('watchlist')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Track securities you are considering and get alerted when they enter your buy zone. Prices fetch live, so loading may take a few seconds.</p>
                         </div>
                         <button class="btn btn-sm btn-outline-secondary" id="refreshWatchlist" title="Refresh watchlist">
@@ -1734,7 +1734,7 @@
                 <div id="goalsPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-bullseye me-2 text-primary"></i>Goals<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('goals')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-bullseye me-2 text-primary"></i>Goals<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('goals')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Set financial targets and track whether your total net worth (investments + off-brokerage assets − liabilities, from the Net Worth page) and monthly contributions keep you on course.</p>
                         </div>
                         <button class="btn btn-sm btn-outline-secondary" id="refreshGoals" title="Refresh goals">
@@ -1798,7 +1798,7 @@
                 <div id="decisionsPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-journal-check me-2 text-primary"></i>Decisions<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('decisions')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-journal-check me-2 text-primary"></i>Decisions<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('decisions')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">A journal of your investment decisions: why you made them, what you expected, and how they turned out.</p>
                         </div>
                         <button class="btn btn-sm btn-outline-secondary" id="refreshDecisions" title="Refresh decisions">
@@ -1881,7 +1881,7 @@
                 <div id="loansPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-house-door me-2 text-primary"></i>Loans &amp; Mortgage<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('loans')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-house-door me-2 text-primary"></i>Loans &amp; Mortgage<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('loans')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Where each loan stands, what is left to pay, whether the bank charges what the schedule says, and what an extra repayment or a new rate would change.</p>
                         </div>
                         <div class="d-flex gap-2 align-items-center flex-wrap">
@@ -2036,7 +2036,7 @@
                 <div id="reportsPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-file-earmark-text me-2 text-primary"></i>Reports<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('reports')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-file-earmark-text me-2 text-primary"></i>Reports<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('reports')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Answers and write-ups you saved from the AI Chat, with their charts and tables.</p>
                         </div>
                         <button class="btn btn-sm btn-outline-secondary" id="refreshReports" title="Refresh reports">
@@ -2081,7 +2081,7 @@
                 <div id="chatPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-robot me-2 text-primary"></i>AI Chat<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('chat')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-robot me-2 text-primary"></i>AI Chat<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('chat')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Ask questions about your portfolio or extract transactions from broker statements.</p>
                         </div>
                     </div>
@@ -2191,7 +2191,7 @@
                 <div id="portfoliosPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-briefcase me-2 text-primary"></i>Brokers<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('portfolios')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-briefcase me-2 text-primary"></i>Brokers<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('portfolios')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">One entry per broker or account. Imports create entries automatically; the dates show the range of transactions already imported.</p>
                         </div>
                         <button class="btn btn-primary btn-sm" id="addPortfolioBtn">
@@ -2229,7 +2229,7 @@
                 <div id="researchPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-search-heart me-2 text-primary"></i>Research<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('research')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-search-heart me-2 text-primary"></i>Research<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('research')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Pick a ticker — from your holdings, watchlist, or any symbol — set goal buy/sell prices, capture your thesis, and let an LLM (with live news) assist.</p>
                         </div>
                         <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -2290,12 +2290,12 @@
                                     <div id="phScores" class="row g-2 mb-3"></div>
                                     <!-- Summary -->
                                     <div class="mb-3">
-                                        <h5 class="h6 text-muted text-uppercase small mb-1">Summary</h5>
+                                        <h2 class="h6 text-muted text-uppercase small mb-1">Summary</h2>
                                         <p id="phSummaryText" class="mb-0"></p>
                                     </div>
                                     <!-- Recommendations -->
                                     <div>
-                                        <h6 class="text-muted text-uppercase small mb-1">Top Recommendations</h6>
+                                        <h2 class="h6 text-muted text-uppercase small mb-1">Top Recommendations</h2>
                                         <ol id="phRecommendations" class="ps-3 mb-0"></ol>
                                     </div>
                                 </div>
@@ -2431,7 +2431,7 @@
                                             <div class="row g-3">
                                                 <!-- Sell calculator -->
                                                 <div class="col-12 col-lg-5">
-                                                    <h6 class="fw-semibold small text-muted text-uppercase mb-2">Sell calculator</h6>
+                                                    <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">Sell calculator</h2>
                                                     <div class="d-flex align-items-end gap-2 mb-2 flex-wrap">
                                                         <div>
                                                             <label for="rsSellQty" class="form-label small mb-1">Shares to sell</label>
@@ -2447,12 +2447,12 @@
 
                                                 <!-- Cost evolution chart -->
                                                 <div class="col-12 col-lg-7">
-                                                    <h6 class="fw-semibold small text-muted text-uppercase mb-2">Average cost vs price over time</h6>
+                                                    <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">Average cost vs price over time</h2>
                                                     <svg id="rsCostChart" width="100%" height="160" style="overflow:visible;"></svg>
                                                 </div>
                                             </div>
 
-                                            <h6 class="fw-semibold small text-muted text-uppercase mt-3 mb-2">Transactions</h6>
+                                            <h2 class="h6 fw-semibold small text-muted text-uppercase mt-3 mb-2">Transactions</h2>
                                             <div class="table-responsive" style="max-height:240px;overflow:auto;">
                                                 <table class="table table-sm table-hover mb-0">
                                                     <thead><tr><th>Date</th><th>Type</th><th class="text-end">Qty</th><th class="text-end">Price</th><th class="text-end">Total</th></tr></thead>
@@ -2533,7 +2533,7 @@
                 <div id="forecastPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
                         <div style="flex:1 1 0; min-width:0;">
-                            <h4 class="mb-0"><i class="bi bi-graph-up-arrow me-2 text-primary"></i>Wealth Simulator<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('forecast')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-graph-up-arrow me-2 text-primary"></i>Wealth Simulator<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('forecast')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Where your net worth could be in the years ahead, from your cash, investments and mortgage, with a range of likely outcomes. It starts from your own figures; change any input to try a what-if.</p>
                         </div>
                         <button type="button" class="btn btn-sm btn-outline-primary flex-shrink-0" id="fcAskAiBtn" title="Discuss these assumptions and your progress in the AI chat">
@@ -2879,7 +2879,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                 <div id="importexportPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-box-arrow-in-down me-2 text-primary"></i>Import / Export<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('importexport')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-box-arrow-in-down me-2 text-primary"></i>Import / Export<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('importexport')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Import transactions from broker files or text, export your data, manage bookings and sync with Google Sheets.</p>
                         </div>
                     </div>
@@ -3277,7 +3277,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                 <div id="helpPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-question-circle me-2 text-primary"></i>Help &amp; Guide</h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-question-circle me-2 text-primary"></i>Help &amp; Guide</h1>
                             <p class="text-muted small mb-0">App guide, glossary, recommended books and courses — all searchable.</p>
                         </div>
                     </div>
@@ -3343,7 +3343,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                 <div id="versionPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-newspaper me-2 text-primary"></i>What's New</h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-newspaper me-2 text-primary"></i>What's New</h1>
                             <p class="text-muted small mb-0">Recent improvements to Portfolio Manager.</p>
                         </div>
                     </div>
@@ -3434,7 +3434,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                 <div id="aboutPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-info-circle me-2 text-primary"></i>About</h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-info-circle me-2 text-primary"></i>About</h1>
                             <p class="text-muted small mb-0">Portfolio Manager — a self-hosted portfolio &amp; dividend tracker.</p>
                         </div>
                     </div>
@@ -3442,7 +3442,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <div class="col-12 col-lg-7">
                             <div class="card">
                                 <div class="card-body">
-                                    <h5 class="mb-2"><i class="bi bi-graph-up me-2 text-primary"></i>Portfolio Manager</h5>
+                                    <h2 class="h5 mb-2"><i class="bi bi-graph-up me-2 text-primary"></i>Portfolio Manager</h2>
                                     <p class="text-muted">Track stocks, ETFs, index funds and crypto across multiple brokers — with imports, dividend &amp; tax analytics, research, AI chat and Google Sheets (PDT) sync. Self-hosted; your data stays on your own server.</p>
                                     <div class="d-flex flex-wrap gap-2 mt-3">
                                         <a class="btn btn-primary btn-sm" href="https://pfm.goldhoorn.net" target="_blank" rel="noopener"><i class="bi bi-globe me-1"></i>pfm.goldhoorn.net</a>
@@ -3467,7 +3467,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                 <div id="resourcesPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-link-45deg me-2 text-primary"></i>Resources</h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-link-45deg me-2 text-primary"></i>Resources</h1>
                             <p class="text-muted small mb-0">Handy external financial sites — all open in a new tab.</p>
                         </div>
                     </div>
@@ -3478,7 +3478,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                 <div id="actionitemsPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-list-check me-2 text-primary"></i>Action Items<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('actionitems')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-list-check me-2 text-primary"></i>Action Items<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('actionitems')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Everything that needs your attention, in one place. Mark an item <em>checked</em> when you have looked at it, or snooze it; the state is shared across devices and with the AI chat.</p>
                         </div>
                         <div class="d-flex gap-2 flex-shrink-0">
@@ -3508,7 +3508,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                 <div id="spendingPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-wallet2 me-2 text-primary"></i>Spending<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('spending')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-wallet2 me-2 text-primary"></i>Spending<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('spending')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Categorized bank-account spending, income, and transfers between your own accounts.</p>
                         </div>
                         <div class="d-flex gap-2 align-items-center flex-wrap">
@@ -3960,7 +3960,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                 <div id="diagnosticsPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-activity me-2 text-primary"></i>Diagnostics<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('diagnostics')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-activity me-2 text-primary"></i>Diagnostics<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('diagnostics')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Price-data health, update history, data-quality checks and the application log. Mark a finding <em>checked</em> once you have looked at it; the state is shared with every device and the AI chat.</p>
                         </div>
                         <div class="d-flex gap-2 flex-shrink-0">
@@ -4127,7 +4127,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                 <div id="networthPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-piggy-bank me-2 text-primary"></i>Net Worth<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('networth')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-piggy-bank me-2 text-primary"></i>Net Worth<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('networth')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">Your whole picture: tracked investments plus off-brokerage assets and liabilities (cash, property, pension, mortgage, loans). All shown in EUR.</p>
                         </div>
                         <div class="d-flex gap-2">
@@ -4176,7 +4176,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             <div id="nwHistoryNote" class="small text-muted mb-2">Loading…</div>
                             <div class="pfm-chart" style="--pfm-chart-min:240px;" id="nwHistChartWrap"><canvas id="nwHistChart"></canvas></div>
                             <div id="nwHistLegend" class="small text-muted mt-2"></div>
-                            <h5 class="h6 mt-4 mb-2">What changed <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="nwChangeHelp"></i></h5>
+                            <h2 class="h6 mt-4 mb-2">What changed <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="nwChangeHelp"></i></h2>
                             <div class="row g-2" id="nwChangeRow"></div>
                         </div>
                     </div>
@@ -4578,9 +4578,9 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 <div class="card-header fw-semibold"><i class="bi bi-sunset me-2"></i>Retirement plan and incomes
                                     <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="The inputs behind the Retirement read-out on the Overview tab."></i></div>
                                 <div class="card-body">
-                                    <h6 class="mb-2">Plan</h6>
+                                    <h2 class="h6 mb-2">Plan</h2>
                                     <form id="nwPlanForm" class="row g-2"></form>
-                                    <h6 class="mt-4 mb-2">Retirement incomes</h6>
+                                    <h2 class="h6 mt-4 mb-2">Retirement incomes</h2>
                                     <div class="table-responsive">
                                         <table class="table table-sm align-middle mb-2">
                                             <thead><tr><th>Name</th><th>Whose</th><th class="text-end">EUR/month</th><th>Ages</th><th></th></tr></thead>
@@ -4612,7 +4612,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                 <div id="budgetPage" class="page-content" style="display: none;">
                     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
                         <div>
-                            <h4 class="mb-0"><i class="bi bi-clipboard-data me-2 text-primary"></i>Budget<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('budget')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h4>
+                            <h1 class="h4 mb-0"><i class="bi bi-clipboard-data me-2 text-primary"></i>Budget<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('budget')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
                             <p class="text-muted small mb-0">What you planned to earn, spend and invest each month — and how far actual activity has drifted from it.</p>
                         </div>
                         <div class="d-flex gap-2 align-items-center flex-wrap">

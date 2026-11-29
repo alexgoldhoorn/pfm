@@ -279,7 +279,7 @@ async function loadGoals() {
                     <div class="card h-100" id="goalCard${g.id}">
                         <div class="card-body">
                             <div class="d-flex justify-content-between align-items-start mb-2 gap-2">
-                                <h5 class="card-title mb-0"><i class="bi bi-bullseye me-2 text-primary"></i>${esc(g.name || 'Goal')}</h5>
+                                <h2 class="h5 card-title mb-0"><i class="bi bi-bullseye me-2 text-primary"></i>${esc(g.name || 'Goal')}</h2>
                                 <div class="d-flex align-items-center gap-2 flex-shrink-0">
                                     ${trackBadge}
                                     <div class="btn-group btn-group-sm">
@@ -1235,12 +1235,74 @@ async function loadActionItemsPage() {
 window.loadActionItemsPage = loadActionItemsPage;
 
 // ---------------------------------------------------------------------------
+// History and deep links: every page has an address (?page=<name>, plus
+// &tab=<pane id> for a Bootstrap tab), Back / Forward move between pages
+// inside the app. The pure parts are parseLaunchParams / pageUrl /
+// pageHistoryMode in pfm_core.js.
+// ---------------------------------------------------------------------------
+function pfmRecordPage(page, requested, tab) {
+    let mode;
+    try {
+        mode = pageHistoryMode(parseLaunchParams(window.location.search).page, page, requested);
+        if (mode === 'none') return;
+        const url = pageUrl(page, tab, window.location.pathname);
+        const state = { pfmPage: page, tab: tab || null };
+        if (mode === 'push') window.history.pushState(state, '', url);
+        else window.history.replaceState(state, '', url);
+    } catch (e) { /* history unavailable (sandboxed frame): navigation still works */ }
+}
+
+// Show the Bootstrap tab whose pane id is `tabId` inside `page`. Returns
+// false when the page has no such tab (or Bootstrap is not there).
+function pfmShowTab(page, tabId) {
+    if (!tabId || !PFM_TAB_ID_RE.test(tabId)) return false;
+    const root = document.getElementById(page + 'Page');
+    const btn = root && root.querySelector(`[data-bs-toggle="tab"][data-bs-target="#${tabId}"], [data-bs-toggle="tab"][href="#${tabId}"]`);
+    if (!btn || !window.bootstrap || !bootstrap.Tab || !bootstrap.Tab.getOrCreateInstance) return false;
+    try { bootstrap.Tab.getOrCreateInstance(btn).show(); return true; } catch (e) { return false; }
+}
+window.pfmShowTab = pfmShowTab;
+
+// Back / Forward: show the page the entry names without pushing again.
+if (typeof window.addEventListener === 'function') window.addEventListener('popstate', (e) => {
+    const nav = window.navigationManager;
+    if (!nav || !document.getElementById('appShell') || document.getElementById('appShell').style.display === 'none') return;
+    const st = e.state || {};
+    const launch = parseLaunchParams(window.location.search);
+    const landing = (window.PREFS && window.PREFS.landingPage) || 'dashboard';
+    let page = st.pfmPage || launch.page;
+    if (!page || !document.getElementById(page + 'Page')) page = landing;
+    if (typeof closeCommandPalette === 'function') closeCommandPalette();
+    nav.showPage(page, { history: 'none' });
+    const tab = st.tab || launch.tab;
+    if (tab) pfmShowTab(page, tab);
+});
+
+// A tab shown inside the current page is written into its address entry
+// (replace, not push: Back goes to the previous page, not the previous tab).
+document.addEventListener('shown.bs.tab', (e) => {
+    const nav = window.navigationManager;
+    const btn = e.target;
+    if (!nav || !btn || !btn.closest) return;
+    const page = nav.currentPage;
+    if (!btn.closest('#' + page + 'Page')) return;
+    const tab = String(btn.getAttribute('data-bs-target') || btn.getAttribute('href') || '').replace(/^#/, '');
+    if (!PFM_TAB_ID_RE.test(tab)) return;
+    try {
+        window.history.replaceState({ pfmPage: page, tab }, '', pageUrl(page, tab, window.location.pathname));
+    } catch (err) { /* ignore */ }
+});
+
+// ---------------------------------------------------------------------------
 // Navigation Manager
 // ---------------------------------------------------------------------------
 function createNavigationManager() {
     return {
         currentPage: 'dashboard',
-        showPage: function(pageName) {
+        // opts.history: 'push' (default; skipped when the address already
+        // names this page), 'replace' (first page after sign-in) or 'none'
+        // (Back / Forward, which already moved the address).
+        showPage: function(pageName, opts) {
             const pages = ['dashboardPage', 'assetsPage', 'transactionsPage', 'analyticsPage', 'watchlistPage', 'goalsPage', 'researchPage', 'chatPage', 'importexportPage', 'portfoliosPage', 'forecastPage', 'helpPage', 'versionPage', 'aboutPage', 'resourcesPage', 'networthPage', 'diagnosticsPage', 'actionitemsPage', 'spendingPage', 'budgetPage', 'decisionsPage', 'reportsPage', 'loansPage'];
             pages.forEach(pageId => {
                 const page = document.getElementById(pageId);
@@ -1250,6 +1312,10 @@ function createNavigationManager() {
             const targetPage = document.getElementById(pageName + 'Page');
             if (targetPage) {
                 targetPage.style.display = 'block';
+                // Address and current page first: a tab the loader shows
+                // records itself against this page, not the previous one.
+                this.currentPage = pageName;
+                pfmRecordPage(pageName, opts && opts.history, opts && opts.tab);
                 this.loadPageData(pageName);
             }
 
@@ -1506,14 +1572,16 @@ function createAuthManager() {
             // A manifest shortcut (?page=) or a shared file (?shared=) decides
             // the first page; the flags are then dropped from the address so a
             // reload does not repeat them.
+            // The address is then rewritten (replaceState) to name the page
+            // shown, so a reload or a copied link opens the same page and tab;
+            // ?shared= is dropped so a reload does not import again.
             const launch = parseLaunchParams(window.location.search);
             const landing = (window.PREFS && window.PREFS.landingPage) || 'dashboard';
             const page = launch.page && document.getElementById(launch.page + 'Page') ? launch.page : landing;
-            window.navigationManager.showPage(page);
+            const tab = page === launch.page ? launch.tab : null;
+            window.navigationManager.showPage(page, { history: 'replace', tab });
+            if (tab) pfmShowTab(page, tab);
             this.isAuthenticated = true;
-            if (launch.page || launch.shared) {
-                try { window.history.replaceState(null, '', window.location.pathname); } catch (e) { /* ignore */ }
-            }
             if (launch.shared) handleSharedLaunch(launch.shared);
         },
         setupLogout: function() {
@@ -6039,7 +6107,7 @@ function scorecardBreakdownHtml(title, groups) {
     const pct = v => (v == null ? '—' : esc(Fmt.num(v, 0, 0)) + '%');
     const cell = a => (a && a.n ? `${pct(a.direction_hit_rate_pct)} <span class="text-muted">(${esc(String(a.n))})</span>` : '<span class="text-muted">—</span>');
     const err = a => (a && a.n && a.median_abs_target_error_pct != null ? esc(Fmt.num(a.median_abs_target_error_pct, 1, 1)) + '%' : '—');
-    return `<h6 class="small text-uppercase text-muted mt-3">${esc(title)}</h6>
+    return `<h2 class="h6 small text-uppercase text-muted mt-3">${esc(title)}</h2>
         <div class="table-responsive"><table class="table table-sm mb-0">
         <thead><tr><th></th><th class="text-end">Hit rate at horizon</th><th class="text-end">Hit rate at next</th><th class="text-end">Median err at horizon</th></tr></thead>
         <tbody>${names.map(n => `<tr><td>${esc(n)}</td><td class="text-end">${cell(groups[n].at_horizon)}</td><td class="text-end">${cell(groups[n].at_next)}</td><td class="text-end">${err(groups[n].at_horizon)}</td></tr>`).join('')}</tbody></table></div>`;
@@ -6052,7 +6120,7 @@ function scorecardRankHtml(title, entries) {
         const pt = e.at_horizon || e.at_next;
         return `<li class="list-group-item px-0 py-1 d-flex justify-content-between small"><span><strong>${esc(e.symbol)}</strong> <span class="text-muted">${esc(e.recommendation || '')} ${esc(e.date ? Fmt.date(e.date) : '')}</span></span><span class="${_scRetCls(pt && pt.realised_return_pct)}">${esc(scorecardPointText(pt))}</span></li>`;
     }).join('');
-    return `<h6 class="small text-uppercase text-muted">${esc(title)}</h6><ul class="list-group list-group-flush">${items}</ul>`;
+    return `<h2 class="h6 small text-uppercase text-muted">${esc(title)}</h2><ul class="list-group list-group-flush">${items}</ul>`;
 }
 
 function scorecardHtml(d) {
@@ -6363,7 +6431,7 @@ async function loadRebalanceAnalysis() {
             if (actions.length === 0) {
                 actionsEl.innerHTML = '<div class="alert alert-success py-2 small mb-0"><i class="bi bi-check-circle me-1"></i>Portfolio is balanced &mdash; no action needed.</div>';
             } else {
-                actionsEl.innerHTML = '<h6 class="fw-semibold mb-2"><i class="bi bi-list-check me-2"></i>Actions to rebalance</h6>'
+                actionsEl.innerHTML = '<h2 class="h6 fw-semibold mb-2"><i class="bi bi-list-check me-2"></i>Actions to rebalance</h2>'
                     + '<ul class="list-group list-group-flush">'
                     + actions.map(a => {
                         const isBuy = (a.action || '').toLowerCase() === 'buy';
@@ -6779,7 +6847,7 @@ function renderResearchReport(report) {
 
     const listBlock = (title, icon, items) => {
         if (!items || items.length === 0) return '';
-        return `<h6 class="fw-semibold mt-3 mb-1"><i class="bi ${icon} me-2"></i>${title}</h6>
+        return `<h2 class="h6 fw-semibold mt-3 mb-1"><i class="bi ${icon} me-2"></i>${title}</h2>
             <ul class="small mb-0">${items.map(i => `<li>${i}</li>`).join('')}</ul>`;
     };
 
@@ -6809,7 +6877,7 @@ function renderResearchReport(report) {
             </div>
         </div>
         ${report.summary ? `<p class="mb-2">${report.summary}</p>` : ''}
-        ${report.rationale ? `<h6 class="fw-semibold mt-3 mb-1"><i class="bi bi-chat-left-text me-2"></i>Rationale</h6><p class="small mb-0">${report.rationale}</p>` : ''}
+        ${report.rationale ? `<h2 class="h6 fw-semibold mt-3 mb-1"><i class="bi bi-chat-left-text me-2"></i>Rationale</h2><p class="small mb-0">${report.rationale}</p>` : ''}
         ${listBlock('Risks', 'bi-exclamation-triangle', report.risks)}
         ${listBlock('Catalysts', 'bi-rocket-takeoff', report.catalysts)}
     `;
@@ -15470,6 +15538,30 @@ function pfmPaletteRank(items, query, recent, limit) {
 }
 window.pfmPaletteRank = pfmPaletteRank;
 
+// Pure: the palette's option list for ranked matches and the typed query.
+// From three typed letters "Ask AI" is added last. When nothing else matches,
+// no option is active (`active` -1): Enter on a typo does nothing and never
+// starts an LLM call; Ask AI needs an arrow key or a click.
+function pfmPaletteResults(ranked, query) {
+    const results = (ranked || []).slice();
+    const q = String(query || '').trim();
+    const noMatch = !!q && results.length === 0;
+    if (q.length >= 3) {
+        results.push({ id: 'ask', kind: 'ask', title: `Ask AI: “${q}”`, sub: 'Opens a new chat thread', icon: 'bi-robot', keys: null, question: q });
+    }
+    return { results, noMatch, active: noMatch || !results.length ? -1 : 0 };
+}
+window.pfmPaletteResults = pfmPaletteResults;
+
+// Pure: the active option after an arrow key (dir +1 / -1) over `n` options;
+// from "none active" (-1) Down goes to the first and Up to the last.
+function pfmPaletteStep(active, n, dir) {
+    if (!n) return -1;
+    if (active < 0) return dir > 0 ? 0 : n - 1;
+    return (active + dir + n) % n;
+}
+window.pfmPaletteStep = pfmPaletteStep;
+
 // Move `id` to the front of the recent list, keeping at most `max`.
 function pfmPushRecent(list, id, max) {
     const out = [id].concat((Array.isArray(list) ? list : []).filter(x => x !== id));
@@ -15636,7 +15728,7 @@ function _cmdkBuild() {
         const n = _cmdk.results.length;
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
-            if (n) _cmdk.active = (_cmdk.active + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+            _cmdk.active = pfmPaletteStep(_cmdk.active, n, e.key === 'ArrowDown' ? 1 : -1);
             _cmdkPaintActive(true);
         } else if (e.key === 'Home' && e.ctrlKey) {
             e.preventDefault(); _cmdk.active = 0; _cmdkPaintActive(true);
@@ -15644,7 +15736,8 @@ function _cmdkBuild() {
             e.preventDefault(); _cmdk.active = Math.max(0, n - 1); _cmdkPaintActive(true);
         } else if (e.key === 'Enter') {
             e.preventDefault();
-            _cmdkRun(_cmdk.results[_cmdk.active]);
+            // Nothing active (no match): Enter does nothing.
+            if (_cmdk.active >= 0) _cmdkRun(_cmdk.results[_cmdk.active]);
         } else if (e.key === 'Escape') {
             e.preventDefault();
             closeCommandPalette();
@@ -15695,25 +15788,28 @@ function _cmdkRender() {
     const mac = _cmdkIsMac();
     const items = pfmPaletteItems(PFM_PAGES, PFM_ACTIONS, _cmdk.assets);
     const recent = _cmdkRecent();
-    const ranked = pfmPaletteRank(items, query, recent, 40);
     const q = query.trim();
-    if (q.length >= 3) {
-        ranked.push({ id: 'ask', kind: 'ask', title: `Ask AI: “${q}”`, sub: 'Opens a new chat thread', icon: 'bi-robot', keys: null, question: q });
-    }
+    const view = pfmPaletteResults(pfmPaletteRank(items, query, recent, 40), query);
+    const ranked = view.results;
     _cmdk.results = ranked;
-    if (_cmdk.active >= ranked.length) _cmdk.active = 0;
+    if (view.active < 0) _cmdk.active = -1;
+    else if (_cmdk.active < 0 || _cmdk.active >= ranked.length) _cmdk.active = 0;
     const showRecentTag = !q;
-    list.innerHTML = ranked.length ? ranked.map((it, i) => `
+    const noMatchLi = `<li class="pfm-cmdk-empty" role="presentation">No page, action or asset matches. ${ranked.length ? 'Press ↓ to ask AI instead, or try fewer letters.' : 'Try fewer letters.'}</li>`;
+    list.innerHTML = (view.noMatch ? noMatchLi : '') + (ranked.length ? ranked.map((it, i) => `
         <li id="pfmCmdkOpt${i}" role="option" data-idx="${i}" aria-selected="false" class="pfm-cmdk-item">
             <i class="bi ${esc(it.icon || 'bi-dot')}" aria-hidden="true"></i>
             <span class="pfm-cmdk-title">${esc(it.title)}</span>
             <span class="pfm-cmdk-sub">${showRecentTag && recent.includes(it.id) ? 'Recent · ' : ''}${esc(it.sub || '')}</span>
             ${it.keys ? `<span class="pfm-cmdk-keys" aria-label="Shortcut ${esc(pfmKeyLabel(it.keys, mac))}">${it.keys.map(k => `<kbd class="pfm-kbd">${esc(pfmKeyLabel([k], mac))}</kbd>`).join('')}</span>` : ''}
-        </li>`).join('')
-        : '<li class="pfm-cmdk-empty" role="presentation">No page, action or asset matches. Try fewer letters.</li>';
+        </li>`).join('') : (view.noMatch ? '' : noMatchLi));
     _cmdkPaintActive(true);
     const count = document.getElementById('pfmCmdkCount');
-    if (count) count.textContent = ranked.length === 1 ? '1 result' : `${ranked.length} results`;
+    if (count) {
+        count.textContent = view.noMatch
+            ? (ranked.length ? 'No matches. Press Down to ask AI instead.' : 'No matches.')
+            : (ranked.length === 1 ? '1 result' : `${ranked.length} results`);
+    }
 }
 
 // Assets come from the light /assets list, fetched once per page load (a few

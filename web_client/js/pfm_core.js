@@ -4209,6 +4209,15 @@ function createAPIClient() {
             return resp.json();
         },
 
+        // Same, for an explicit window (start and end as YYYY-MM-DD).
+        async getAttributionRange(start, end) {
+            const url = this.baseURL + '/api/v1/analytics/attribution?start=' + encodeURIComponent(start)
+                + '&end=' + encodeURIComponent(end);
+            const resp = await fetch(url, { headers: { 'X-API-Key': this.apiKey } });
+            if (!resp.ok) throw new Error(await resp.text());
+            return resp.json();
+        },
+
         // Position / sector / asset-type caps.
         async getCaps() {
             const resp = await fetch(this.baseURL + '/api/v1/caps/', { headers: { 'X-API-Key': this.apiKey } });
@@ -5442,16 +5451,43 @@ function parseLaunchParams(search) {
     try {
         params = new URLSearchParams(search || '');
     } catch (e) {
-        return { page: null, shared: null };
+        return { page: null, shared: null, tab: null };
     }
     const page = params.get('page') || '';
     const shared = params.get('shared') || '';
+    const tab = params.get('tab') || '';
     return {
         page: /^[a-z]{2,30}$/.test(page) ? page : null,
         shared: ['file', 'none', 'error'].includes(shared) ? shared : null,
+        // A tab pane id (e.g. anPaneRisk): letters, digits, - and _, so it
+        // is safe in a selector too.
+        tab: PFM_TAB_ID_RE.test(tab) ? tab : null,
     };
 }
 window.parseLaunchParams = parseLaunchParams;
+
+const PFM_TAB_ID_RE = /^[A-Za-z][A-Za-z0-9_-]{0,40}$/;
+
+// Pure: the address of a page, with its tab pane id when there is one:
+// `<path>?page=analytics&tab=anPaneRisk`. Same form as the manifest shortcuts.
+function pageUrl(page, tab, pathname) {
+    const params = new URLSearchParams();
+    params.set('page', page);
+    if (tab && PFM_TAB_ID_RE.test(tab)) params.set('tab', tab);
+    return (pathname || '') + '?' + params.toString();
+}
+window.pageUrl = pageUrl;
+
+// Pure: how showPage records a page change in the browser history.
+// 'push' adds an entry (Back returns to the page before), 'replace' rewrites
+// the current one, 'none' leaves it. A push to the page the address already
+// names is skipped, so reloading a page (refresh, theme switch) does not
+// stack duplicate entries.
+function pageHistoryMode(addressPage, page, requested) {
+    if (requested === 'none' || requested === 'replace') return requested;
+    return addressPage === page ? 'none' : 'push';
+}
+window.pageHistoryMode = pageHistoryMode;
 
 function _shareNorm(s) {
     return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '')

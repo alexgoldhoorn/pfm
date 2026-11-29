@@ -310,6 +310,73 @@ function filterSnapshotsByRange(snaps, range, today) {
 }
 window.filterSnapshotsByRange = filterSnapshotsByRange;
 
+// Pure: split a window's value change into the money put in and what the
+// market did. `netAdded` is purchases minus sale proceeds inside the window
+// (from /analytics/attribution); null while unknown, and then so is the
+// market part: it is never guessed from the value alone.
+function historyValueSplit(firstValue, lastValue, netAdded) {
+    const v0 = parseFloat(firstValue);
+    const v1 = parseFloat(lastValue);
+    if (!isFinite(v0) || !isFinite(v1)) return null;
+    const change = v1 - v0;
+    const added = (netAdded == null || !isFinite(parseFloat(netAdded))) ? null : parseFloat(netAdded);
+    return { change, added, market: added == null ? null : change - added };
+}
+window.historyValueSplit = historyValueSplit;
+
+// Pure: the header line for historyValueSplit(). Words carry the direction
+// ("you added" / "you took out", a sign on every figure); only the market
+// part is coloured, through data-tone. `state` is 'loading' or 'error' while
+// the contributions are missing.
+function historyValueSplitHtml(split, state) {
+    if (!split) return '';
+    const signed = v => (v < 0 ? '−' : '+') + Fmt.amt(esc(fmtEurWhole(Math.abs(v))));
+    const head = `Value ${signed(split.change)}`;
+    if (split.added == null) {
+        const why = state === 'error'
+            ? 'how much of it was your own money is not available right now'
+            : 'working out how much of it was your own money…';
+        return `<span class="fw-semibold">${head}</span><span class="text-muted">: ${why}</span>`;
+    }
+    const addWord = split.added < 0 ? 'you took out' : 'you added';
+    const tone = split.market > 0 ? 'pos' : (split.market < 0 ? 'neg' : '');
+    return `<span class="fw-semibold">${head}</span>: ${addWord} ${Fmt.amt(esc(fmtEurWhole(Math.abs(split.added))))}, `
+        + `the market <span class="pfm-tone fw-semibold"${tone ? ` data-tone="${tone}"` : ''}>${signed(split.market)}</span>`;
+}
+window.historyValueSplitHtml = historyValueSplitHtml;
+
+// Net money in (purchases − sale proceeds) per window, keyed "start|end", so
+// switching back to a range does not ask again.
+const _dashHistoryAdded = {};
+async function _dashHistoryFillSplit(area, snaps) {
+    const el = area.querySelector('#dashHistorySplit');
+    if (!el || snaps.length < 2) return;
+    const start = String(snaps[0].snapshot_date).slice(0, 10);
+    const end = String(snaps[snaps.length - 1].snapshot_date).slice(0, 10);
+    const key = start + '|' + end;
+    el.dataset.window = key;
+    const v0 = snaps[0].total_value_eur;
+    const v1 = snaps[snaps.length - 1].total_value_eur;
+    let added = _dashHistoryAdded[key];
+    let state = 'loading';
+    if (added === undefined) {
+        try {
+            const d = await window.apiClient.getAttributionRange(start, end);
+            const t = (d && d.totals) || {};
+            added = (t.bought_eur == null || t.sold_eur == null)
+                ? null : parseFloat(t.bought_eur) - parseFloat(t.sold_eur);
+            if (added != null) _dashHistoryAdded[key] = added;
+            else state = 'error';
+        } catch (e) {
+            added = null;
+            state = 'error';
+        }
+    }
+    // A newer range may have been drawn while this one was loading.
+    if (el.dataset.window !== key || !document.contains(el)) return;
+    el.innerHTML = historyValueSplitHtml(historyValueSplit(v0, v1, added), state);
+}
+
 async function loadDashboardNetworthHistory() {
     const area = document.getElementById('dashNetworthArea');
     if (!area) return;
@@ -402,10 +469,6 @@ function renderDashboardNetworthSparkline(area, snaps) {
     const first = values[0];
     const last = values[n - 1];
     const lastCost = costs[n - 1];
-    const changeAbs = last - first;
-    const changePct = first !== 0 ? (changeAbs / Math.abs(first)) * 100 : 0;
-    const up = changeAbs >= 0;
-    const sign = up ? '+' : '−';
     const fmtDate = (dStr, long) => {
         const dt = new Date(dStr);
         if (isNaN(dt)) return String(dStr);
@@ -440,11 +503,8 @@ function renderDashboardNetworthSparkline(area, snaps) {
                 <div class="fs-4 fw-bold lh-1 font-tabular">${Fmt.amt(esc(fmtEurWhole(last)))}</div>
                 <div class="small text-muted mt-1">Invested value on ${esc(fmtDate(snaps[n - 1].snapshot_date, true))}</div>
             </div>
-            <div class="text-end small font-tabular">
-                <div class="fw-semibold" style="color:${up ? 'var(--viz-good)' : 'var(--viz-bad)'}">
-                    <i class="bi bi-arrow-${up ? 'up' : 'down'}-right"></i>
-                    ${sign}${Fmt.amt(esc(fmtEurWhole(Math.abs(changeAbs))))} (${sign}${Math.abs(changePct).toFixed(1)}%)
-                </div>
+            <div class="text-end small font-tabular pfm-history-split">
+                <div id="dashHistorySplit" title="Value change in this window = money you put in (purchases minus sale proceeds) + what the market did">${historyValueSplitHtml(historyValueSplit(first, last, null), 'loading')}</div>
                 <div class="text-muted">since ${esc(fmtDate(snaps[0].snapshot_date, true))}</div>
             </div>
         </div>
@@ -484,6 +544,7 @@ function renderDashboardNetworthSparkline(area, snaps) {
             return chartTipHtml(fmtDate(snaps[i].snapshot_date, true), rows);
         },
     });
+    _dashHistoryFillSplit(area, snaps);
 }
 
 function escapeForAttr(s) {
@@ -1739,6 +1800,10 @@ window.initTooltips = initTooltips;
 async function loadDashboardReturn(period) {
     const el = document.getElementById('dashReturnPct');
     if (!el) return;
+    // No colour until there is a figure: a dash or the loading ellipsis
+    // stays neutral (DESIGN.md, Missing figure).
+    const card = document.getElementById('dashPnlCard');
+    if (card) delete card.dataset.tone;
     el.textContent = '…';
     try {
         const d = await window.apiClient.getPerformance(null, period || 'all');
@@ -1758,6 +1823,7 @@ async function loadDashboardReturn(period) {
         }
         const n = parseFloat(pct);
         el.textContent = (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
+        if (card && n !== 0) card.dataset.tone = n > 0 ? 'pos' : 'neg';
         el.title = (period && period !== 'all')
             ? 'Change over the selected period (from daily snapshots)'
             : 'Total gain (price, sales, dividends, interest) ÷ everything bought';
@@ -1886,6 +1952,34 @@ function performanceFundedLine(d, period) {
 }
 window.performanceFundedLine = performanceFundedLine;
 
+// True when the market row should lead with the since-funded comparison: the
+// All period, the since-inception figure flagged as needing explanation
+// (performanceNeedsExplaining) and funded_since more than
+// PERF_FUNDED_MIN_GAP_DAYS after inception, with a since-funded figure to show.
+// The all-time time-weighted figure then moves to a labelled second line.
+function performanceLeadsWithFunded(d, period) {
+    if (!d || period !== 'all' || !performanceNeedsExplaining(d)) return false;
+    if (!d.funded_since || !d.inception_date || _perfPct(d.funded_twr_pct, 2) == null) return false;
+    const gap = (Date.parse(d.funded_since) - Date.parse(d.inception_date)) / 86400000;
+    return gap > PERF_FUNDED_MIN_GAP_DAYS;
+}
+window.performanceLeadsWithFunded = performanceLeadsWithFunded;
+
+// The demoted all-time line under a since-funded lead: the since-inception
+// time-weighted figure, its benchmark and the difference, all labelled.
+function performanceAllTimeLine(d) {
+    const you = _perfPct(d.period_return_pct, 2) || '—';
+    const perYear = _perfPct(d.annualised_twr_pct, 1, ' a year');
+    const bench = _perfPct(d.benchmark_return_pct, 2);
+    let diff = '';
+    if (_perfPct(d.period_return_pct, 2) && bench) {
+        const n = parseFloat(d.period_return_pct) - parseFloat(d.benchmark_return_pct);
+        diff = `, ${(n >= 0 ? '+' : '') + n.toFixed(2)} pts ${n >= 0 ? 'ahead of' : 'behind'} it`;
+    }
+    return `<div class="small text-muted mt-2" data-testid="perfAllTimeLine">All-time (incl. the small early months): you <span class="fw-semibold">${you}</span>${perYear ? ` (${perYear})` : ''}, benchmark <span class="fw-semibold">${bench || '—'}</span>${diff}.</div>`;
+}
+window.performanceAllTimeLine = performanceAllTimeLine;
+
 // Analytics Performance card. Two clearly separated questions, each with its
 // method named: "how did my money do" (lifetime, money-weighted) and "how did
 // the investments do against the market" (selected window, time-weighted).
@@ -1893,14 +1987,23 @@ function performanceCardHtml(d, period, benchmark) {
     const label = anPeriodLabel(period);
     const totalTxt = _perfPct(d.total_return_pct, 2) || '—';
     const irrTxt = _perfPct(d.money_weighted_irr_pct, 1, ' a year');
-    const twrYearTxt = _perfPct(d.annualised_twr_pct, 1, ' a year');
-    const periodTxt = _perfPct(d.period_return_pct, 2);
-    const benchTxt = _perfPct(d.benchmark_return_pct, 2);
+    // When the since-inception figure is skewed by a small early base, the
+    // market row leads with the since-funded comparison instead and the
+    // all-time figures move to a labelled line under it.
+    const funded = performanceLeadsWithFunded(d, period);
+    const youPct = funded ? d.funded_twr_pct : d.period_return_pct;
+    const benchPct = funded ? d.funded_benchmark_return_pct : d.benchmark_return_pct;
+    const twrYearTxt = _perfPct(funded ? d.funded_twr_annualised_pct : d.annualised_twr_pct, 1, ' a year');
+    const periodTxt = _perfPct(youPct, 2);
+    const benchTxt = _perfPct(benchPct, 2);
     const benchName = esc(d.benchmark_label || d.benchmark || benchmark);
     const since = d.inception_date ? `since ${esc(Fmt.date(d.inception_date))}` : 'since your first trade';
+    const marketWindow = funded
+        ? `since ${esc(Fmt.date(d.funded_since))} (when most of the money arrived)`
+        : esc(label);
     let diffHtml;
     if (periodTxt && benchTxt) {
-        const diff = parseFloat(d.period_return_pct) - parseFloat(d.benchmark_return_pct);
+        const diff = parseFloat(youPct) - parseFloat(benchPct);
         const word = diff >= 0 ? 'ahead of the benchmark' : 'behind the benchmark';
         diffHtml = `<div class="fs-5 fw-bold ${_perfCls(diff)}">${(diff >= 0 ? '+' : '') + diff.toFixed(2)} pts</div><div class="small text-muted">${word}</div>`;
     } else {
@@ -1912,7 +2015,7 @@ function performanceCardHtml(d, period, benchmark) {
     const note = performanceTimingNote(d);
     return `
         <section aria-labelledby="perfMoneyHead">
-            <h5 class="h6 text-muted mb-2" id="perfMoneyHead">Your money, ${since}</h5>
+            <h2 class="h6 text-muted mb-2" id="perfMoneyHead">Your money, ${since}</h2>
             <div class="row g-3 align-items-end mb-1">
                 <div class="col-12 col-md-5">
                     <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.totalReturn)}">Total return</div>
@@ -1935,11 +2038,11 @@ function performanceCardHtml(d, period, benchmark) {
         </section>
         <hr class="my-3">
         <section aria-labelledby="perfMarketHead">
-            <h5 class="h6 text-muted mb-2" id="perfMarketHead">Your investments against the market, ${esc(label)}, time-weighted</h5>
+            <h2 class="h6 text-muted mb-2" id="perfMarketHead">Your investments against the market, ${marketWindow}, time-weighted</h2>
             <div class="row g-3">
                 <div class="col-6 col-md-3">
                     <div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.periodReturn)}">You</div>
-                    <div class="fs-5 fw-bold ${_perfCls(d.period_return_pct)}">${periodTxt || '—'}</div>
+                    <div class="fs-5 fw-bold ${_perfCls(youPct)}">${periodTxt || '—'}</div>
                     ${period === 'all' && twrYearTxt ? `<div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.annualisedTwr)}">${twrYearTxt}</div>` : ''}
                 </div>
                 <div class="col-6 col-md-3">
@@ -1952,11 +2055,12 @@ function performanceCardHtml(d, period, benchmark) {
                     ${diffHtml}
                 </div>
             </div>
-            ${performanceFundedLine(d, period)}
+            ${funded ? performanceAllTimeLine(d) : performanceFundedLine(d, period)}
         </section>
         <details class="mt-3 small"${performanceNeedsExplaining(d) ? ' open' : ''}>
             <summary class="text-primary">Why these numbers can disagree</summary>
             <p class="mt-2 mb-1">The top row is <strong>money-weighted</strong>: it counts when you added money, gains on positions you already sold, and dividends. The comparison with the market is <strong>time-weighted</strong>: it measures the holdings as if one euro had been invested from the start, which is how funds and indices report.</p>
+            ${funded ? `<p class="mb-1">The market comparison starts on ${esc(Fmt.date(d.funded_since))}, the first day your investments were worth at least a tenth of today's value. The all-time line under it includes the months before, when little money was in.</p>` : ''}
             ${note ? `<p class="mb-0">${esc(note)}</p>` : ''}
         </details>`;
 }
@@ -2051,10 +2155,10 @@ function attributionHtml(d) {
             <div class="small text-muted">${esc(Fmt.date(p.start))} – ${esc(Fmt.date(p.end))}</div>
         </div>
         <div class="row g-3">
-            <div class="col-12 col-md-6 pfm-wide-quarter"><h5 class="h6 small text-uppercase text-muted">Top contributors</h5>${attributionRowsHtml(d.top_contributors, 'symbol')}</div>
-            <div class="col-12 col-md-6 pfm-wide-quarter"><h5 class="h6 small text-uppercase text-muted">Top detractors</h5>${attributionRowsHtml(d.top_detractors, 'symbol')}</div>
-            <div class="col-12 col-md-6 pfm-wide-quarter"><h5 class="h6 small text-uppercase text-muted">By asset type</h5>${attributionRowsHtml(d.by_type, 'asset_type')}</div>
-            <div class="col-12 col-md-6 pfm-wide-quarter"><h5 class="h6 small text-uppercase text-muted">By broker</h5>${attributionRowsHtml(d.by_portfolio, 'portfolio')}</div>
+            <div class="col-12 col-md-6 pfm-wide-quarter"><h2 class="h6 small text-uppercase text-muted">Top contributors</h2>${attributionRowsHtml(d.top_contributors, 'symbol')}</div>
+            <div class="col-12 col-md-6 pfm-wide-quarter"><h2 class="h6 small text-uppercase text-muted">Top detractors</h2>${attributionRowsHtml(d.top_detractors, 'symbol')}</div>
+            <div class="col-12 col-md-6 pfm-wide-quarter"><h2 class="h6 small text-uppercase text-muted">By asset type</h2>${attributionRowsHtml(d.by_type, 'asset_type')}</div>
+            <div class="col-12 col-md-6 pfm-wide-quarter"><h2 class="h6 small text-uppercase text-muted">By broker</h2>${attributionRowsHtml(d.by_portfolio, 'portfolio')}</div>
         </div>${unpriced}`;
 }
 window.attributionHtml = attributionHtml;
@@ -2324,7 +2428,7 @@ async function loadAnalyticsDividends() {
             <hr class="my-3">
             <div class="row g-4">
                 <div class="col-12 col-lg-6">
-                    <h6 class="fw-semibold small text-muted text-uppercase mb-2">Projected forward annual income <i class="bi bi-info-circle text-muted" style="cursor:help;" data-bs-toggle="tooltip" title="Each holding's trailing-12-month dividends, used as a forward estimate. Total ≈ ${esc(fmtEurCents(fwdTotal))}/yr."></i></h6>
+                    <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">Projected forward annual income <i class="bi bi-info-circle text-muted" style="cursor:help;" data-bs-toggle="tooltip" title="Each holding's trailing-12-month dividends, used as a forward estimate. Total ≈ ${esc(fmtEurCents(fwdTotal))}/yr."></i></h2>
                     <div class="table-responsive" style="max-height:300px;overflow:auto;">
                         <table class="table table-sm table-hover mb-0">
                             <thead><tr><th>Symbol</th><th>Name</th><th class="text-end">€/yr</th><th class="text-end">Share</th></tr></thead>
@@ -2333,7 +2437,7 @@ async function loadAnalyticsDividends() {
                     </div>
                 </div>
                 <div class="col-12 col-lg-6">
-                    <h6 class="fw-semibold small text-muted text-uppercase mb-2">Income by calendar month <span class="text-muted">(historical pattern)</span></h6>
+                    <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">Income by calendar month <span class="text-muted">(historical pattern)</span></h2>
                     <div class="d-flex align-items-end gap-1" style="min-height:80px;">${calBars}</div>
                 </div>
             </div>`;
@@ -2361,11 +2465,11 @@ async function loadAnalyticsDividends() {
             </div>
             <div class="row g-4">
                 <div class="col-12 col-lg-7">
-                    <h6 class="fw-semibold small text-muted text-uppercase mb-2">Monthly Income (last 12 months)</h6>
+                    <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">Monthly Income (last 12 months)</h2>
                     ${barChart}
                 </div>
                 <div class="col-12 col-lg-5">
-                    <h6 class="fw-semibold small text-muted text-uppercase mb-2">Top Payers</h6>
+                    <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">Top Payers</h2>
                     <div class="table-responsive">
                         <table class="table table-sm table-hover mb-0">
                             <thead>
@@ -2663,7 +2767,7 @@ async function loadAnalyticsGainLoss() {
         };
         const tbl = (title, rows) => `
             <div class="col-12 col-lg-6">
-                <h6 class="fw-semibold small text-muted text-uppercase mb-2">${title}</h6>
+                <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">${title}</h2>
                 <div class="table-responsive"><table class="table table-sm table-hover mb-3">
                     <thead><tr><th>Holding</th><th class="text-end">Value</th><th class="text-end">P/L €</th><th class="text-end">P/L %</th></tr></thead>
                     <tbody>${rows.length ? rows.map(row).join('') : '<tr><td colspan="4" class="text-center text-muted small">None.</td></tr>'}</tbody>
@@ -2686,7 +2790,7 @@ async function loadAnalyticsGainLoss() {
                 ${tbl('Best performers (%)', bestPct)}
                 ${tbl('Worst performers (%)', worstPct)}
             </div>
-            <h6 class="fw-semibold small text-muted text-uppercase mb-2">Realised gains / losses ${year}</h6>
+            <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">Realised gains / losses ${year}</h2>
             <div class="table-responsive" style="max-width:520px;"><table class="table table-sm table-hover mb-0">
                 <thead><tr><th>Holding</th><th class="text-end">Realised €</th></tr></thead>
                 <tbody>${realisedRows}</tbody>
@@ -3570,11 +3674,11 @@ async function loadAnalyticsProgress() {
         body.innerHTML = `
             <div class="row g-3 row-cols-2 row-cols-md-4 mb-4">${_progressTilesHtml(d)}</div>
 
-            <h6 class="fw-semibold" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.marketGrowth)}">Money in vs market growth</h6>
+            <h2 class="h6 fw-semibold" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.marketGrowth)}">Money in vs market growth</h2>
             <p class="small mb-2">You put in <strong>${anFmtEur(c.net_contributions_eur)}</strong> (purchases minus sale proceeds). The market added <strong class="${c.growth_eur >= 0 ? 'text-success' : 'text-danger'}">${anFmtEur(c.growth_eur)}</strong>, and dividends and interest paid out <strong>${anFmtEur(d.income_eur)}</strong>.</p>
             <div class="pfm-chart mb-4" style="--pfm-chart-min:240px;"><canvas id="anProgressChart" aria-label="Net contributions and market value by month"></canvas></div>
 
-            <h6 class="fw-semibold" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.calendarYears)}">Year by year</h6>
+            <h2 class="h6 fw-semibold" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.calendarYears)}">Year by year</h2>
             <div class="table-responsive mb-1">
                 <table class="table table-sm align-middle mb-0">
                     <thead><tr><th>Year</th><th class="text-end">You (TWR)</th><th class="text-end">${esc(d.benchmark_label || d.benchmark || 'Benchmark')}</th><th class="text-end">Inflation</th><th class="text-end">Real</th></tr></thead>
@@ -3584,7 +3688,7 @@ async function loadAnalyticsProgress() {
             <p class="small text-muted mb-4">Time-weighted, in EUR. Real = (1 + return) ÷ (1 + inflation) − 1. Inflation: ${esc((d.real || {}).source || '')}.</p>
 
             ${grid.length ? `
-            <h6 class="fw-semibold">Month by month</h6>
+            <h2 class="h6 fw-semibold">Month by month</h2>
             <div class="table-responsive mb-4">
                 <table class="table table-sm small mb-0"><thead><tr><th></th>${_MONTH_ABBR.map(m => `<th class="text-end">${m}</th>`).join('')}</tr></thead><tbody>${gridRows}</tbody></table>
             </div>` : ''}
@@ -3592,7 +3696,7 @@ async function loadAnalyticsProgress() {
             <div class="row g-3">
                 <div class="col-md-6">
                     <div class="border rounded p-3 h-100">
-                        <h6 class="fw-semibold" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.latentTax)}">If you sold everything today</h6>
+                        <h2 class="h6 fw-semibold" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.latentTax)}">If you sold everything today</h2>
                         <div class="small">Unrealised gain: <strong>${anFmtEur(lt.unrealised_gain_eur)}</strong></div>
                         <div class="small">Extra IRPF this year: <strong>${anFmtEur(lt.latent_tax_eur)}</strong></div>
                         <div class="small">Value after that tax: <strong>${anFmtEur(lt.after_tax_value_eur)}</strong></div>
@@ -3601,7 +3705,7 @@ async function loadAnalyticsProgress() {
                 </div>
                 <div class="col-md-6">
                     <div class="border rounded p-3 h-100">
-                        <h6 class="fw-semibold" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.savingsRate)}">Savings habit &amp; safety net</h6>
+                        <h2 class="h6 fw-semibold" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.savingsRate)}">Savings habit &amp; safety net</h2>
                         ${sv.months_used && sv.months_used.length ? `
                         <div class="small">Last ${sv.months_used.length} imported months: income <strong>${anFmtEur(sv.income_eur)}</strong>, spending <strong>${anFmtEur(sv.spent_eur)}</strong></div>
                         <div class="small">Average spending: <strong>${anFmtEur(sv.avg_monthly_spend_eur)}</strong>/month</div>
@@ -3866,7 +3970,7 @@ async function loadAnalyticsFees() {
                     </div>
                 </div>
             </div>
-            <h6 class="fw-semibold small text-muted text-uppercase mb-2">Fees by Broker</h6>
+            <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">Fees by Broker</h2>
             <div class="table-responsive">
                 <table class="table table-sm table-hover mb-0">
                     <thead>

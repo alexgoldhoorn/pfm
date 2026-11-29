@@ -20,10 +20,10 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 // ── Launch parameters ───────────────────────────────────────────────────────
 
 test("parseLaunchParams: shortcut page and share flag, anything else ignored", () => {
-    assert.deepEqual(plain(w.parseLaunchParams("?page=spending")), { page: "spending", shared: null });
-    assert.deepEqual(plain(w.parseLaunchParams("?shared=file")), { page: null, shared: "file" });
-    assert.deepEqual(plain(w.parseLaunchParams("")), { page: null, shared: null });
-    assert.deepEqual(plain(w.parseLaunchParams(null)), { page: null, shared: null });
+    assert.deepEqual(plain(w.parseLaunchParams("?page=spending")), { page: "spending", shared: null, tab: null });
+    assert.deepEqual(plain(w.parseLaunchParams("?shared=file")), { page: null, shared: "file", tab: null });
+    assert.deepEqual(plain(w.parseLaunchParams("")), { page: null, shared: null, tab: null });
+    assert.deepEqual(plain(w.parseLaunchParams(null)), { page: null, shared: null, tab: null });
     // Not a plain page name: never reaches a selector.
     assert.equal(w.parseLaunchParams('?page=x"],[data-y="').page, null);
     assert.equal(w.parseLaunchParams("?page=Spending").page, null);

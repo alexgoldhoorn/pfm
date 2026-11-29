@@ -181,9 +181,23 @@ the All period and when `funded_since` is more than
 `PERF_FUNDED_MIN_GAP_DAYS` (60, mirrors `FUNDED_MIN_GAP_DAYS`) after inception.
 `performanceNeedsExplaining(d)` opens the `<details>` by default when IRR and
 annualised TWR have opposite signs or differ by more than 5 points
-(2026-11-29). Section headings inside the card are `h5` styled `.h6` (the page
-title is `h4` and card headers are not headings); the attribution card's
-sub-headings are `h5` too. The Dashboard Return tile's subline names its method the same way
+(2026-11-29). Section headings inside the card are `h2` styled `.h6` (the page
+title is the page's `h1`; card headers are not headings); the attribution
+card's sub-headings are `h2` too.
+
+**Since-funded lead (2026-11-29, UX round 4).** When
+`performanceLeadsWithFunded(d, period)` is true (All period,
+`performanceNeedsExplaining(d)`, `funded_since` more than
+`PERF_FUNDED_MIN_GAP_DAYS` after inception, a `funded_twr_pct` to show), the
+market row leads with the funded window: heading "Your investments against
+the market, since <funded_since> (when most of the money arrived),
+time-weighted", You = `funded_twr_pct` (annualised under it), the benchmark =
+`funded_benchmark_return_pct`, Difference = their gap. The all-time figures
+move to `performanceAllTimeLine(d)`: "All-time (incl. the small early months):
+you X (Y a year), benchmark Z, N pts ahead of / behind it". Both stay visible
+and labelled; the "Why" section adds one sentence on where the comparison
+starts. Otherwise the card is unchanged (all-time lead, plus
+`performanceFundedLine` when funded well after inception). The Dashboard Return tile's subline names its method the same way
 ("IRR … a year" for All, "Time-weighted, YTD" for a window).
 
 ### Return attribution (`portf_manager/services/attribution.py`, 2026-11-01)

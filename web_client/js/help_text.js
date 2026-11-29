@@ -137,7 +137,7 @@ window.PAGE_HELP = {
       </ul>
       <p class="text-muted small mb-0">Hover any metric label for its definition. Net Worth Over Time chart uses daily snapshots; history starts from the first recorded snapshot.</p>
       <hr class="my-3">
-      <h6 class="fw-semibold">Metrics Explained</h6>
+      <h3 class="h6 fw-semibold">Metrics Explained</h3>
       <p class="fw-semibold mb-1">Return metrics</p>
       <ul class="mb-2">
         <li><strong>Total Return</strong> — total gain (price, sales, dividends, interest) ÷ everything you bought. Simple, not annualised.</li>
@@ -233,7 +233,7 @@ window.PAGE_HELP = {
     body: `
       <p>Projects your future net worth using a Geometric Brownian Motion (GBM) model per asset class, plus deterministic mortgage amortization.</p>
 
-      <h6 class="fw-semibold mt-2 mb-1">Inputs</h6>
+      <h3 class="h6 fw-semibold mt-2 mb-1">Inputs</h3>
       <ul class="small mb-2">
         <li><strong>Stocks / ETFs</strong> value is auto-populated from your live holdings when the page loads. Hit the refresh icon <i class="bi bi-arrow-clockwise"></i> to reload it.</li>
         <li><strong>Fill from my data</strong> fills the amounts from what pfm already knows: <strong>Cash</strong> = bank balances, cash lines and fixed deposits from the balance sheet; <strong>Stocks</strong> and <strong>Bonds</strong> = all investments (brokers, pensions, external accounts), split by the bond share after fund look-through; the <strong>mortgage</strong> balance, rate and payment from your loans (several loans are combined, the rate weighted by balance), or, with no loan entered, the balance from a manual Net Worth line in category Mortgage and the payment from Monthly Cash Flow (the rate is then left as it is); the <strong>Monthly contribution</strong> = average net savings over the last complete months of bank imports (or your Monthly Cash Flow entries when there are none). Each filled value says where it came from underneath. Returns, volatility, horizon and confidence are assumptions and are never touched. Property is not modelled.</li>
@@ -244,7 +244,7 @@ window.PAGE_HELP = {
         <li><strong>Goals</strong> — tick any goal to overlay its target on the chart: a dashed line at the target amount, plus a marker at the target date if it falls within the years shown. A target far outside the chart's natural range (e.g. a much larger goal than the current projection) is shown as a small chip above the chart instead of a line, so it doesn't flatten everything else.</li>
       </ul>
 
-      <h6 class="fw-semibold mt-2 mb-1">Saved scenarios</h6>
+      <h3 class="h6 fw-semibold mt-2 mb-1">Saved scenarios</h3>
       <ul class="small mb-2">
         <li><strong>Save</strong> stores the inputs under a name (e.g. "Base case", "Pay mortgage faster", "Retire at 60") together with a <strong>baseline</strong>: today's date and your balance-sheet net worth. The first scenario you save becomes the <strong>primary</strong> one (★), shown on the Dashboard and watched by Action Items; change it from a scenario's menu.</li>
         <li><strong>Load</strong> puts a scenario back into the inputs (the stocks value as saved — hit refresh for today's holdings). <strong>Update with current inputs</strong> overwrites it and restarts its tracking from today.</li>
@@ -253,7 +253,7 @@ window.PAGE_HELP = {
         <li><strong>Ask AI</strong> opens a chat thread with the scenario's inputs, expected outcome and tracking; the assistant can also read every saved scenario itself.</li>
       </ul>
 
-      <h6 class="fw-semibold mt-2 mb-1">Chart</h6>
+      <h3 class="h6 fw-semibold mt-2 mb-1">Chart</h3>
       <ul class="small mb-2">
         <li>The <strong>mean</strong> line is deterministic compound growth. The <strong>shaded band</strong> is the GBM confidence interval, widening over time as uncertainty compounds.</li>
         <li><strong>50% likely range</strong> (default): half of the simulated outcomes fall inside the band. <strong>95%</strong>: ~1 in 20 outcomes falls outside. <strong>99%</strong> is wider but still not exhaustive — extreme events aren't modelled. Whatever the band, the y-axis stops at 2.5× the expected path so the expected line stays readable.</li>
@@ -395,7 +395,7 @@ window.PAGE_HELP = {
       <p>Stress testing answers: <em>"If a historical crash happened today, how much would my current portfolio lose at the worst point?"</em></p>
       <p>For each open position the tool fetches the asset's <strong>actual historical return</strong> over the scenario window from Yahoo Finance, then applies that percentage to the current EUR value. Assets without a matching Yahoo symbol use an asset-class average (marked <sup>*</sup>).</p>
 
-      <h6 class="fw-semibold mt-3 mb-1">Preset scenarios</h6>
+      <h3 class="h6 fw-semibold mt-3 mb-1">Preset scenarios</h3>
       <table class="table table-sm small mb-3">
         <thead class="table-light"><tr><th>Scenario</th><th>Window</th><th>Duration</th><th>What happened</th></tr></thead>
         <tbody>
@@ -406,7 +406,7 @@ window.PAGE_HELP = {
         </tbody>
       </table>
 
-      <h6 class="fw-semibold mt-3 mb-1">Asset-class fallback rates (used when no Yahoo data is available)</h6>
+      <h3 class="h6 fw-semibold mt-3 mb-1">Asset-class fallback rates (used when no Yahoo data is available)</h3>
       <table class="table table-sm small mb-3">
         <thead class="table-light"><tr><th>Asset type</th><th>2008</th><th>2020</th><th>2022</th><th>Dot-com</th></tr></thead>
         <tbody>
@@ -420,10 +420,10 @@ window.PAGE_HELP = {
       </table>
       <p class="small text-muted">Crypto fallback is 0% for 2008 and dot-com because Bitcoin did not exist (no data, not because it was unaffected).</p>
 
-      <h6 class="fw-semibold mt-3 mb-1">Custom date range</h6>
+      <h3 class="h6 fw-semibold mt-3 mb-1">Custom date range</h3>
       <p class="small">Enter any start and end date to replay that window against your current holdings. Custom runs are <strong>not cached</strong> — each click fetches live data from Yahoo Finance. The S&amp;P 500 return over that window is used as the equity fallback for assets without historical data.</p>
 
-      <h6 class="fw-semibold mt-3 mb-1">Limitations</h6>
+      <h3 class="h6 fw-semibold mt-3 mb-1">Limitations</h3>
       <ul class="small mb-2">
         <li><strong>Snapshot, not simulation.</strong> The result is the loss at the crash bottom. It does not model the recovery, nor any action you might have taken (rebalancing, stop-losses, new contributions).</li>
         <li><strong>Dividends ignored.</strong> Income received during the crash window is not counted.</li>
@@ -437,15 +437,15 @@ window.PAGE_HELP = {
     title: "Research",
     body: `
       <p>Deep-dive on any ticker: fundamentals, your position, a thesis, and an LLM valuation backed by live news.</p>
-      <h6 class="fw-semibold mt-3 mb-1">Portfolio Health</h6>
+      <h3 class="h6 fw-semibold mt-3 mb-1">Portfolio Health</h3>
       <p>Click <strong>Run Analysis</strong> to get a scored health report across five dimensions (Diversification, Risk/Return, Income, Fees, Tax Efficiency), each rated 1–10 with an explanation and a prioritised action list. Results are cached — adjust the cache duration in Settings → Portfolio Advisor.</p>
-      <h6 class="fw-semibold mt-3 mb-1">Workbench</h6>
+      <h3 class="h6 fw-semibold mt-3 mb-1">Workbench</h3>
       <ul class="mb-2">
         <li>Search any symbol → see Yahoo Finance fundamentals (P/E, yield, sector), your cost basis and P/L, set fair/buy/sell prices, write a thesis and get an AI analysis with news citations.</li>
         <li>Under the targets, a muted line shows the <strong>calibrated fair value</strong> (the stored fair value shrunk by how your past reports scored) and the headroom left under the symbol's <strong>position cap</strong>. The Scorecard tab has the calibration table.</li>
         <li><strong>Save</strong> a research note to version your thinking over time. Saved price targets are pushed to your alerts so you get notified when a price is crossed.</li>
       </ul>
-      <h6 class="fw-semibold mt-3 mb-1">Compare</h6>
+      <h3 class="h6 fw-semibold mt-3 mb-1">Compare</h3>
       <p class="mb-0">Shows the latest saved note per symbol with current price vs fair value and upside %.</p>
       <p class="text-muted small mt-2 mb-0">LLM analysis is informational, not financial advice. Fundamentals from Yahoo Finance.</p>`
   },
@@ -455,14 +455,14 @@ window.PAGE_HELP = {
       <p>Three tabs: <strong>Price Health</strong> monitors live price data; <strong>Data Quality</strong> runs automated checks on your transaction records; <strong>Logs</strong> shows warnings, errors and every LLM call. The overview chips above the tabs summarise all three, and each tab shows a count of what is still open.</p>
       <p class="small"><strong>Following up.</strong> Every Data Quality finding can be marked <em>checked</em> (looked at, fine — add a note saying why) or <em>snoozed</em> for a while. The state is stored on the server, so your phone, your laptop and the AI chat all see the same list, and the Action Items page only counts findings nobody has checked. A finding id names one concrete occurrence, so a new duplicate never hides behind an old check. <strong>Discuss with AI</strong> opens a chat thread with today's freshness, last run and open findings as context; the chat can also read them itself (<code>get_diagnostics</code>) and record your decision (<code>set_action_item_status</code>).</p>
 
-      <h6 class="fw-semibold mt-3 mb-1">Price Health tab</h6>
+      <h3 class="h6 fw-semibold mt-3 mb-1">Price Health tab</h3>
       <ul class="mb-2 small">
         <li><strong>Freshness</strong>: hours since the last price refresh. <em>Fresh</em> = under 30 h; <em>Aging</em> = 30–48 h or one or more stale holdings; <em>Very stale</em> = over 48 h.</li>
         <li><strong>Stale &amp; unpriced holdings</strong>: auto-priced assets whose latest stored price is older than 4 days, or that have never been priced. Assets with auto-price disabled (manual prices) are excluded.</li>
         <li><strong>Update history</strong>: each daily run (20:00 UTC) logs duration, updated/skipped/error counts, the symbols that failed (with the API error) and the ones skipped.</li>
       </ul>
 
-      <h6 class="fw-semibold mt-3 mb-1">Data Quality tab</h6>
+      <h3 class="h6 fw-semibold mt-3 mb-1">Data Quality tab</h3>
 
       <p class="small mb-1"><strong>Cash &amp; Position Reconciliation</strong><br>
       For each portfolio, computes:<br>
