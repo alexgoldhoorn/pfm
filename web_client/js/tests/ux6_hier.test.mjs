@@ -132,7 +132,10 @@ test("taxYearKpiTiles: one row with the year's figures; interest only when there
     assert.doesNotMatch(all, /Interest income/);
     assert.match(all, /Savings base/);
     assert.match(all, /Estimated IRPF tax/);
-    assert.match(all, /Unrealised gain \/ loss/);
+    assert.match(all, /Unrealised gain\/loss/);
+    // Gains carry their sign (DESIGN.md, the Plus Sign Rule): realised +, unrealised −.
+    assert.match(all, /kpi-value">\+<span class="pfm-amt">€1,200\.00/);
+    assert.match(all, /kpi-value"><span class="pfm-amt">−€50\.00/);
     assert.match(all, /gross \(before withholding at source\)/);
     assert.equal(w.taxYearKpiTiles({ ...est, interest_income_eur: 12 }, 2026).length, 6);
 });

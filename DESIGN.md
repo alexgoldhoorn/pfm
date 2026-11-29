@@ -1125,9 +1125,31 @@ edge, avatars are hidden and the composer is one row. The chat has its own
   differ (Emergency fund "before the tax reserve", Next euro "buffer after tax
   reserve").
 
-- **Do** name the method next to every return figure: "IRR … a year" for a
-  money-weighted lifetime figure, "Time-weighted, YTD" for a windowed one.
-  "Return" alone is not a label.
+- **The naming table (round 10).** One figure, one name, app-wide; similar
+  figures carry an ⓘ that says what each includes.
+
+  | Figure | Name | Not to be confused with |
+  |---|---|---|
+  | Positions value + cash (Dashboard lead) | Total value | Financial assets (Net Worth: + fixed deposits, pensions, account values outside the positions) |
+  | Cash + deposits + investments (Net Worth) | Financial assets | Total value |
+  | Cash + stocks + bonds typed in the Wealth Simulator | Starting amount | both of the above |
+  | Value minus cost of a held position | Unrealised gain/loss ("Gain/loss" in a column already about held positions) | — |
+  | Gain locked in by a sale | Realised gain/loss ("Realised gains" on the Tax tab) | — |
+  | Time-weighted return vs the benchmark | the headline Return (Dashboard tile, Performance) | Money-weighted (IRR), the secondary figure |
+  | "What drove the return" % | gain on start value | the YTD time-weighted return |
+
+  Never "P&L", "P/L", "G/L", "Profit/Loss" or "Gain / Loss" in the UI.
+
+**The Plus Sign Rule.** A gain, a return, a change or a gap carries its
+sign: "+€1,200", "+4.2%", "−0.8 pts" (Tax tab Realised gains and
+Unrealised gain/loss included). A flow total (income, spending, dividends
+received, fees) is unsigned on every page: Spending's and the Dashboard's
+Income stay "€3,000". Gains per position are whole euros (the Cents Rule):
+`assetGainText`.
+
+- **Do** name the method next to every return figure: the headline is
+  time-weighted against the benchmark (GIPS), the IRR is "Money-weighted … a
+  year" and secondary. "Return" alone is not a label.
 - **Do** say what a figure is based on when two numbers could disagree
   ("Live", the snapshot date, "compared through").
 - **Do** format money only with `Fmt.money(value, currency)`, numbers with

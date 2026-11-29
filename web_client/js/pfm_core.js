@@ -3005,13 +3005,23 @@ function assetValueCellHtml(row) {
     const cur = String(r.currency || 'EUR').toUpperCase();
     const eur = r.total_value_eur ?? (cur === 'EUR' ? r.total_value : null);
     if (eur === null || eur === undefined || eur === '') {
-        return `<span class="fw-bold">${Fmt.amt(esc(Fmt.money(r.total_value, cur, 2)))}</span>`;
+        return `<span class="fw-bold">${Fmt.amt(esc(Fmt.money(r.total_value, cur, 0)))}</span>`;
     }
     const native = cur !== 'EUR' && r.total_value !== null && r.total_value !== undefined
-        ? `<div class="small text-muted fw-normal">${Fmt.amt(esc(Fmt.money(r.total_value, cur, 2)))}</div>` : '';
-    return `<span class="fw-bold">${Fmt.amt(esc(Fmt.money(eur, 'EUR', 2)))}</span>${native}`;
+        ? `<div class="small text-muted fw-normal">${Fmt.amt(esc(Fmt.money(r.total_value, cur, 0)))}</div>` : '';
+    return `<span class="fw-bold">${Fmt.amt(esc(Fmt.money(eur, 'EUR', 0)))}</span>${native}`;
 }
 window.assetValueCellHtml = assetValueCellHtml;
+
+// Assets table: a position's gain/loss, signed, in whole units of its own
+// currency (DESIGN.md, the Cents Rule: whole euros for a gain per position;
+// the One Minus Rule through Fmt.money). '—' without a figure.
+function assetGainText(v, currency) {
+    if (v === null || v === undefined || v === '' || isNaN(parseFloat(v))) return '—';
+    const n = Math.round(parseFloat(v)) || 0;
+    return (n > 0 ? '+' : '') + Fmt.money(n, currency || 'EUR', 0);
+}
+window.assetGainText = assetGainText;
 
 // One compact row menu for an asset: Research, then the outside links that
 // used to be two icons in their own column. The menu is positioned "fixed"

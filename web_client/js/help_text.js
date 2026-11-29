@@ -14,7 +14,7 @@ window.METRIC_HELP = {
   totalGain: "Total Gain: unrealised gain on what you hold + realised gain on what you sold + dividends and interest received, in EUR. Costs paid on trades are already inside the purchase and sale amounts; ongoing fund fees are inside the fund's price.",
   annualisedTwr: "Time-weighted return per year since your first trade: daily returns chained with deposits and purchases taken out, so it measures the investments rather than when you added money. This is the figure to compare with a benchmark or a fund's published return. Source: CFA Institute, GIPS 2020.",
   periodReturn: "Period Return: time-weighted return over the selected window from daily snapshots — purchases and sales don't count as gains or losses. Source: CFA Institute, GIPS 2020.",
-  attribution: "What drove the return: each position's gain in the window = value at the end − value at the start − purchases + sales + dividends and interest, so money you add is never counted as a gain. The return is a simple Dietz: gain divided by the start value plus half the net money invested. A * marks a position valued at cost at a boundary because no price was stored.",
+  attribution: "What drove the return: each position's gain in the window = value at the end − value at the start − purchases + sales + dividends and interest, so money you add is never counted as a gain. The % in the header is the gain on start value, a simple Dietz: gain divided by the start value plus half the net money invested. It is not the time-weighted return in the Performance windows table, so the two YTD figures differ by design. A * marks a position valued at cost at a boundary because no price was stored.",
   ownAccounts: "My own accounts: text that identifies you or your own standing orders in a bank description, so a payment to an account you did not import is still treated as a move between your accounts rather than spending. Put here: your own name as the bank prints it, labels of your own standing orders. Do not put here: a partner's name, a generic bank word such as 'transfer' or 'transferencia', or a tax id that also appears on tax payments, because every row containing it would be marked. Removing an entry does not unmark rows already marked.",
   positionCaps: "Position caps: the most a symbol, a sector or an asset type may weigh in the portfolio, as a % of total value. Headroom is how much more you could add before the cap (negative = over it). Near = less than 2 percentage points of headroom, breached = over it. A 'default stock cap' row is the allocator's built-in limit for a stock without its own cap. The Next-euro allocator respects these caps.",
   stressTest: "Stress test: applies a preset shock to today's holdings (funds are looked through into equity, bond and sector slices) and shows the loss, the net worth before and after, and the retirement verdict recomputed with the smaller pot. Funds without a profile are assumed to be all equity. It is a what-if on current values, not a forecast.",
@@ -42,7 +42,7 @@ window.METRIC_HELP = {
   realReturn: "Real return: your money-weighted return per year (IRR) after Spanish inflation, using (1 + IRR) ÷ (1 + inflation) − 1. This is the growth in what your money can buy — what matters for a pension 20 years out. Inflation: HICP Spain (Eurostat, via the ECB). The bands are a rule of thumb.",
   nw_source: "Source: where this number comes from. Positions are your tracked holdings at the latest price; Broker cash is the cash ledger of a broker; Account API is the value an account reports itself (Indexa); Bank statement is the balance on your latest imported statement; Deposit is a fixed deposit principal; Loan schedule is the balance computed from the loan's terms; Manual is a figure you typed in.",
   nw_stale: "Stale: this figure is older than its freshness limit (positions 4 days, account API 7, bank statement 45, broker cash 60, cash and bank accounts typed by hand 90, property 365, other manual items 180). It is still counted; update it to trust the total.",
-  nw_financial_assets: "Financial assets: cash + fixed deposits + investments. Property and other assets are excluded. This is the pot a retirement plan can draw on, since a home you live in does not pay for groceries.",
+  nw_financial_assets: "Financial assets: cash + fixed deposits + investments (positions, account API values, pensions, external investments). Property and other assets are excluded. Not the Dashboard's Total value, which is only your positions plus cash. This is the pot a retirement plan can draw on, since a home you live in does not pay for groceries.",
   rt_verdict: "Retirement verdict: On track means the money lasts to your planning horizon age in the base case. Short means it runs out, but more than ten years after you stop working. At risk means it runs out sooner. The pessimistic line repeats the test with a lower real return.",
   ne_deployable: "Deployable: liquid cash minus the tax reserve (IVA and IRPF still owed on work income) minus the emergency buffer target. Only this part is proposed for investing.",
   ne_buffer: "Emergency buffer: liquid cash minus the tax reserve, measured in months of your average monthly spending (Social Security included). Below the minimum it is rebuilt first; between minimum and target it is topped up; above the maximum the excess is idle cash. The Emergency fund tile counts the same cash before the tax reserve, so it reads more months.",
@@ -60,14 +60,14 @@ window.METRIC_HELP = {
   positionsValue: "Positions value: what the positions you hold are worth now (held shares × latest price, in EUR). Cash is not included; Invested is what you paid for the same positions.",
   invested: "Invested: cost basis of your currently-held positions (what you paid, in EUR).",
   savingsBase: "Savings Base (base del ahorro): the Spanish IRPF income category for investment income — realised capital gains plus dividends. Taxed on a progressive scale (19/21/23/27/28%), separate from your salary.",
-  realisedGain: "Realised Gain/Loss: profit or loss actually locked in by selling, using FIFO cost basis. Only realised gains are taxed.",
-  unrealisedGain: "Unrealised Gain/Loss: paper profit on positions you still hold (current value − cost basis). Not taxed until you sell.",
+  realisedGain: "Realised gain/loss: profit or loss actually locked in by selling, using FIFO cost basis. Only realised gains are taxed.",
+  unrealisedGain: "Unrealised gain/loss: paper profit on positions you still hold (current value − cost basis). Not taxed until you sell.",
   taxEstimate: "Estimated Tax: progressive IRPF savings-base brackets applied to this year's realised gains + dividends. An estimate, not tax advice.",
   taxHarvest: "Tax-Loss Harvesting: positions currently at an unrealised loss. Selling them would realise a loss that offsets taxable gains (watch the 2-month wash-sale rule).",
   snapshots: "Snapshots: a daily record of your portfolio's total value and cost, saved by the price cron. Risk and period-return charts are built from these, so history starts when snapshots began.",
   diversification: "Diversification: your holdings grouped by asset class, region, sector, country, currency and asset type. Direct holdings use Yahoo Finance fundamentals; fund and ETF positions are looked through using each fund's stored profile (benchmark index weights, or entered by hand) since Yahoo Finance has no geography for funds. Concentration (HHI) measures how lopsided the mix is.",
-  pnl: "P/L (Profit & Loss): current value minus cost basis, in euros. Unrealised while you still hold the position.",
-  pnlPct: "P/L % (Profit & Loss): current value minus cost basis, as a percentage of cost basis.",
+  pnl: "Gain/loss: current value minus cost basis, in euros. Unrealised while you still hold the position.",
+  pnlPct: "Gain/loss %: current value minus cost basis, as a percentage of cost basis.",
   budgetPlanned: "Planned: what the selected budget says you intended for the period — each line's monthly amount, plus any per-month overrides.",
   budgetActual: "Actual: what really happened, from imported bank statements (spending and income) and broker deposits (contributions), excluding transfers between your own accounts.",
   budgetVariance: "Variance: planned minus actual, signed so positive is always the good direction — under budget on a cost, above plan on income or a contribution.",
@@ -130,7 +130,7 @@ window.PAGE_HELP = {
       <ul class="mb-2 small">
         <li><strong>Performance</strong>: total return (FIFO cost basis), money-weighted IRR, and period return vs a market benchmark over a selectable window (YTD / 1Y / 3Y / All). Period return needs daily snapshots.</li>
         <li><strong>Dividends</strong>: monthly bar chart of dividend income, trailing-12-month total, projected annual income, yield on cost per position, and an upcoming dividend calendar.</li>
-        <li><strong>Gain / Loss</strong>: unrealised winners and losers leaderboard for your open positions, plus a year-by-year realised gains summary with a tax-report CSV export.</li>
+        <li><strong>Gain/loss</strong>: unrealised winners and losers leaderboard for your open positions, plus a year-by-year realised gains summary with a tax-report CSV export.</li>
         <li><strong>Tax</strong>: Spanish IRPF savings-base estimate — FIFO realised gains + dividends + interest taxed on the progressive 19/21/23/27/28% brackets. Also shows tax-loss harvesting candidates (open losses, with 2-month wash-sale flag). An estimate, not tax advice.</li>
         <li><strong>Risk</strong>: current and maximum drawdown, volatility, Sharpe, Sortino, Calmar, beta and alpha over the last 12 months or all history — computed from flow-adjusted daily snapshot returns (needs at least 3 snapshots). Each rated metric shows a Good / OK / Weak label; hover it for the ranges. Under a year of history the ratings are greyed out as low confidence.</li>
         <li><strong>Risk</strong> also holds a <strong>Stress test</strong> card (preset shocks: loss, net worth before and after, retirement verdict). The <strong>Tax</strong> optimizer shows days left to 31 December, carry-forward losses and the tax each harvest would save.</li>
@@ -274,7 +274,7 @@ window.PAGE_HELP = {
         <li>Import from a broker file or pasted text (AI extraction), or add transactions manually.</li>
         <li>Export everything as CSV or in Portfolio Dividend Tracker (PDT) XLSX format.</li>
       </ul>
-      <p class="text-muted small mb-0">Cost basis for tax and P/L uses FIFO from these records.</p>`
+      <p class="text-muted small mb-0">Cost basis for tax and gain/loss uses FIFO from these records.</p>`
   },
   assets: {
     title: "Assets",
@@ -283,7 +283,7 @@ window.PAGE_HELP = {
       <ul class="mb-2">
         <li>Each asset has a symbol, type, exchange and currency. Assets are created automatically when you import transactions, or added manually here.</li>
         <li><strong>Avg Price</strong> is your FIFO cost basis; <strong>Current Price</strong> is the latest Yahoo Finance quote, refreshed daily at 20:00 UTC.</li>
-        <li><strong>P/L</strong> is unrealised gain/loss on positions you still hold. Quantity, cost and P/L are blank for assets you don't currently hold — tick <strong>"Show assets with no holding"</strong> to include them in the table.</li>
+        <li><strong>Gain/loss</strong> is unrealised gain/loss on positions you still hold. Quantity, cost and gain/loss are blank for assets you don't currently hold — tick <strong>"Show assets with no holding"</strong> to include them in the table.</li>
         <li><strong>Research</strong> opens an LLM-generated fair-value analysis from fundamentals — informational, not advice.</li>
         <li><strong>Rebalancing</strong> compares your current allocation against your target percentages and suggests buys/sells to close the drift. Its <strong>Trade Plan</strong> section goes further: set constraints (cash budget, max trades, max sell gain, excluded/locked symbols) and generate an actual proposed trade list, shown as three strategies (tax-minimal, closest to target, balanced) covering all portfolios combined — planning output only, review before placing orders.</li>
       </ul>
@@ -444,7 +444,7 @@ window.PAGE_HELP = {
       <p>Click <strong>Run analysis</strong> to get a scored health report across five dimensions (Diversification, Risk/Return, Income, Fees, Tax Efficiency), each rated 1–10 with an explanation and a prioritised action list. Results are cached — adjust the cache duration in Settings → Portfolio Advisor.</p>
       <h3 class="h6 fw-semibold mt-3 mb-1">Workbench</h3>
       <ul class="mb-2">
-        <li>Search any symbol → see Yahoo Finance fundamentals (P/E, yield, sector), your cost basis and P/L, set fair/buy/sell prices, write a thesis and get an AI analysis with news citations.</li>
+        <li>Search any symbol → see Yahoo Finance fundamentals (P/E, yield, sector), your cost basis and gain/loss, set fair/buy/sell prices, write a thesis and get an AI analysis with news citations.</li>
         <li>Under the targets, a muted line shows the <strong>calibrated fair value</strong> (the stored fair value shrunk by how your past reports scored) and the headroom left under the symbol's <strong>position cap</strong>. The Scorecard tab has the calibration table.</li>
         <li><strong>Save</strong> a research note to version your thinking over time. Saved price targets are pushed to your alerts so you get notified when a price is crossed.</li>
       </ul>

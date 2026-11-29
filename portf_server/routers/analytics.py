@@ -366,12 +366,21 @@ def _benchmark_currency(ticker: str) -> Optional[str]:
         return None
 
 
+# Closes are fetched from this many days before a window's start, so the
+# benchmark's value ON the start day (the last close on or before it) is in
+# the series even when the window starts on a weekend or holiday.
+_BENCH_LOOKBACK_DAYS = 7
+
+
 def _benchmark_closes_eur(db, ticker: str, start: date) -> tuple[list, dict]:
-    """Daily benchmark closes from *start*, in EUR, plus the benchmark's info.
+    """Daily benchmark closes from a week before *start*, in EUR, plus info.
 
     Raw closes are cached 12h (history is immutable except for the latest
-    day); the EUR conversion uses each day's rate.
+    day); the EUR conversion uses each day's rate. Measure a window with
+    ``performance.benchmark_return_from``, never ``closes[0]``: the first
+    close predates *start*.
     """
+    start = start - timedelta(days=_BENCH_LOOKBACK_DAYS)
     info = benchmark_info(ticker)
     if ticker not in _KNOWN_BENCHMARKS:
         cur = cached(
@@ -447,11 +456,14 @@ def get_performance(
     benchmark_ret = None
     info = benchmark_info(benchmark)
     closes: list = []
+    # The benchmark runs over the portfolio's days: to the last snapshot.
+    last_snap = (
+        max(str(s["snapshot_date"])[:10] for s in snapshots) if snapshots else None
+    )
     if start is not None:
         try:
             closes, info = _benchmark_closes_eur(db, benchmark, start)
-            if len(closes) > 1 and closes[0][1] > 0:
-                benchmark_ret = round((closes[-1][1] / closes[0][1] - 1) * 100, 2)
+            benchmark_ret = benchmark_return_from(closes, start.isoformat(), last_snap)
         except Exception as e:
             logger.warning(f"Benchmark fetch failed: {e}")
 
@@ -475,7 +487,7 @@ def get_performance(
     funded_twr = funded_annual = funded_bench = None
     if funded:
         funded_twr, funded_annual = twr_from(snapshots, realised_by_day, funded)
-        funded_bench = benchmark_return_from(inception_closes, funded)
+        funded_bench = benchmark_return_from(inception_closes, funded, last_snap)
 
     windows = standard_windows(snapshots, realised_by_day, inception, inception_closes)
 
@@ -1149,11 +1161,20 @@ def get_risk(
         metrics.update(
             benchmark_label=info["label"], benchmark_total_return=info["total_return"]
         )
-        bench_data = [(d, p) for d, p in bench_data if d <= metrics["end_date"]]
+        # The same measure as the Performance card's windows: the value on
+        # the start day to the last close on or before the end day.
+        bench_ret = benchmark_return_from(
+            bench_data, metrics["start_date"], metrics["end_date"]
+        )
+        bench_data = [
+            (d, p)
+            for d, p in bench_data
+            if metrics["start_date"] <= d <= metrics["end_date"]
+        ]
 
-        if len(bench_data) >= 2 and bench_data[0][1] > 0:
-            growth = bench_data[-1][1] / bench_data[0][1]
-            metrics["benchmark_return_pct"] = round((growth - 1) * 100, 2)
+        if bench_ret is not None and len(bench_data) >= 2:
+            growth = 1 + bench_ret / 100
+            metrics["benchmark_return_pct"] = bench_ret
             bench_annual = None
             if metrics["annualised_return_pct"] is not None:
                 bench_annual = growth ** (365.25 / metrics["history_days"]) - 1

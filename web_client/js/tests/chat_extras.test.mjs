@@ -91,7 +91,7 @@ test("the starter chips come in three labelled groups", () => {
     const html = win.chatStartersHtml();
     ["Portfolio", "Spending", "What if"].forEach(g => assert.match(html, new RegExp(`chat-starter-label">${g}<`)));
     assert.equal((html.match(/class="chat-suggestion"/g) || []).length, 10);
-    assert.match(html, /What is my total P&amp;L\?/);
+    assert.match(html, /What is my total gain\/loss\?/);
 });
 
 // ── Export with chart images ───────────────────────────────────────────

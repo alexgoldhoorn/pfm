@@ -405,3 +405,43 @@ def test_stale_warning_separates_counted_and_left_out_lines(tmp_path):
     msgs = [w for w in r["warnings"] if "stale line" in w]
     assert len(msgs) == 1
     assert "counted at their stale value" in msgs[0]
+
+
+class _SpendDb:
+    """Six months of bank rows: income, everyday spending, house works."""
+
+    def __init__(self, today):
+        self.rows = []
+        for back in range(1, 7):
+            index = today.year * 12 + today.month - 1 - back
+            day = f"{index // 12}-{index % 12 + 1:02d}-10"
+            self.rows += [
+                {"date": day, "amount": 3000.0, "category": "Salary"},
+                {"date": day, "amount": -1000.0, "category": "Groceries"},
+                {"date": day, "amount": -1800.0, "category": "Building"},
+                {"date": day, "amount": -500.0, "category": "Invest"},
+            ]
+
+    def list_spending_transactions(self, start_date=None, is_transfer=None):
+        return [r for r in self.rows if r["date"] >= start_date]
+
+    def list_spending_categories_tree(self):
+        return [{"name": "Building", "parent_name": None}]
+
+
+def test_savings_estimate_leaves_out_building_invest_and_house_purchase():
+    """House works ("Building") are not living costs: the savings estimate
+    the projection adds until retirement leaves them out, like Invest."""
+    from datetime import date
+
+    from portf_manager.services.retirement import SAVINGS_EXCLUDED, spending_inputs
+
+    today = date(2026, 11, 29)
+    plan = {"spending_months": 6, "excluded_categories": []}
+    out = spending_inputs(_SpendDb(today), plan, today, lambda cur: 1.0)
+    assert "Building" in SAVINGS_EXCLUDED
+    assert out["savings_excluded"] == list(SAVINGS_EXCLUDED)
+    # 3000 in, 1000 spent a month: 2000 saved, 24000 a year.
+    assert out["savings_now_yearly_eur"] == 24000.0
+    # The spending target still counts them unless the plan excludes them.
+    assert out["target_monthly_eur"] == 3300.0

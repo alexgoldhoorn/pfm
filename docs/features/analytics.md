@@ -271,6 +271,54 @@ starts. Otherwise the card is unchanged (all-time lead, plus
 `performanceFundedLine` when funded well after inception). The Dashboard Return tile's subline names its method the same way
 ("IRR … a year" for All, "Time-weighted, YTD" for a window).
 
+#### Returns reconciled: one headline, one window, one benchmark measure (round 10, 2026-11-29)
+
+Supersedes the "Your money" lead above. Standards first (PRODUCT.md):
+
+- **Headline = time-weighted vs the benchmark.** `returnHeadline(d, period)`
+  (pfm_analytics.js) picks the `standard_windows` row for the selected period
+  (`inception` for All; YTD / 1 year from their rows; a non-standard period
+  falls back to the period fields via `performanceWindows`) and returns the
+  TWR (per year when the window is over a year and both sides are
+  annualised), the benchmark and the difference. The Performance card leads
+  with it ("Time-weighted return, <window>, against the market": the TWR as
+  the one `display-6` figure, then the gap in pts, then You · benchmark), the
+  other standard windows in the table (the headline row left out). The
+  Dashboard Return tile shows the same thing through `dashReturnView(d,
+  period)`: TWR, "−x pts (a year) vs benchmark", "Money-weighted +y% a year",
+  then the unrealised gain/loss line. It now asks with `PREFS.benchmark`, like
+  the Risk tile.
+- **IRR is secondary**, in "Your money, since <inception>: money-weighted,
+  counts when you added money" (`perfIrr`; total return for a history under a
+  year, `performanceLead`).
+- **Divergence sentence in the open.** `performanceTimingShown(d)` is true
+  when |IRR − annualised TWR| ≥ `PERF_TIMING_SHOW_PTS` (2): the
+  `performanceTimingNote` sentence then sits in the money block
+  (`perfTimingNote`); otherwise it stays in "More ways to measure this".
+- **One benchmark measure.** `performance.benchmark_return_from(closes,
+  start, end=None)` values the benchmark on the window's first day as the
+  last close on or before it (a weekend start counts the Friday close, so the
+  first trading day's move is in, as the portfolio's is) and ends at the last
+  close on or before the window's last snapshot. Performance (period and
+  windows), the since-funded line and `/analytics/risk` all use it;
+  `_benchmark_closes_eur` fetches from 7 days before the start
+  (`_BENCH_LOOKBACK_DAYS`) so that close exists. Never use `closes[0]`.
+- **One trailing window.** `risk_metrics.trailing_start(years, today)` (same
+  calendar day, 29 Feb → 28 Feb) starts the Risk `1y` window and the
+  standard `1y`/`3y` windows, so the Dashboard Risk tile's 12-month gap and
+  Performance's 1-year row are the same days and the same figure
+  (`test_one_year_gap_matches_the_performance_1y_row`). Before, 1 year began
+  on day `min(day, 28)` a year back and the benchmark started at the first
+  close on or after the start and ran past the last snapshot, so the two
+  gaps differed by about half a point.
+- **"What drove the return" is not a YTD return.** Its header % is a simple
+  Dietz on cost-valued positions, labelled "gain on start value" with a
+  tooltip (`ATTR_RETURN_HELP`), so it no longer reads as a second YTD figure.
+
+API changes: none in shape; the benchmark figures move slightly (base close
+and end cap). Tests: `ux6_perf.test.mjs`, `r10_numbers.test.mjs`,
+`tests/unit/test_twr_history.py`, `tests/unit/test_risk_api.py`.
+
 ### Return attribution (`portf_manager/services/attribution.py`, 2026-11-01)
 
 `GET /analytics/attribution?period=1m|3m|ytd|1y|all&start=&end=&portfolio_id=`
@@ -578,7 +626,7 @@ capture listener in front of Bootstrap's). Tests: `js/tests/ux9_ui.test.mjs`.
 - IRR: `money_weighted_irr` never raises; a flow it cannot solve (a date out of range, an overflow, no sign change) gives `money_weighted_irr_pct: null` plus `money_weighted_irr_reason`, and the card shows "Money-weighted (IRR): —. Not available: <reason>." in "More ways to measure this". Never turn a failed IRR into a 500 or a 0.
 
 - Snapshot history: a new write path for `transactions` must call `db.mark_history_dirty(date)` or history goes stale again; never clear `history_dirty_from` except through `clear_history_dirty(raw)` after a successful backfill. Unpriced held positions count at cost (`price_of` returns None, never 0). Never ask Yahoo for an asset that fails `yahoo_priceable`.
-- The Performance card's top row is lifetime and money-weighted; only the second row follows the period buttons. One lead figure per section and one `<details>` that is never opened by code: put a new framing inside "More ways to measure this", not beside the leads. Keep every return label naming its method (money-weighted / time-weighted); unlabelled "Return" figures with different signs side by side were the critique's top trust issue.
+- The Performance card leads with the time-weighted return vs the benchmark for the selected window (`returnHeadline`); the money-weighted block below is lifetime. The Dashboard Return tile must keep using `dashReturnView` so the two never disagree. Benchmark returns go through `benchmark_return_from` and trailing windows through `trailing_start`, or the Risk tile and the 1-year row drift apart again. One lead figure per section and one `<details>` that is never opened by code: put a new framing inside "More ways to measure this", not beside the leads. Keep every return label naming its method (money-weighted / time-weighted); unlabelled "Return" figures with different signs side by side were the critique's top trust issue.
 
 _Area: Analytics, fund look-through, PDF reports. Kept here from the CLAUDE.md feature table._
 

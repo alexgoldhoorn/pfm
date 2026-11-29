@@ -85,9 +85,40 @@ def test_one_year_window(client_db):
     ):
         r = client.get("/api/v1/analytics/risk?window=1y", headers=HEADERS)
     d = r.json()
+    from portf_manager.services.risk_metrics import trailing_start
+
+    start_1y = trailing_start(1, date.today())
     assert d["window"] == "1y"
-    assert d["history_days"] == 365
-    assert d["start_date"] == (date.today() - timedelta(days=365)).isoformat()
+    assert d["history_days"] == (date.today() - start_1y).days
+    assert d["start_date"] == start_1y.isoformat()
+
+
+def test_one_year_gap_matches_the_performance_1y_row(client_db):
+    """Dashboard Risk tile (risk?window=1y) and Performance's "1 year" row
+    measure the same days against the same benchmark series."""
+    client, db = client_db
+    start = _seed(db)
+    # Weekday-only closes, so the window can start between two closes.
+    frame = _bench_frame(start)
+    frame = frame[frame.index.dayofweek < 5]
+    db.create_transaction(
+        db.create_asset("EXST", "Example Corp", "stock", currency="EUR"),
+        "buy",
+        1,
+        1000,
+        1000,
+        start.isoformat(),
+        currency="EUR",
+    )
+    with patch("portf_server.routers.analytics.yf.download", return_value=frame):
+        risk = client.get("/api/v1/analytics/risk?window=1y", headers=HEADERS).json()
+        perf = client.get(
+            "/api/v1/analytics/performance?period=1y", headers=HEADERS
+        ).json()
+    row = next(w for w in perf["standard_windows"] if w["key"] == "1y")
+    assert row["start"] == risk["start_date"]
+    assert row["twr_pct"] == pytest.approx(risk["period_return_pct"], abs=0.01)
+    assert row["benchmark_return_pct"] == risk["benchmark_return_pct"]
 
 
 def test_rejects_unknown_window(client_db):

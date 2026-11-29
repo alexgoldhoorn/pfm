@@ -434,18 +434,42 @@ def twr_from(
 
 
 def benchmark_return_from(
-    closes: list[tuple[str, float]], start: str
+    closes: list[tuple[str, float]], start: str, end: Optional[str] = None
 ) -> Optional[float]:
-    """Benchmark return in % from the first close on/after *start* to the last.
+    """Benchmark return in % from *start* to *end* (default: the last close).
+
+    The base is the benchmark's value on *start*: the last close on or before
+    it (a weekend or holiday start uses the Friday close, so the first
+    trading day's move is counted, as the portfolio's is). Only when the
+    series begins after *start* does the first close stand in. The end is the
+    last close on or before *end*. Every benchmark figure (Performance card,
+    standard windows, Risk) goes through here, so the same window gives the
+    same benchmark return everywhere.
 
     Args:
         closes: ``(date, close)`` pairs in ascending date order.
-        start: ``YYYY-MM-DD``.
+        start: ``YYYY-MM-DD``, first day of the window.
+        end: ``YYYY-MM-DD``, last day of the window (None: the last close).
     """
-    window = [(d, p) for d, p in closes if d >= start]
-    if len(window) < 2 or window[0][1] <= 0:
+    if not closes:
         return None
-    return round((window[-1][1] / window[0][1] - 1) * 100, 2)
+    base = None
+    for d, p in closes:
+        if d <= start:
+            base = (d, p)
+        else:
+            break
+    if base is None:
+        base = closes[0]
+    last = None
+    for d, p in closes:
+        if end is None or d <= end:
+            last = (d, p)
+        else:
+            break
+    if last is None or last[0] <= base[0] or base[1] <= 0:
+        return None
+    return round((last[1] / base[1] - 1) * 100, 2)
 
 
 # The standard comparison windows, in display order. "inception" is the GIPS
@@ -471,8 +495,9 @@ def _window_start(key: str, inception: Optional[date], today: date) -> Optional[
         return inception
     if key == "ytd":
         return date(today.year, 1, 1)
-    years = {"1y": 1, "3y": 3}[key]
-    return date(today.year - years, today.month, min(today.day, 28))
+    from portf_manager.services.risk_metrics import trailing_start
+
+    return trailing_start({"1y": 1, "3y": 3}[key], today)
 
 
 def _annualise(total_pct: Optional[float], days: int) -> Optional[float]:
@@ -558,7 +583,12 @@ def standard_windows(
             continue
         days = (today - start).days
         row["twr_pct"] = total
-        bench = benchmark_return_from(closes, start.isoformat()) if closes else None
+        # The benchmark over exactly the portfolio's days: from the window's
+        # start to its last snapshot.
+        end = _d10(window[-1]["snapshot_date"])
+        bench = (
+            benchmark_return_from(closes, start.isoformat(), end) if closes else None
+        )
         row["benchmark_return_pct"] = bench
         if key in _ANNUALISED_WINDOWS:
             row["twr_annualised_pct"] = _annualise(total, days)

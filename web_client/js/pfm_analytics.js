@@ -950,13 +950,28 @@ function retirementVerdictHtml(readiness) {
     const pens = incomes.length
         ? incomes.map(i => `${esc(i.name)} (${money(i.monthly_eur)}/month from ${esc(i.from_age)})`).join('; ')
         : 'none entered';
-    const pensions = `<div class="small">Pensions assumed: ${pens}</div>`;
+    const pensions = `<div class="small">Pensions assumed: ${pens}</div>`
+        + retirementSavingsLineHtml(inputs);
     const warns = (r.warnings || []).length
         ? `<ul class="small text-muted mt-2 mb-0">${r.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>`
         : '';
     return `<div class="row g-3">${cols}</div>${target}${pensions}${warns}`;
 }
 window.retirementVerdictHtml = retirementVerdictHtml;
+
+// Pure: the savings the projection adds until retirement, and which
+// spending categories it leaves out (the API's inputs.savings_excluded:
+// Invest, House purchase, Building), so the verdict's main assumption is on
+// the card. '' when the API sent no savings figure.
+function retirementSavingsLineHtml(inputs) {
+    const i = inputs || {};
+    if (i.savings_now_yearly_eur == null) return '';
+    const monthly = Number(i.savings_now_yearly_eur) / 12;
+    const cats = Array.isArray(i.savings_excluded) && i.savings_excluded.length
+        ? ` ${i.savings_excluded.map(c => esc(c)).join(', ')} are not counted as spending.` : '';
+    return `<div class="small" data-testid="rtSavingsLine">Savings until retirement: ${Fmt.amt(esc(Fmt.money(monthly, 'EUR', 0)))}/month, income minus spending from your bank statements.${cats}</div>`;
+}
+window.retirementSavingsLineHtml = retirementSavingsLineHtml;
 
 // Pure: the arrays the chart draws, equal length, one entry per path row.
 function retirementChartSeries(scenario) {
@@ -2214,6 +2229,36 @@ function initTooltips() {
 }
 window.initTooltips = initTooltips;
 
+// Pure: what the Dashboard Return tile shows for a /analytics/performance
+// payload. The same headline as Analytics → Performance (returnHeadline):
+// the time-weighted return over the window (since inception for All, per
+// year once it spans a year), then the gap to the benchmark, then the
+// money-weighted IRR as a labelled secondary figure. Returns
+// { text, unit, tone, title, diff, irr } (diff and irr are HTML or '').
+function dashReturnView(d, period) {
+    const head = d ? returnHeadline(d, period || 'all') : null;
+    const win = !head || head.key === 'inception' ? 'since your first trade' : head.label.replace('This year (YTD)', 'this year');
+    const out = { text: '—', unit: '', tone: '', title: '', diff: '', irr: '' };
+    if (!head || head.value == null) {
+        out.title = head && head.reason === 'younger'
+            ? 'Your portfolio is younger than this window'
+            : 'Not enough daily history for this window yet';
+    } else {
+        out.text = Fmt.pct(head.value, head.annual ? 1 : 2, { plus: true });
+        out.unit = head.annual ? 'a year' : '';
+        out.tone = head.value > 0 ? 'pos' : head.value < 0 ? 'neg' : '';
+        out.title = `Time-weighted return ${win}${head.annual ? ', per year' : ''} (GIPS): how the holdings did, whatever you added or took out.`;
+        if (head.diff != null) {
+            const cls = head.diff > 0 ? 'text-success' : head.diff < 0 ? 'text-danger' : '';
+            out.diff = `<span class="fw-semibold ${cls}">${Fmt.pct(head.diff, 1, { plus: true, suffix: ' pts' })}</span>${head.annual ? ' a year' : ''} vs benchmark`;
+        }
+    }
+    const irr = d ? _perfPct(d.money_weighted_irr_pct, 1) : null;
+    if (irr) out.irr = `Money-weighted <span class="fw-semibold">${irr}</span> a year`;
+    return out;
+}
+window.dashReturnView = dashReturnView;
+
 // Fetch performance for a period and update just the dashboard Return KPI
 async function loadDashboardReturn(period) {
     const el = document.getElementById('dashReturnPct');
@@ -2223,53 +2268,30 @@ async function loadDashboardReturn(period) {
     const card = document.getElementById('dashPnlCard');
     if (card) delete card.dataset.tone;
     el.textContent = '…';
+    const subEl = document.getElementById('dashCagrLine');
+    const irrEl = document.getElementById('dashIrrLine');
     try {
-        const d = await window.apiClient.getPerformance(null, period || 'all');
-        // 'All' = lifetime total return (gain incl. income ÷ purchases). Named
-        // periods use the snapshot-based time-weighted return.
-        const pct = (period && period !== 'all')
-            ? d.period_return_pct
-            : d.total_return_pct;
-        if (pct == null) {
-            el.textContent = '—';
-            el.title = (period && period !== 'all')
-                ? 'Not enough daily snapshot history for this period yet'
-                : 'No data';
-            const irrLine = document.getElementById('dashCagrLine');
-            if (irrLine) irrLine.textContent = '';
-            return;
+        const d = await window.apiClient.getPerformance(PREFS.benchmark, period || 'all');
+        const v = dashReturnView(d, period || 'all');
+        el.innerHTML = esc(v.text) + (v.unit ? `<span class="small text-muted fw-normal ms-1">${esc(v.unit)}</span>` : '');
+        el.title = v.title;
+        if (card && v.tone) card.dataset.tone = v.tone;
+        if (subEl) {
+            subEl.innerHTML = v.diff;
+            subEl.title = METRIC_HELP.vsBenchmark || '';
         }
-        const n = parseFloat(pct);
-        el.textContent = Fmt.pct(n, 2, { plus: true });
-        if (card && n !== 0) card.dataset.tone = n > 0 ? 'pos' : 'neg';
-        el.title = (period && period !== 'all')
-            ? 'Change over the selected period (from daily snapshots)'
-            : 'Total gain (price, sales, dividends, interest) ÷ everything bought';
-        // The per-year figure is the money-weighted return (IRR): it accounts
-        // for when you added money, which a simple annualised total can't.
-        // The subline names the method, matching the Analytics card: the
-        // lifetime figure is money-weighted, named windows are time-weighted.
-        const irrEl = document.getElementById('dashCagrLine');
         if (irrEl) {
-            if (period && period !== 'all') {
-                irrEl.textContent = 'Time-weighted, ' + anPeriodLabel(period);
-                irrEl.title = METRIC_HELP.periodReturn;
-            } else if (d.money_weighted_irr_pct != null) {
-                const irrN = parseFloat(d.money_weighted_irr_pct);
-                irrEl.innerHTML = 'IRR <span class="fw-semibold">' + pfmTrueMinus((irrN >= 0 ? '+' : '') + irrN.toFixed(1)) + '% a year</span>';
-                irrEl.title = METRIC_HELP.irr;
-            } else {
-                irrEl.textContent = '';
-            }
+            irrEl.innerHTML = v.irr;
+            irrEl.title = METRIC_HELP.irr || '';
         }
     } catch (err) {
         // A failed figure is a dash and the card error, never a stale value.
         el.textContent = '—';
         el.title = '';
-        const irrLine = document.getElementById('dashCagrLine');
-        if (irrLine) {
-            irrLine.title = '';
-            irrLine.innerHTML = cardErrorHtml('the return', err, () => loadDashboardReturn(period), { tag: 'span' });
+        if (irrEl) irrEl.innerHTML = '';
+        if (subEl) {
+            subEl.title = '';
+            subEl.innerHTML = cardErrorHtml('the return', err, () => loadDashboardReturn(period), { tag: 'span' });
         }
     }
 }
@@ -2287,6 +2309,14 @@ function anFmtEur(val) {
 function anFmtEur2(val) {
     return Fmt.amt(Fmt.money(val, 'EUR', 2));
 }
+
+// A gain or loss with its sign: "+€1,234.56" / "−€1,234.56" (DESIGN.md:
+// gains carry a "+" on every page; Fmt.money writes the true minus).
+function anFmtEur2Signed(val) {
+    const n = parseFloat(val || 0);
+    return (Math.round(n * 100) > 0 ? '+' : '') + anFmtEur2(n);
+}
+window.anFmtEur2Signed = anFmtEur2Signed;
 
 function anFmtPct(val) {
     return Fmt.pct(parseFloat(val || 0), 2, { plus: true });
@@ -2447,51 +2477,93 @@ function performanceLead(d, today) {
 }
 window.performanceLead = performanceLead;
 
-// Analytics Performance card, distilled to two answers and one disclosure:
-// "Your money" leads with one figure, its method named (performanceLead);
-// "against the market" leads with the since-inception difference from the
-// benchmark (GIPS), then the standard windows (YTD, 1 year, 3 years a year)
-// in one small table (performanceWindows). Every other framing (the
-// since-funded extra line, the IRR when it does not lead, the method
-// explainer) sits in one <details>, closed by default.
+// The headline return (PRODUCT.md, standards first): the time-weighted
+// return per GIPS against the benchmark, over the selected window (since
+// inception for All). One function for the Analytics Performance card and the
+// Dashboard Return tile, so both lead with the same figure from the same row
+// of standard_windows. Returns null when there is no row at all, else
+// { key, label, twr, twrAnnual, bench, benchAnnual, diff, annual, reason }:
+// annual is true when the window is over a year and both sides are per year
+// (then value/bench/diff are per year). twr null = no figure (reason says why).
+function returnHeadline(d, period) {
+    const rows = performanceWindows(d, period);
+    if (!rows.length) return null;
+    const want = !period || period === 'all' ? 'inception' : period;
+    const row = rows.find(r => r.key === want) || rows.find(r => r.key === 'inception') || rows[0];
+    const num = v => (v == null || isNaN(parseFloat(v)) ? null : parseFloat(v));
+    const annual = row.difference_basis === 'annualised'
+        && num(row.twr_annualised_pct) != null && num(row.benchmark_annualised_pct) != null;
+    return {
+        key: row.key,
+        label: PERF_WINDOW_LABELS[row.key] || row.key,
+        start: row.start || (row.key === 'inception' ? d.inception_date || null : null),
+        twr: num(row.twr_pct),
+        twrAnnual: num(row.twr_annualised_pct),
+        bench: num(row.benchmark_return_pct),
+        benchAnnual: num(row.benchmark_annualised_pct),
+        diff: num(row.difference_pts),
+        annual,
+        value: annual ? num(row.twr_annualised_pct) : num(row.twr_pct),
+        reason: row.reason || null,
+    };
+}
+window.returnHeadline = returnHeadline;
+
+// The timing sentence is shown in the open (not only in the disclosure)
+// when the two methods differ by at least this many points a year.
+const PERF_TIMING_SHOW_PTS = 2;
+function performanceTimingShown(d) {
+    if (!d || d.money_weighted_irr_pct == null || d.annualised_twr_pct == null) return false;
+    const gap = Math.abs(parseFloat(d.money_weighted_irr_pct) - parseFloat(d.annualised_twr_pct));
+    return gap >= PERF_TIMING_SHOW_PTS;
+}
+window.performanceTimingShown = performanceTimingShown;
+
+// Analytics Performance card, two answers in standard order (PRODUCT.md):
+// first the headline, time-weighted against the market (GIPS), over the
+// selected window (returnHeadline), with the other standard windows in one
+// small table; then, secondary, "Your money": money-weighted (IRR, counts
+// when you added money) and the total return (performanceLead picks which
+// leads that block). Where the two methods diverge strongly one sentence
+// says why (performanceTimingNote). Every other framing (the since-funded
+// extra line, the method explainer) sits in one <details>, closed.
 function performanceCardHtml(d, period, benchmark, today) {
     const lead = performanceLead(d, today);
     const totalTxt = _perfPct(d.total_return_pct, 2) || '—';
     const irrTxt = _perfPct(d.money_weighted_irr_pct, 1);
     const windows = performanceWindows(d, period);
-    const incep = windows.find(r => r.key === 'inception') || null;
-    const others = windows.filter(r => r.key !== 'inception');
+    const head = returnHeadline(d, period);
+    const others = windows.filter(r => !head || r.key !== head.key);
     const benchName = esc(d.benchmark_label || d.benchmark || benchmark);
     const since = d.inception_date ? `since ${esc(Fmt.date(d.inception_date))}` : 'since your first trade';
+    const winTxt = !head || head.key === 'inception' ? since : esc(head.label.replace(/^This year \(YTD\)$/, 'this year (YTD)'));
     const tip = (key, text) => `<span data-bs-toggle="tooltip" title="${esc(METRIC_HELP[key] || '')}">${text}</span>`;
 
-    // Lead figure: IRR a year, or the total return for a young history.
-    const leadHtml = lead === 'irr'
-        ? `<div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.irr || '')}">Per year, money-weighted (IRR)</div>
-            <div class="display-6 fw-bold font-tabular ${_perfCls(d.money_weighted_irr_pct)}" data-testid="perfLead">${irrTxt}<span class="fs-6 fw-normal text-muted ms-2">a year</span></div>
-            <div class="small text-muted">${tip('totalReturn', 'Total return')} <span class="fw-semibold ${_perfCls(d.total_return_pct)}">${totalTxt}</span>: gain ${anFmtEur(d.total_gain_eur)} on everything you bought, incl. ${anFmtEur(d.income_eur)} dividends &amp; interest.</div>`
-        : `<div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.totalReturn || '')}">Total return</div>
-            <div class="display-6 fw-bold font-tabular ${_perfCls(d.total_return_pct)}" data-testid="perfLead">${totalTxt}</div>
-            <div class="small text-muted">Gain ${anFmtEur(d.total_gain_eur)} on everything you bought, incl. ${anFmtEur(d.income_eur)} dividends &amp; interest.</div>`;
-
-    // Market lead: the since-inception difference, per year when annualised.
-    const incTxt = incep ? _perfPct(incep.twr_pct, 2) : null;
-    const incBench = incep ? _perfPct(incep.benchmark_return_pct, 2) : null;
-    let diffHtml;
-    if (incTxt && incep.difference_pts != null) {
-        const annual = incep.difference_basis === 'annualised';
-        const word = incep.difference_pts >= 0 ? 'ahead of the benchmark' : 'behind the benchmark';
-        diffHtml = `<div class="fs-4 fw-bold font-tabular ${_perfCls(incep.difference_pts)}" data-testid="perfDiff">${Fmt.pct(incep.difference_pts, annual ? 1 : 2, { plus: true, suffix: ' pts' })} <span class="fs-6 fw-normal text-muted">${annual ? 'a year ' : ''}${word}</span></div>`;
+    // Headline: the time-weighted return over the window, then the gap.
+    let leadHtml;
+    if (head && head.value != null) {
+        leadHtml = `<div class="display-6 fw-bold font-tabular ${_perfCls(head.value)}" data-testid="perfLead">${_perfPct(head.value, head.annual ? 1 : 2)}${head.annual ? '<span class="fs-6 fw-normal text-muted ms-2">a year</span>' : ''}</div>`;
     } else {
-        const why = incTxt
-            ? 'Benchmark data is unavailable right now.'
+        const why = head && head.reason === 'younger'
+            ? 'Your portfolio is younger than this window.'
             : 'Daily history doesn\'t reach your first trade yet. Rebuild history on the Net Worth page.';
-        diffHtml = `<div class="fs-4 fw-bold text-muted">—</div><div class="small text-muted">${why}</div>`;
+        leadHtml = `<div class="display-6 fw-bold text-muted" data-testid="perfLead">—</div><div class="small text-muted">${why}</div>`;
     }
-    const youYear = incep ? _perfPct(incep.twr_annualised_pct, 1, ' a year') : null;
-    const benchYear = incep ? _perfPct(incep.benchmark_annualised_pct, 1, ' a year') : null;
-    const vsLine = incTxt
-        ? `<div class="small text-muted mt-1" data-testid="perfVsLine">${tip('periodReturn', 'You')} <span class="fw-semibold ${_perfCls(incep.twr_pct)}">${incTxt}</span>${youYear ? ` (${youYear})` : ''} · ${tip('benchmark', benchName)} <span class="fw-semibold">${incBench || '—'}</span>${incBench && benchYear ? ` (${benchYear})` : ''}, in EUR</div>`
+    let diffHtml = '';
+    if (head && head.value != null) {
+        if (head.diff != null) {
+            const word = head.diff >= 0 ? 'ahead of the benchmark' : 'behind the benchmark';
+            diffHtml = `<div class="fs-5 fw-semibold font-tabular ${_perfCls(head.diff)}" data-testid="perfDiff">${Fmt.pct(head.diff, head.annual ? 1 : 2, { plus: true, suffix: ' pts' })} <span class="fs-6 fw-normal text-muted">${head.annual ? 'a year ' : ''}${word}</span></div>`;
+        } else {
+            diffHtml = '<div class="small text-muted" data-testid="perfDiff">Benchmark data is unavailable right now.</div>';
+        }
+    }
+    const youCum = head ? _perfPct(head.twr, 2) : null;
+    const benchCum = head ? _perfPct(head.bench, 2) : null;
+    const youYear = head && head.annual ? _perfPct(head.twrAnnual, 1, ' a year') : null;
+    const benchYear = head && head.annual ? _perfPct(head.benchAnnual, 1, ' a year') : null;
+    const vsLine = youCum
+        ? `<div class="small text-muted mt-1" data-testid="perfVsLine">${tip('periodReturn', 'You')} <span class="fw-semibold ${_perfCls(head.twr)}">${youCum}</span>${youYear ? ` (${youYear})` : ''} · ${tip('benchmark', benchName)} <span class="fw-semibold">${benchCum || '—'}</span>${benchCum && benchYear ? ` (${benchYear})` : ''}, in EUR</div>`
         : '';
     const table = others.length ? `
             <table class="table table-sm pfm-perf-windows mt-2 mb-0" data-testid="perfWindows">
@@ -2499,6 +2571,18 @@ function performanceCardHtml(d, period, benchmark, today) {
                 <thead><tr><th scope="col" class="fw-normal text-muted">Window</th><th scope="col" class="text-end fw-normal text-muted">You</th><th scope="col" class="text-end fw-normal text-muted">Benchmark</th><th scope="col" class="text-end fw-normal text-muted">Difference</th></tr></thead>
                 <tbody>${others.map(r => performanceWindowRowHtml(r, period)).join('')}</tbody>
             </table>` : '';
+
+    // Secondary: money-weighted (IRR a year), or the total return for a
+    // young history.
+    const moneyHtml = lead === 'irr'
+        ? `<div class="fs-4 fw-bold font-tabular ${_perfCls(d.money_weighted_irr_pct)}" data-testid="perfIrr" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.irr || '')}">${irrTxt}<span class="fs-6 fw-normal text-muted ms-2">a year</span></div>
+            <div class="small text-muted">${tip('totalReturn', 'Total return')} <span class="fw-semibold ${_perfCls(d.total_return_pct)}">${totalTxt}</span>: gain ${anFmtEur(d.total_gain_eur)} on everything you bought, incl. ${anFmtEur(d.income_eur)} dividends &amp; interest.</div>`
+        : `<div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.totalReturn || '')}">Total return</div>
+            <div class="fs-4 fw-bold font-tabular ${_perfCls(d.total_return_pct)}" data-testid="perfIrr">${totalTxt}</div>
+            <div class="small text-muted">Gain ${anFmtEur(d.total_gain_eur)} on everything you bought, incl. ${anFmtEur(d.income_eur)} dividends &amp; interest.</div>`;
+    const note = performanceTimingNote(d);
+    const noteOpen = note && performanceTimingShown(d)
+        ? `<p class="small mt-2 mb-0" data-testid="perfTimingNote">${esc(note)}</p>` : '';
 
     // Everything else, in one closed disclosure.
     const more = [];
@@ -2511,24 +2595,25 @@ function performanceCardHtml(d, period, benchmark, today) {
     }
     const fundedLine = performanceFundedLine(d, 'all');
     if (fundedLine) more.push(fundedLine);
-    more.push(`<p class="mt-2 mb-1">"Your money" is <strong>money-weighted</strong>: it counts when you added money, gains on positions you already sold, and dividends. The comparison with the market is <strong>time-weighted</strong>: it measures the holdings as if one euro had been invested from the start, which is how funds and indices report (GIPS). Windows longer than a year are shown per year; shorter ones are not annualised. Total return is the lifetime gain divided by everything you bought, not per year.</p>`);
-    const note = performanceTimingNote(d);
-    if (note) more.push(`<p class="mb-0">${esc(note)}</p>`);
+    more.push(`<p class="mt-2 mb-1">The headline is <strong>time-weighted</strong>: it measures the holdings as if one euro had been invested from the start, which is how funds and indices report (GIPS), so it can be compared with the benchmark. "Your money" is <strong>money-weighted</strong>: it counts when you added money, gains on positions you already sold, and dividends. Windows longer than a year are shown per year; shorter ones are not annualised. Total return is the lifetime gain divided by everything you bought, not per year.</p>`);
+    if (note && !noteOpen) more.push(`<p class="mb-0">${esc(note)}</p>`);
 
     return `
         <div class="perf-split">
-        <section aria-labelledby="perfMoneyHead">
-            <h2 class="h6 text-muted mb-2" id="perfMoneyHead">Your money, ${since}</h2>
-            ${leadHtml}
-            <div class="small text-muted">${tip('invested', 'Invested')} ${anFmtEur(d.invested_eur)} · ${tip('positionsValue', 'positions value now')} ${anFmtEur(d.current_value_eur)}</div>
-            ${d.fx_stale ? `<div class="mt-1">${fxStaleNoteHtml(d)}</div>` : ''}
-        </section>
-        <hr class="my-3 perf-split-rule">
         <section aria-labelledby="perfMarketHead">
-            <h2 class="h6 text-muted mb-2" id="perfMarketHead">Your investments against the market, ${since}, time-weighted</h2>
+            <h2 class="h6 text-muted mb-2" id="perfMarketHead">Time-weighted return, ${winTxt}, against the market</h2>
+            ${leadHtml}
             ${diffHtml}
             ${vsLine}
             ${table}
+        </section>
+        <hr class="my-3 perf-split-rule">
+        <section aria-labelledby="perfMoneyHead">
+            <h2 class="h6 text-muted mb-2" id="perfMoneyHead">Your money, ${since}: money-weighted, counts when you added money</h2>
+            ${moneyHtml}
+            <div class="small text-muted">${tip('invested', 'Invested')} ${anFmtEur(d.invested_eur)} · ${tip('positionsValue', 'positions value now')} ${anFmtEur(d.current_value_eur)}</div>
+            ${noteOpen}
+            ${d.fx_stale ? `<div class="mt-1">${fxStaleNoteHtml(d)}</div>` : ''}
         </section>
         </div>
         <details class="mt-3 small" data-testid="perfMore">
@@ -2648,6 +2733,11 @@ function attributionUnpricedHtml(unpriced, mode) {
 }
 window.attributionUnpricedHtml = attributionUnpricedHtml;
 
+// The attribution header's % is a different measure from the time-weighted
+// return in the windows table above (simple Dietz on cost-valued positions),
+// so it is named for what it is and never reads as "the YTD return".
+const ATTR_RETURN_HELP = 'Gain on start value: this window\'s gain divided by the value at the start plus half the money added (simple Dietz), with positions that have no stored price valued at cost. It is not the time-weighted return in the table above, which chains daily snapshots, so the two differ.';
+
 function attributionHtml(d) {
     const t = d.totals || {};
     const p = d.period || {};
@@ -2662,7 +2752,7 @@ function attributionHtml(d) {
     return `
         <div class="d-flex flex-wrap align-items-baseline gap-x-3 mb-3" style="column-gap:1.5rem;row-gap:.25rem;">
             <div><span class="fs-4 fw-bold ${_attrSignCls(t.gain_eur)}">${Fmt.amt(esc(_attrGain(t.gain_eur)))}</span>
-                <span class="${retCls} ms-1">${esc(ret)}</span></div>
+                <span class="${retCls} ms-1" data-testid="attrReturn" data-bs-toggle="tooltip" title="${esc(ATTR_RETURN_HELP)}">${esc(ret)}</span><span class="small text-muted ms-1">gain on start value</span></div>
             <div class="small text-muted">${Fmt.amt(esc(Fmt.money(t.start_value_eur, 'EUR', 0)))} → ${Fmt.amt(esc(Fmt.money(t.end_value_eur, 'EUR', 0)))}</div>
             <div class="small text-muted">Income ${Fmt.amt(esc(Fmt.money(t.income_eur, 'EUR', 0)))}</div>
             <div class="small text-muted">${esc(Fmt.date(p.start))} – ${esc(Fmt.date(p.end))}</div>
@@ -3131,7 +3221,7 @@ function taxYearKpiTiles(d, year) {
     const unreal = parseFloat(d.unrealised_gain_eur || 0);
     return [
         // The year is the tile's sub-line, not part of its label (DESIGN.md).
-        anKpiTile({ label: 'Realised gains', sub: `in ${year}`, value: anFmtEur2(d.realised_gain_eur), tone: anSignTone(d.realised_gain_eur),
+        anKpiTile({ label: 'Realised gains', sub: `in ${year}`, value: anFmtEur2Signed(d.realised_gain_eur), tone: anSignTone(d.realised_gain_eur),
             help: `Net realised capital gains and losses on shares sold in ${year}, computed FIFO (first-in, first-out) across all brokers. Negative when losses outweigh gains.` }),
         anKpiTile({ label: 'Dividend income', sub: `in ${year}, gross`, value: anFmtEur2(d.dividend_income_eur),
             help: `Cash dividends received in ${year}, gross (before withholding at source).` }),
@@ -3139,7 +3229,7 @@ function taxYearKpiTiles(d, year) {
             help: `P2P / savings interest received in ${year} (e.g. Mintos). Taxed in the savings base like dividends.` }) : '',
         anKpiTile({ label: 'Savings base', sub: `${year}`, value: anFmtEur2(d.savings_base_eur), help: help.savingsBase || '' }),
         anKpiTile({ label: 'Estimated IRPF tax', sub: `on ${year}`, value: anFmtEur2(d.estimated_tax_eur), help: help.taxEstimate || '' }),
-        anKpiTile({ label: 'Unrealised gain / loss', sub: 'held today', value: anFmtEur2(unreal), tone: anSignTone(unreal), help: help.unrealisedGain || '' }),
+        anKpiTile({ label: 'Unrealised gain/loss', sub: 'held today', value: anFmtEur2Signed(unreal), tone: anSignTone(unreal), help: help.unrealisedGain || '' }),
     ].filter(Boolean);
 }
 window.taxYearKpiTiles = taxYearKpiTiles;
@@ -3190,7 +3280,7 @@ async function loadAnalyticsTax() {
                     <thead>
                         <tr>
                             <th>Holding</th>
-                            <th class="text-end">Realised G/L</th>
+                            <th class="text-end">Realised gain/loss</th>
                         </tr>
                     </thead>
                     <tbody>${realisedRows}</tbody>
@@ -3375,7 +3465,7 @@ function setupAnalyticsTabs() {
     }
 }
 
-// Gain / Loss leaderboard: top unrealised winners & losers (from holdings)
+// Gain/loss leaderboard: top unrealised winners & losers (from holdings)
 // plus realised gains/losses this year (from the tax estimate).
 async function loadAnalyticsGainLoss() {
     const body = document.getElementById('anGainLossBody');
@@ -3412,7 +3502,7 @@ async function loadAnalyticsGainLoss() {
             <div class="col-12 col-lg-6">
                 <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">${title}</h2>
                 <div class="table-responsive"><table class="table table-sm table-hover mb-3">
-                    <thead><tr><th>Holding</th><th class="text-end">Value</th><th class="text-end">P/L €</th><th class="text-end">P/L %</th></tr></thead>
+                    <thead><tr><th>Holding</th><th class="text-end">Value</th><th class="text-end">Gain/loss €</th><th class="text-end">Gain/loss %</th></tr></thead>
                     <tbody>${rows.length ? rows.map(row).join('') : '<tr><td colspan="4" class="text-center text-muted small">None.</td></tr>'}</tbody>
                 </table></div>
             </div>`;
@@ -3490,7 +3580,7 @@ async function loadAnalyticsTaxReport() {
                     help: 'Tax already withheld at source on dividends and interest this year, in EUR.' })}</div>
             </div>
             <div class="table-responsive"><table class="table table-sm table-hover mb-2 pfm-tax-table pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto;">
-                <thead><tr><th>Holding</th><th>Sold</th><th class="text-end">Qty</th>${hasNonEur ? '<th>CCY</th>' : ''}<th class="text-end">Proceeds</th><th class="text-end">Cost basis</th><th class="text-end">Gain/Loss (EUR)</th><th class="text-end">Held</th></tr></thead>
+                <thead><tr><th>Holding</th><th>Sold</th><th class="text-end">Qty</th>${hasNonEur ? '<th>CCY</th>' : ''}<th class="text-end">Proceeds</th><th class="text-end">Cost basis</th><th class="text-end">Gain/loss €</th><th class="text-end">Held</th></tr></thead>
                 <tbody>${lotRows}</tbody>
             </table></div>
             ${d.note ? `<p class="text-muted small mb-0"><em>${esc(d.note)}</em></p>` : ''}`;
@@ -5028,7 +5118,7 @@ async function loadPortfolioComparison() {
                             <span class="fw-semibold small">${Fmt.amt(fmtEur(p.current_value_eur))}</span>
                         </div>
                         <div class="d-flex justify-content-between mb-1">
-                            <span class="text-muted small">Gain / Loss</span>
+                            <span class="text-muted small">Gain/loss</span>
                             <span class="fw-semibold small ${retCls}">${Fmt.amt(fmtEur(p.gain_loss_eur))}</span>
                         </div>
                         <div class="d-flex justify-content-between mb-1">

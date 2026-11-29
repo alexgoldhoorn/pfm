@@ -129,12 +129,17 @@ test("balance sheet: what is owed is negative in the group, its lines, the total
 
 test("assetValueCellHtml: the EUR value the column sorts by, own currency under it", () => {
     const usd = w.assetValueCellHtml({ currency: "USD", total_value: 1200, total_value_eur: 1100 });
-    assert.match(usd, /€1,100\.00/);
-    assert.match(usd, /small text-muted[^>]*><span class="pfm-amt">\$1,200\.00/);
+    assert.match(usd, /€1,100</);
+    assert.match(usd, /small text-muted[^>]*><span class="pfm-amt">\$1,200</);
     const eur = w.assetValueCellHtml({ currency: "EUR", total_value: 50, total_value_eur: 50 });
-    assert.equal(text(eur), "€50.00");
+    assert.equal(text(eur), "€50");
     // no EUR value from the API: the own-currency figure, not a blank
-    assert.match(w.assetValueCellHtml({ currency: "GBP", total_value: 10 }), /£10\.00/);
+    assert.match(w.assetValueCellHtml({ currency: "GBP", total_value: 10 }), /£10</);
+    // Cents Rule: a position's gain/loss in whole units, signed.
+    assert.equal(w.assetGainText(12.6, "EUR"), "+€13");
+    assert.equal(w.assetGainText(-1234.4, "EUR"), "−€1,234");
+    assert.equal(w.assetGainText(0.2, "EUR"), "€0");
+    assert.equal(w.assetGainText(null, "EUR"), "—");
 });
 
 test("every KPI tile row carries the shared .pfm-kpi-row class", () => {

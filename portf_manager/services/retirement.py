@@ -81,8 +81,13 @@ def save_plan(db: Any, plan: dict) -> dict:
 ASSUMED_INFLATION_PCT = 2.0
 # Cash is drawn down to this many months of spending before investments.
 CASH_RESERVE_MONTHS = 6
-# Categories that are not spending when working out what is saved today.
-SAVINGS_EXCLUDED = ("Invest", "House purchase")
+# Categories that are not spending when working out what is saved today
+# (the yearly savings the projection adds until retirement): money moved
+# into investments, the house purchase, and "Building" (works on the house,
+# an outlay into an asset the owner keeps, not living costs; owner decision
+# 2026-11-29). Their subcategories count too (expand_categories). The
+# response names them (inputs.savings_excluded) so the card can say so.
+SAVINGS_EXCLUDED = ("Invest", "House purchase", "Building")
 MIN_MONTHS = 6
 _BISECT_ITERATIONS = 60
 _BISECT_TOLERANCE_EUR = 1.0
@@ -132,7 +137,9 @@ def spending_inputs(
     Returns:
         ``target_monthly_eur``, ``months_used`` (complete imported months),
         ``breakdown`` (category -> monthly EUR in the target), ``excluded``,
-        ``savings_now_yearly_eur`` and ``income_monthly_eur``.
+        ``savings_excluded`` (:data:`SAVINGS_EXCLUDED`, not counted as
+        spending in the savings estimate), ``savings_now_yearly_eur`` and
+        ``income_monthly_eur``.
     """
     months = int(plan["spending_months"])
     index = today.year * 12 + today.month - 1 - months
@@ -177,6 +184,7 @@ def spending_inputs(
         "months_used": used,
         "breakdown": {k: round(v, 2) for k, v in sorted(breakdown.items())},
         "excluded": sorted(excluded),
+        "savings_excluded": list(SAVINGS_EXCLUDED),
         "savings_now_yearly_eur": round(yearly, 2),
         "income_monthly_eur": (
             round(saved["income_eur"] / n_saved, 2) if n_saved else 0.0
@@ -663,6 +671,7 @@ def readiness(
             "spending_months_used": len(spend["months_used"]),
             "spending_includes_loan_payments": plan["spending_includes_loan_payments"],
             "savings_now_yearly_eur": spend["savings_now_yearly_eur"],
+            "savings_excluded": spend.get("savings_excluded", list(SAVINGS_EXCLUDED)),
             "income_monthly_eur": spend["income_monthly_eur"],
             "loans": _loan_summary(db.get_loans(), today),
             "incomes": incomes,

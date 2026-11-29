@@ -622,7 +622,18 @@ def gather_prefill(db: Any, today: Optional[date] = None) -> dict:
             }
             for r in db.list_spending_transactions(start_date=start, is_transfer=False)
         ]
-        savings = savings_and_buffer(rows, None, today)
+        # The same savings measure as retirement readiness (and so Goals'
+        # suggested contribution): money moved to investments, the house
+        # purchase and house works are not spending (SAVINGS_EXCLUDED).
+        from portf_manager.services.retirement import (
+            SAVINGS_EXCLUDED,
+            expand_categories,
+        )
+
+        excluded = expand_categories(
+            db.list_spending_categories_tree(), list(SAVINGS_EXCLUDED)
+        )
+        savings = savings_and_buffer(rows, None, today, exclude=excluded)
     except Exception as e:
         logger.warning("wealth prefill: bank rows failed (%s)", e)
         failed.append("bank imports")

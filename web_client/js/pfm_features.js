@@ -234,6 +234,18 @@ function _goalPaceHtml(g, netCashflow) {
     </div>`;
 }
 
+// Pure: on a retirement goal, the retirement plan's verdict as one labelled
+// context line under the goal's own figures. It is a different model (the
+// whole plan to the horizon age, savings measured from bank statements), so
+// it is never the goal's verdict. '' without a readiness payload.
+function goalRetirementContextHtml(readiness) {
+    if (!readiness || !window.retirementGoalLineHtml) return '';
+    const line = window.retirementGoalLineHtml(readiness);
+    if (!line) return '';
+    return `<div class="small text-muted mt-2" data-testid="goalRetireContext">Retirement plan (Net Worth page, its own model: the whole plan to your horizon age): ${line}</div>`;
+}
+window.goalRetirementContextHtml = goalRetirementContextHtml;
+
 function _goalsSummaryHtml(summary, netCashflow) {
     const chips = goalsSummaryChips(summary, netCashflow);
     if (!chips.length) return '';
@@ -269,40 +281,38 @@ async function loadGoals() {
                 ? window.apiClient.getRetirementReadiness().catch(() => null)
                 : Promise.resolve(null),
         ]);
-        // The header counts the verdict each card shows (readiness on a
-        // retirement goal), from the same source as the cards.
-        // A retirement card without a verdict yet (plan not set up) shows no
-        // status either, so it is not counted ('none').
-        const verdictOf = g => (/retire/i.test(g.name || '') && readiness !== null && window.retirementGoalVerdict
-            ? (window.retirementGoalVerdict(readiness) || 'none') : null);
-        const shownSummary = goalsVerdictSummary(data.summary, goals, verdictOf);
+        // Every card's verdict comes from its own projection (the goal's
+        // contribution and return to its target date), retirement goals
+        // included: the retirement readiness verdict is a different model
+        // (the whole plan, savings measured from bank statements) and used
+        // to be stamped on every goal named "retire…", so two goals that
+        // each projected above target both read "At risk". It is now one
+        // labelled context line (goalRetirementContextHtml). The header
+        // counts the same verdicts the cards show.
+        const shownSummary = goalsVerdictSummary(data.summary, goals, () => null);
         if (summaryEl) summaryEl.innerHTML = _goalsSummaryHtml(shownSummary, cf ? cf.net_monthly_eur : null);
         list.innerHTML = goals.map(g => {
-            // A failed readiness fetch keeps the ordinary progress bar.
             const isRetire = /retire/i.test(g.name || '') && readiness !== null;
-            const readyLine = isRetire && window.retirementGoalLineHtml
-                ? window.retirementGoalLineHtml(readiness) : '';
+            const readyLine = isRetire ? goalRetirementContextHtml(readiness) : '';
             const progress = Math.max(0, Math.min(100, parseFloat(g.progress_pct || 0)));
             const st = goalStatusMeta(g);
-            // retirement goals show the readiness line instead of a verdict
-            const trackBadge = isRetire ? ''
-                : `<span class="badge ${st.badge}"><i class="bi ${st.icon} me-1"></i>${st.label}</span>`;
+            const trackBadge = `<span class="badge ${st.badge}"><i class="bi ${st.icon} me-1"></i>${st.label}</span>`;
             const monthsLeft = formatMonthsLeft(g.months_left);
             const shortfall = parseFloat(g.shortfall_eur || 0);
             const reqMonthly = g.required_monthly_eur == null ? null : parseFloat(g.required_monthly_eur);
             let statusNote = '';
-            if (!isRetire && st.key === 'off_track') {
+            if (st.key === 'off_track') {
                 statusNote = `<div class="alert alert-warning py-2 small mb-0 mt-2">
                        <i class="bi bi-exclamation-triangle me-1"></i>
                        Need <strong>${anFmtEur(reqMonthly || 0)}/month</strong> to reach this goal
                        ${shortfall > 0 ? `(projected shortfall ${anFmtEur(shortfall)})` : ''}.
                    </div>`;
-            } else if (!isRetire && st.key === 'overdue') {
+            } else if (st.key === 'overdue') {
                 statusNote = `<div class="alert alert-danger py-2 small mb-0 mt-2">
                        <i class="bi bi-clock-history me-1"></i>
                        Target date passed with ${anFmtEur(g.current_networth_eur)} of ${anFmtEur(g.target_amount_eur)}. Move the date or the target, or delete it if it no longer applies.
                    </div>`;
-            } else if (!isRetire && st.key === 'achieved') {
+            } else if (st.key === 'achieved') {
                 statusNote = `<div class="alert alert-success py-2 small mb-0 mt-2">
                        <i class="bi bi-trophy me-1"></i>Target reached. Delete the goal, or raise the target to keep going.
                    </div>`;
@@ -333,7 +343,7 @@ async function loadGoals() {
                                 <span>${anFmtEur(g.current_networth_eur)} of ${anFmtEur(g.target_amount_eur)}
                                     ${nw ? `<button class="btn btn-sm btn-link p-0 ms-1 align-baseline" type="button" data-bs-toggle="collapse" data-bs-target="#nwBreak${g.id}" aria-expanded="false" title="Where does this number come from?"><i class="bi bi-info-circle"></i></button>` : ''}
                                 </span>
-                                <span>${isRetire ? '' : progress.toFixed(1) + '%'}</span>
+                                <span>${progress.toFixed(1)}%</span>
                             </div>
                             ${nw ? `
                             <div class="collapse mb-2" id="nwBreak${g.id}">
@@ -350,9 +360,9 @@ async function loadGoals() {
                                     </tbody>
                                 </table>
                             </div>` : ''}
-                            ${isRetire ? `<div class="mb-3 small">${readyLine}</div>` : `<div class="progress mb-3" style="height:12px;">
-                                <div class="progress-bar ${st.bar}" role="progressbar" style="width:${progress}%;"></div>
-                            </div>`}
+                            <div class="progress mb-3" style="height:12px;" role="progressbar" aria-label="Progress towards ${esc(g.name || 'the goal')}" aria-valuenow="${Math.round(progress)}" aria-valuemin="0" aria-valuemax="100">
+                                <div class="progress-bar ${st.bar}" style="width:${progress}%;"></div>
+                            </div>
                             <div class="row g-2 small">
                                 <div class="col-6">
                                     <div class="text-muted">Target date</div>
@@ -371,8 +381,9 @@ async function loadGoals() {
                                     <div class="fw-semibold">${anFmtEur(g.projected_value_eur)}</div>
                                 </div>
                             </div>
-                            ${isRetire ? '' : _goalPaceHtml(g, cf ? cf.net_monthly_eur : null)}
+                            ${_goalPaceHtml(g, cf ? cf.net_monthly_eur : null)}
                             ${statusNote}
+                            ${readyLine}
                         </div>
                     </div>
                 </div>`;
@@ -382,21 +393,35 @@ async function loadGoals() {
     }
 }
 
-// Suggest the current net monthly cashflow as the "Monthly €" value when
-// adding a new goal — only touches the field while it's still empty, so it
-// never clobbers something the user is already typing/has typed.
+// Suggest a "Monthly €" value when adding a new goal, from the same source
+// the Wealth Simulator prefills its monthly contribution from
+// (goalSuggestedMonthly): measured savings, else the Monthly Cash Flow
+// table. Only touches the field while it's still empty, so it never
+// clobbers something the user is already typing/has typed.
 async function _autofillGoalMonthlyFromCashflow() {
     const input = document.getElementById('addGoalMonthly');
     if (!input || input.value) return;
     try {
-        const cf = await window.apiClient.getCashflow();
-        const net = Math.round(cf.net_monthly_eur || 0);
+        const prefill = await window.apiClient.getWealthPrefill().catch(() => null);
+        const cf = prefill ? null : await window.apiClient.getCashflow().catch(() => null);
+        const net = goalSuggestedMonthly(prefill, cf);
         if (net > 0 && !input.value) {
             input.value = net;
             input.placeholder = String(net);
         }
     } catch (_) { /* non-fatal: leave the field empty */ }
 }
+
+// Pure: the suggested monthly contribution for a new goal, in whole euros
+// (0 when unknown). The wealth prefill's stocks_contribution_monthly first
+// (the simulator's source), else the cash flow's net_monthly_eur.
+function goalSuggestedMonthly(prefill, cashflow) {
+    const p = prefill && prefill.params ? prefill.params.stocks_contribution_monthly : null;
+    if (p != null && Number.isFinite(Number(p))) return Math.max(0, Math.round(Number(p)));
+    const n = cashflow ? Number(cashflow.net_monthly_eur) : NaN;
+    return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+}
+window.goalSuggestedMonthly = goalSuggestedMonthly;
 
 // Undo toast instead of a confirmation (deferredDeleteRow, pfm_core.js).
 window.deleteGoalRow = function(id, btn) {
@@ -756,24 +781,23 @@ async function loadDashboardGoals() {
     }
     area.innerHTML = goals.map(g => {
         const st = goalStatusMeta(g);
-        const isRetire = /retire/i.test(g.name || '');
+        // Each goal's verdict is its own projection, retirement goals too
+        // (the Goals page says why); "needs" only when it is off track.
         const progress = Math.max(0, Math.min(100, parseFloat(g.progress_pct || 0)));
         const pace = goalPaceModel(g);
         const bits = [];
-        if (!isRetire && st.key !== 'achieved' && g.required_monthly_eur != null) bits.push(`needs ${fmtEurWhole(g.required_monthly_eur)}/mo`);
+        if (st.key === 'off_track' && g.required_monthly_eur != null) bits.push(`needs ${fmtEurWhole(g.required_monthly_eur)}/mo`);
         bits.push(`planned ${fmtEurWhole(g.monthly_contribution_eur || 0)}/mo`);
         if (pace && !pace.tooEarly) bits.push(`<span class="${pace.level === 'success' ? 'text-success' : pace.level === 'danger' ? 'text-danger' : ''}">actual ${fmtEurWhole(pace.actualMonthly)}/mo</span>`);
-        const verdict = isRetire
-            ? `<a href="#" class="small" onclick="window.navigationManager.showPage('networth'); return false;">readiness <i class="bi bi-arrow-right"></i></a>`
-            : `<span class="badge ${st.badge}">${st.label}</span>`;
+        const verdict = `<span class="badge ${st.badge}">${st.label}</span>`;
         return `<div class="mb-2">
             <div class="d-flex justify-content-between align-items-center small gap-2">
                 <span class="text-truncate"><a href="#" class="text-reset text-decoration-none fw-semibold" onclick="window.navigationManager.showPage('goals'); return false;">${esc(g.name || 'Goal')}</a> ${verdict}</span>
                 <span class="text-nowrap text-muted">${fmtEurWhole(g.current_networth_eur)} / ${fmtEurWhole(g.target_amount_eur)} · ${esc(formatMonthsLeft(g.months_left))}</span>
             </div>
-            ${isRetire ? '' : `<div class="progress" style="height:6px;" title="${progress.toFixed(1)}%">
+            <div class="progress" style="height:6px;" title="${progress.toFixed(1)}%">
                 <div class="progress-bar ${st.bar}" style="width:${progress}%"></div>
-            </div>`}
+            </div>
             <div class="small text-muted">${bits.join(' · ')}</div>
         </div>`;
     }).join('');
@@ -2753,7 +2777,7 @@ window.chatDownloadText = chatDownloadText;
 
 // Starter questions of the empty chat, in three small groups.
 const CHAT_STARTERS = [
-    { label: 'Portfolio', items: ['What is my total P&L?', 'How diversified am I?', 'Where should my next euro go?'] },
+    { label: 'Portfolio', items: ['What is my total gain/loss?', 'How diversified am I?', 'Where should my next euro go?'] },
     { label: 'Spending', items: ['Where did my money go last month?', 'Which subscriptions could I cancel?', 'What changed in my spending vs. last year?'] },
     { label: 'What if', items: ['What if I lose my job?', 'What if my income drops 30%?', 'What if I buy a house?', 'What if stocks fall 40%: how long to recover?'] },
 ];
@@ -4771,7 +4795,8 @@ function forecastFromPrefill(prefill) {
 window.forecastFromPrefill = forecastFromPrefill;
 
 // Pure: which empty inputs to fill on page open, from the same prefill
-// response as "Fill from my data". Only cash and the mortgage, and only when
+// response as "Fill from my data". Only cash, the mortgage and the monthly
+// contribution, and only when
 // the field is empty or 0, so a figure the user typed is never replaced.
 // The mortgage rate and payment come along with the balance (a balance with a
 // 0 payment would project a debt that only grows). `current` maps field id ->
@@ -4806,6 +4831,15 @@ function forecastAutoFill(current, prefill) {
         // Nothing to amortise: leave the rate and payment alone.
         delete values[mortId];
     }
+    // The monthly contribution: the same measured savings that Goals
+    // suggests as a goal's contribution and retirement readiness adds until
+    // retirement (income minus spending, Invest / House purchase / Building
+    // not counted as spending). Only into an empty or 0 field.
+    const contribId = FORECAST_PREFILL_FIELDS.stocks_contribution_monthly[0];
+    if (isEmpty(contribId) && take('stocks_contribution_monthly') && Number(values[contribId]) !== 0) {
+        lines.push(`Monthly contribution ${Fmt.money(Number(values[contribId]), 'EUR', 0)}${sources.stocks_contribution_monthly ? ` (${sources.stocks_contribution_monthly})` : ''}`);
+    }
+    if (values[contribId] !== undefined && Number(values[contribId]) === 0) delete values[contribId];
     if (values[cashId] !== undefined && Number(values[cashId]) === 0) delete values[cashId];
     return { values, lines };
 }
@@ -5348,7 +5382,7 @@ function setupForecastPage() {
     // Update total liquid badge
     function updateTotalLiquidBadge() {
         const total = amt(cashAmountInput) + amt(stocksAmountInput) + amt(bondsAmountInput);
-        if (totalLiquidBadge) totalLiquidBadge.textContent = 'Total: ' + fmtEur(total);
+        if (totalLiquidBadge) totalLiquidBadge.textContent = 'Starting amount: ' + fmtEur(total);
     }
 
     // Update mortgage minimum-payment note
@@ -6136,7 +6170,7 @@ function setupForecastPage() {
     // so the chart is never empty. A failed prefill still draws the chart
     // from whatever the inputs hold.
     async function autoFillEmpty() {
-        const ids = ['fcCashAmount', 'fcMortgagePrincipal', 'fcMonthlyPayment'];
+        const ids = ['fcCashAmount', 'fcMortgagePrincipal', 'fcMonthlyPayment', 'fcStocksContribution'];
         const current = {};
         ids.forEach(id => { const el = document.getElementById(id); if (el) current[id] = String(amt(el)); });
         let fill;

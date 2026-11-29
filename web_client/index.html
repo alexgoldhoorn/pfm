@@ -328,7 +328,7 @@
                             <div class="card kpi-card kpi-card-lead h-100">
                                 <div class="card-body py-3">
                                     <div class="d-flex justify-content-between align-items-start">
-                                        <div class="kpi-label mb-1" id="dashLeadLabel" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Total value: current value of your invested positions plus all idle cash (brokerage cash and bank account balances), in EUR at live FX rates. Positions value (what the positions are worth now, the line under Invested and the first tile on Assets) plus Cash.">Total value</div>
+                                        <div class="kpi-label mb-1" id="dashLeadLabel" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Total value: current value of your invested positions plus all idle cash (brokerage cash and bank account balances), in EUR at live FX rates. Positions value (what the positions are worth now, the line under Invested and the first tile on Assets) plus Cash. Net Worth's Financial assets is larger: it also counts fixed deposits, pensions and account values held outside your positions.">Total value</div>
                                         <i class="bi bi-graph-up fs-5 opacity-50"></i>
                                     </div>
                                     <div class="kpi-value pfm-amt" id="totalValue">—</div>
@@ -365,7 +365,7 @@
                                 <div class="card-body py-3">
                                     <div class="d-flex justify-content-between align-items-start">
                                         <div class="d-flex align-items-center gap-1 mb-1">
-                                            <div class="kpi-label" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Return: for 'All', your total gain (price changes, sales, dividends and interest) as a share of everything you've bought, with your money-weighted return per year (IRR) below it. YTD/1Y are time-weighted returns from daily snapshots. The P&L line below is unrealised gain on positions you still hold.">Return</div>
+                                            <div class="kpi-label" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Return: the time-weighted return (GIPS) over the window, since your first trade for All (per year once it spans a year), and how far ahead of or behind the benchmark it is over the same days, the same figures as Analytics → Performance. Money-weighted (IRR) counts when you added money. Unrealised gain/loss is on the positions you still hold.">Return</div>
                                             <select class="form-select form-select-sm py-0 ps-1 border-0 bg-transparent" id="dashReturnPeriod" style="width:auto;font-size:var(--pfm-fs-caption);" title="Return timeframe">
                                                 <option value="all">All</option>
                                                 <option value="ytd">YTD</option>
@@ -376,6 +376,7 @@
                                     </div>
                                     <div class="kpi-value" id="dashReturnPct">—</div>
                                     <div class="kpi-sub" id="dashCagrLine"></div>
+                                    <div class="kpi-sub" id="dashIrrLine"></div>
                                     <div class="kpi-sub"><span class="pfm-amt" id="totalGainLoss"></span> <span id="dashPnlPct"></span></div>
                                 </div>
                             </div>
@@ -660,7 +661,7 @@
                                                     <th class="d-none d-sm-table-cell">Type</th>
                                                     <th class="text-end">Value</th>
                                                     <th class="text-end d-none d-sm-table-cell" data-bs-toggle="tooltip" title="Share of your invested portfolio value (excluding cash).">Weight</th>
-                                                    <th class="text-end pe-3" id="dashTopPnlHeader" data-bs-toggle="tooltip" title="P/L (Profit &amp; Loss): current value minus cost basis.">P&amp;L %</th>
+                                                    <th class="text-end pe-3" id="dashTopPnlHeader" data-bs-toggle="tooltip" title="Unrealised gain/loss: current value minus cost basis.">Gain/loss %</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -887,7 +888,7 @@
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
                             <h1 class="h4 mb-0"><i class="bi bi-coin me-2 text-primary"></i>Assets<button class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="showPageHelp('assets')" title="What is this page?"><i class="bi bi-question-circle"></i></button></h1>
-                            <p class="text-muted small mb-0">Current positions with cost basis, live price and P&amp;L, plus the full catalogue of tracked securities and funds. Prices update daily from Yahoo Finance; values in EUR.</p>
+                            <p class="text-muted small mb-0">Current positions with cost basis, live price and gain/loss, plus the full catalogue of tracked securities and funds. Prices update daily from Yahoo Finance; values in EUR.</p>
                         </div>
                         <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addAssetModal">
                             <i class="bi bi-plus-lg me-1"></i>Add asset
@@ -924,7 +925,7 @@
                             <div class="card kpi-card h-100" id="holdingsPnlCard">
                                 <div class="card-body py-3">
                                     <div class="d-flex justify-content-between align-items-start">
-                                        <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" tabindex="0" title="Unrealised P/L (profit and loss): positions value minus invested, in EUR, and as a percentage of invested. Sales, dividends and interest are not included.">Unrealised P/L</div>
+                                        <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" tabindex="0" title="Unrealised gain/loss: positions value minus invested, in EUR, and as a percentage of invested. Sales, dividends and interest are not included.">Unrealised gain/loss</div>
                                         <i class="bi bi-graph-up-arrow fs-5 opacity-50" aria-hidden="true"></i>
                                     </div>
                                     <div class="kpi-value pfm-amt" id="holdingsTotalPnl">—</div>
@@ -988,8 +989,8 @@
                                             <th class="text-end" data-key="avg_price" data-type="num">Avg price</th>
                                             <th class="text-end" data-key="current_price" data-type="num">Price</th>
                                             <th class="text-end" data-key="total_value_eur" data-type="num">Value</th>
-                                            <th class="text-end" data-key="pnl_amount" data-type="num">P/L <i class="bi bi-info-circle text-muted" style="cursor:help;" data-bs-toggle="tooltip" title="P/L (Profit &amp; Loss): current value minus cost basis, in the asset's currency."></i></th>
-                                            <th class="text-end" data-key="pnl_pct" data-type="num">P/L % <i class="bi bi-info-circle text-muted" style="cursor:help;" data-bs-toggle="tooltip" title="P/L %: current value minus cost basis, as a percentage of cost basis."></i></th>
+                                            <th class="text-end" data-key="pnl_amount" data-type="num">Gain/loss <i class="bi bi-info-circle text-muted" style="cursor:help;" data-bs-toggle="tooltip" title="Unrealised gain/loss: current value minus cost basis, in the asset's currency."></i></th>
+                                            <th class="text-end" data-key="pnl_pct" data-type="num">Gain/loss % <i class="bi bi-info-circle text-muted" style="cursor:help;" data-bs-toggle="tooltip" title="Gain/loss %: current value minus cost basis, as a percentage of cost basis."></i></th>
                                             <th class="text-end pe-3"><span class="visually-hidden">Actions</span></th>
                                         </tr>
                                     </thead>
@@ -1388,7 +1389,7 @@
                             <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#anPaneDividends" id="anTabDividends"><i class="bi bi-cash-coin me-1"></i>Dividends</button>
                         </li>
                         <li class="nav-item" data-an-group="income">
-                            <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#anPaneGainLoss" id="anTabGainLoss"><i class="bi bi-trophy me-1"></i>Gain / Loss</button>
+                            <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#anPaneGainLoss" id="anTabGainLoss"><i class="bi bi-trophy me-1"></i>Gain/loss</button>
                         </li>
                         <li class="nav-item" data-an-group="tax">
                             <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#anPaneTax" id="anTabTax"><i class="bi bi-receipt me-1"></i>Tax</button>
@@ -1508,10 +1509,10 @@
                     </div><!-- /#anPaneDividends -->
                     <div class="tab-pane fade" id="anPaneGainLoss">
                     <!-- d) Tax estimate -->
-                    <!-- Gain / Loss leaderboard -->
+                    <!-- Gain/loss leaderboard -->
                     <div class="card mb-4">
                         <div class="card-header fw-semibold">
-                            <i class="bi bi-trophy me-2 text-warning"></i>Gain / Loss leaders
+                            <i class="bi bi-trophy me-2 text-warning"></i>Gain/loss leaders
                         </div>
                         <div class="card-body" id="anGainLossBody">
                             <div class="text-center text-muted py-4">
@@ -2201,7 +2202,7 @@
                                         <div class="chat-starter-groups">
                                             <div class="chat-starter-group"><span class="chat-starter-label">Portfolio</span>
                                                 <div class="chat-suggestions">
-                                                    <button type="button" class="chat-suggestion">What is my total P&amp;L?</button>
+                                                    <button type="button" class="chat-suggestion">What is my total gain/loss?</button>
                                                     <button type="button" class="chat-suggestion">How diversified am I?</button>
                                                     <button type="button" class="chat-suggestion">Where should my next euro go?</button>
                                                 </div>
@@ -2265,7 +2266,7 @@
                                             <th class="ps-3" data-key="name" data-type="text">Broker</th>
                                             <th data-key="base_currency" data-type="text">Currency</th>
                                             <th class="text-end" data-key="value_eur" data-type="num">Value (EUR)</th>
-                                            <th class="text-end" data-key="pnl_eur" data-type="num">P&amp;L <i class="bi bi-info-circle text-muted" style="cursor:help;" data-bs-toggle="tooltip" title="P/L (Profit &amp; Loss): current value minus cost basis, in euros."></i></th>
+                                            <th class="text-end" data-key="pnl_eur" data-type="num">Gain/loss <i class="bi bi-info-circle text-muted" style="cursor:help;" data-bs-toggle="tooltip" title="Unrealised gain/loss: current value minus cost basis, in euros."></i></th>
                                             <th data-key="last_transaction_date" data-type="date">Activity <span class="text-muted fw-normal small">(first → last)</span></th>
                                             <th data-key="description" data-type="text">Description</th>
                                             <th class="pe-3">Actions</th>
@@ -2482,8 +2483,8 @@
                                             <div class="row g-2 text-center mb-3">
                                                 <div class="col-6 col-md-3"><div class="border rounded p-2"><div class="small text-muted">You paid (cost basis)</div><div class="fw-bold" id="rsCostBasis">—</div></div></div>
                                                 <div class="col-6 col-md-3"><div class="border rounded p-2"><div class="small text-muted">Current value</div><div class="fw-bold" id="rsMarketValue">—</div></div></div>
-                                                <div class="col-6 col-md-3"><div class="border rounded p-2"><div class="small text-muted">Unrealised P/L</div><div class="fw-bold" id="rsUnrealised">—</div></div></div>
-                                                <div class="col-6 col-md-3"><div class="border rounded p-2"><div class="small text-muted">Realised P/L</div><div class="fw-bold" id="rsRealised">—</div></div></div>
+                                                <div class="col-6 col-md-3"><div class="border rounded p-2"><div class="small text-muted">Unrealised gain/loss</div><div class="fw-bold" id="rsUnrealised">—</div></div></div>
+                                                <div class="col-6 col-md-3"><div class="border rounded p-2"><div class="small text-muted">Realised gain/loss</div><div class="fw-bold" id="rsRealised">—</div></div></div>
                                             </div>
 
                                             <div class="row g-3">
@@ -2624,7 +2625,7 @@
                             <div class="card mb-3">
                                 <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
                                     <span><i class="bi bi-pie-chart me-2 text-secondary"></i>Asset allocation</span>
-                                    <span class="badge pfm-chip pfm-tag" id="fcTotalLiquidBadge">Total: —</span>
+                                    <span class="badge pfm-chip pfm-tag" id="fcTotalLiquidBadge" data-bs-toggle="tooltip" title="Starting amount: the cash, stocks and bonds the simulation starts from, as typed here. Not the Dashboard's Total value (positions plus cash) nor Net Worth's Financial assets (cash, deposits and investments incl. pensions).">Starting amount: —</span>
                                 </div>
                                 <div class="card-body">
 
@@ -3462,7 +3463,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 </li>
                                 <li class="mb-3">
                                     <span class="badge pfm-chip pfm-tag me-2">Analytics</span>
-                                    <strong>Broker Comparison</strong> tab shows value, P&amp;L and holdings breakdown across all your brokers.
+                                    <strong>Broker Comparison</strong> tab shows value, gain/loss and holdings breakdown across all your brokers.
                                 </li>
                                 <li class="mb-0">
                                     <span class="badge pfm-chip pfm-tag me-2">PWA</span>
@@ -3485,7 +3486,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 </li>
                                 <li class="mb-3">
                                     <span class="badge pfm-chip pfm-tag me-2">Research</span>
-                                    Workbench with autocomplete, position panel (cost basis, P/L, sell calculator, avg-cost chart), Yahoo fundamentals, LLM web-search analysis, and downloadable Markdown reports.
+                                    Workbench with autocomplete, position panel (cost basis, gain/loss, sell calculator, avg-cost chart), Yahoo fundamentals, LLM web-search analysis, and downloadable Markdown reports.
                                 </li>
                                 <li class="mb-3">
                                     <span class="badge pfm-chip pfm-tag me-2">AI Chat</span>
@@ -3493,7 +3494,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 </li>
                                 <li class="mb-3">
                                     <span class="badge pfm-chip pfm-tag me-2">Analytics</span>
-                                    Lazy-loaded tabs (Performance &amp; Net Worth · Dividends · Gain/Loss · Tax · Risk · Fees); gain/loss leaderboard, dividend calendar, European benchmarks, Sharpe/Sortino/Calmar ratios.
+                                    Lazy-loaded tabs (Performance &amp; Net Worth · Dividends · Gain/loss · Tax · Risk · Fees); gain/loss leaderboard, dividend calendar, European benchmarks, Sharpe/Sortino/Calmar ratios.
                                 </li>
                                 <li class="mb-0">
                                     <span class="badge pfm-chip pfm-tag me-2">UI</span>
@@ -5744,8 +5745,8 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             <label class="form-label" for="setHoldingsSort">Holdings sorted by</label>
                             <select class="form-select" id="setHoldingsSort">
                                 <option value="value">Value (largest first)</option>
-                                <option value="pnl">Profit/Loss €</option>
-                                <option value="pnlpct">Profit/Loss %</option>
+                                <option value="pnl">Gain/loss €</option>
+                                <option value="pnlpct">Gain/loss %</option>
                                 <option value="name">Name (A→Z)</option>
                             </select>
                         </div>
