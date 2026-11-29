@@ -101,7 +101,7 @@ async function loadNetworthPage() {
         _loadActualSpendingComparison();
         _renderChecklist(d, cf, d.bank_accounts || []);
     } catch (err) {
-        if (body) body.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-3">${esc(err.message)}</td></tr>`;
+        if (body) body.innerHTML = cardErrorRowHtml('your assets and liabilities', err, 'loadNetworthPage', 5);
     }
 }
 window.loadNetworthPage = loadNetworthPage;
@@ -326,7 +326,7 @@ async function loadDashboardBankAccounts() {
         const nw = await window.apiClient.getNetworth();
         renderDashboardBankAccounts(nw.bank_accounts || []);
     } catch (e) {
-        area.innerHTML = '<p class="text-center text-danger small mb-0 py-3">Could not load bank accounts.</p>';
+        area.innerHTML = cardErrorHtml('bank accounts', e, 'loadDashboardBankAccounts');
     }
 }
 window.loadDashboardBankAccounts = loadDashboardBankAccounts;
@@ -460,7 +460,7 @@ async function loadDashboardNetworthHistory() {
         _dashHistorySnaps = snaps;
         renderDashboardNetworthSparkline(area, filterSnapshotsByRange(snaps, _dashHistoryRange()));
     } catch (e) {
-        area.innerHTML = '<div class="text-danger small text-center py-4">Could not load portfolio value history.</div>';
+        area.innerHTML = cardErrorHtml('portfolio value history', e, 'loadDashboardNetworthHistory');
     }
 }
 window.loadDashboardNetworthHistory = loadDashboardNetworthHistory;
@@ -549,7 +549,7 @@ function renderDashboardNetworthSparkline(area, snaps) {
         <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-2">
             <div>
                 <div class="fs-4 fw-bold lh-1 font-tabular">${Fmt.amt(esc(fmtEurWhole(last)))}</div>
-                <div class="small text-muted mt-1">Invested value on ${esc(fmtDate(snaps[n - 1].snapshot_date, true))}</div>
+                <div class="small text-muted mt-1">Positions value on ${esc(fmtDate(snaps[n - 1].snapshot_date, true))}</div>
             </div>
             <div class="text-end small font-tabular pfm-history-split">
                 <div id="dashHistorySplit" title="Value change in this window = money you put in (purchases minus sale proceeds) + what the market did">${historyValueSplitHtml(historyValueSplit(first, last, null), 'loading')}</div>
@@ -794,7 +794,7 @@ async function _loadBalanceSheet() {
         }
         initTooltips();
     } catch (err) {
-        body.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-3">${esc(err.message)}</td></tr>`;
+        body.innerHTML = cardErrorRowHtml('the balance sheet', err, () => _loadBalanceSheet(), 5);
         const kpis = document.getElementById('nwKpis');
         if (kpis) kpis.innerHTML = '';
     }
@@ -1251,7 +1251,7 @@ async function _loadLoans() {
     try { _renderLoans(await window.apiClient.getLoans()); }
     catch (err) {
         const tbody = document.getElementById('nwLoansBody');
-        if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-3">${esc(err.message)}</td></tr>`;
+        if (tbody) tbody.innerHTML = cardErrorRowHtml('loans', err, () => _loadLoans(), 6);
     }
 }
 
@@ -1389,7 +1389,7 @@ async function _loadValuations() {
         _renderValuations(rows || [], portfolios);
     } catch (err) {
         const tbody = document.getElementById('nwValuationsBody');
-        if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-3">${esc(err.message)}</td></tr>`;
+        if (tbody) tbody.innerHTML = cardErrorRowHtml('account valuations', err, () => _loadValuations(), 7);
     }
 }
 
@@ -1746,7 +1746,7 @@ async function _loadCashflow() {
         body.innerHTML = d.items.map(cfItemRowHtml).join('');
         return d;
     } catch (err) {
-        body.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-3">${esc(err.message)}</td></tr>`;
+        body.innerHTML = cardErrorRowHtml('the cash flow', err, () => _loadCashflow(), 5);
         return null;
     }
 }
@@ -2112,8 +2112,14 @@ async function loadDashboardReturn(period) {
             }
         }
     } catch (err) {
+        // A failed figure is a dash and the card error, never a stale value.
         el.textContent = '—';
-        el.title = err.message;
+        el.title = '';
+        const irrLine = document.getElementById('dashCagrLine');
+        if (irrLine) {
+            irrLine.title = '';
+            irrLine.innerHTML = cardErrorHtml('the return', err, () => loadDashboardReturn(period), { tag: 'span' });
+        }
     }
 }
 
@@ -2335,7 +2341,7 @@ function performanceCardHtml(d, period, benchmark, today) {
         <section aria-labelledby="perfMoneyHead">
             <h2 class="h6 text-muted mb-2" id="perfMoneyHead">Your money, ${since}</h2>
             ${leadHtml}
-            <div class="small text-muted">${tip('invested', 'Invested')} ${anFmtEur(d.invested_eur)} · ${tip('netWorth', 'value now')} ${anFmtEur(d.current_value_eur)}</div>
+            <div class="small text-muted">${tip('invested', 'Invested')} ${anFmtEur(d.invested_eur)} · ${tip('positionsValue', 'positions value now')} ${anFmtEur(d.current_value_eur)}</div>
         </section>
         <hr class="my-3 perf-split-rule">
         <section aria-labelledby="perfMarketHead">
@@ -2367,7 +2373,7 @@ async function loadAnalyticsPerformance() {
         const d = await window.apiClient.getPerformance(benchmark, period);
         body.innerHTML = performanceCardHtml(d, period, benchmark);
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">Couldn't load performance: ${esc(err.message)}. Pick a period again to retry.</div>`;
+        body.innerHTML = cardErrorHtml('performance', err, () => loadAnalyticsPerformance());
     }
     initTooltips();
     loadAttributionCard();
@@ -2509,7 +2515,7 @@ async function loadAttributionCard() {
         const d = await window.apiClient.getAttribution(period);
         body.innerHTML = attributionHtml(d);
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">Error loading attribution: ${esc(err.message)}</div>`;
+        body.innerHTML = cardErrorHtml('attribution', err, () => loadAttributionCard());
     }
     initTooltips();
 }
@@ -2591,7 +2597,7 @@ async function loadAnalyticsNetworth() {
         if (seq !== _networthSeq) return;
         svg.style.display = 'none';
         placeholder.style.display = 'flex';
-        placeholder.innerHTML = `<span class="text-danger small">Error loading net worth history: ${esc(err.message)}</span>`;
+        placeholder.innerHTML = cardErrorHtml('portfolio value history', err, () => loadAnalyticsNetworth());
     }
 }
 
@@ -2812,7 +2818,7 @@ async function loadAnalyticsDividends() {
             ${forwardSection}`;
         initTooltips();
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">Error loading dividends: ${esc(err.message)}</div>`;
+        body.innerHTML = cardErrorHtml('dividends', err, () => loadAnalyticsDividends());
     }
 }
 
@@ -3022,8 +3028,8 @@ async function loadAnalyticsTax() {
         }
         initTooltips();
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">Error loading tax estimate: ${esc(err.message)}</div>`;
-        if (kpiRow) kpiRow.innerHTML = `<div class="col-12 w-100 text-danger small">Error loading the tax year figures: ${esc(err.message)}</div>`;
+        body.innerHTML = cardErrorHtml('the tax estimate', err, () => loadAnalyticsTax());
+        if (kpiRow) kpiRow.innerHTML = `<div class="col-12 w-100">${cardErrorHtml('the tax year figures', err, () => loadAnalyticsTax())}</div>`;
     }
 }
 
@@ -3144,7 +3150,7 @@ async function loadAnalyticsGainLoss() {
                 <tbody>${realisedRows}</tbody>
             </table></div>`;
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">Error loading gain/loss: ${esc(err.message)}</div>`;
+        body.innerHTML = cardErrorHtml('gains and losses', err, () => loadAnalyticsGainLoss());
     }
 }
 
@@ -3200,7 +3206,7 @@ async function loadAnalyticsTaxReport() {
             </table></div>
             ${d.note ? `<p class="text-muted small mb-0"><em>${esc(d.note)}</em></p>` : ''}`;
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">Error loading tax report: ${esc(err.message)}</div>`;
+        body.innerHTML = cardErrorHtml('the tax report', err, () => loadAnalyticsTaxReport());
     }
 }
 
@@ -3307,7 +3313,7 @@ async function runShockStress() {
         const desc = (sel._scen || {})[sel.value];
         body.innerHTML = (desc ? `<p class="small text-muted">${esc(desc)}</p>` : '') + stressSummaryHtml(r);
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">Error running stress test: ${esc(err.message)}</div>`;
+        body.innerHTML = cardErrorHtml('the stress test', err, () => runShockStress(), { verb: 'run' });
     }
 }
 
@@ -3329,7 +3335,7 @@ async function loadStressCard() {
         }
         await runShockStress();
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">Error loading stress scenarios: ${esc(err.message)}</div>`;
+        body.innerHTML = cardErrorHtml('stress scenarios', err, () => loadStressCard());
     }
     initTooltips();
 }
@@ -3411,7 +3417,7 @@ async function loadTaxOptimizer() {
             ${(d.notes || []).map(n => `<p class="text-muted small mb-0">${esc(n)}</p>`).join('')}`;
         initTooltips();
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">Error loading tax optimizer: ${esc(err.message)}</div>`;
+        body.innerHTML = cardErrorHtml('the tax optimizer', err, () => loadTaxOptimizer());
     }
 }
 
@@ -3697,7 +3703,7 @@ async function loadAnalyticsDiversification() {
             });
         });
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">Error loading diversification: ${esc(err.message)}</div>`;
+        body.innerHTML = cardErrorHtml('diversification', err, () => loadAnalyticsDiversification());
     }
     initTooltips();
 }
@@ -3915,7 +3921,7 @@ async function loadDashboardRisk() {
         // A missing risk row must not look like "no risk": say it failed.
         wrap.removeAttribute('aria-busy');
         tilesEl.innerHTML = '';
-        if (noteEl) noteEl.textContent = 'Could not load risk metrics: ' + err.message;
+        if (noteEl) noteEl.innerHTML = cardErrorHtml('risk metrics', err, 'loadDashboardRisk');
         wrap.style.display = '';
     }
 }
@@ -3965,7 +3971,7 @@ function progressTiles(d) {
         { key: 'emergencyMonths', label: 'Emergency fund', value: sv.emergency_months,
           text: sv.emergency_months == null ? '—' : `${Number(sv.emergency_months).toFixed(1)} mo`,
           help: help.emergencyFund,
-          sub: sv.emergency_months == null ? 'needs bank balances and statements' : 'of average monthly spending' },
+          sub: sv.emergency_months == null ? 'needs bank balances and statements' : 'of average spending, before the tax reserve' },
         { key: 'savingsRate', label: 'Savings rate', value: sv.savings_rate_pct,
           text: sv.savings_rate_pct == null ? '—' : `${Number(sv.savings_rate_pct).toFixed(0)}%`,
           help: help.savingsRate,
@@ -4014,7 +4020,7 @@ async function loadDashboardProgress() {
     } catch (err) {
         wrap.removeAttribute('aria-busy');
         tilesEl.innerHTML = '';
-        if (noteEl) noteEl.textContent = 'Could not load progress: ' + err.message;
+        if (noteEl) noteEl.innerHTML = cardErrorHtml('progress', err, 'loadDashboardProgress');
         wrap.style.display = '';
     }
 }
@@ -4123,7 +4129,7 @@ async function loadAnalyticsProgress() {
             });
         }
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">Error loading progress: ${esc(err.message)}</div>`;
+        body.innerHTML = cardErrorHtml('progress', err, () => loadAnalyticsProgress());
     }
     initTooltips();
 }
@@ -4198,7 +4204,7 @@ async function loadAnalyticsRisk() {
                 <i class="bi bi-info-circle me-1"></i>${esc(range)} · ${d.snapshots_used ?? '—'} daily snapshots · flow-adjusted returns · ${esc(fmtRiskFree(d))}${confNote}
             </div>`;
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">Error loading risk metrics: ${esc(err.message)}</div>`;
+        body.innerHTML = cardErrorHtml('risk metrics', err, () => loadAnalyticsRisk());
     }
     initTooltips();
 
@@ -4447,7 +4453,7 @@ async function _loadCorrelationHeatmap(parentEl) {
             <p class="text-muted small mt-3 mb-0">${note}</p>`;
         _wireCorrHeatmap(corrBody, model);
     } catch (err) {
-        corrBody.innerHTML = `<div class="text-danger small">Error loading correlation: ${esc(err.message)}</div>`;
+        corrBody.innerHTML = cardErrorHtml('correlations', err, () => _loadCorrelationHeatmap(parentEl));
     }
     initTooltips();
 }
@@ -4524,7 +4530,7 @@ async function loadAnalyticsFees() {
             </div>
             ${ongoingChargesHtml(d.ongoing_charges)}`;
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">Error loading fees: ${esc(err.message)}</div>`;
+        body.innerHTML = cardErrorHtml('fees', err, () => loadAnalyticsFees());
     }
     initTooltips();
 }
@@ -4602,7 +4608,7 @@ async function loadAnalyticsStress(scenario, fromDate, toDate) {
         const d = await window.apiClient.getStressTest(scenario, fromDate, toDate);
         _renderStressResults(resultsDiv, d);
     } catch (err) {
-        resultsDiv.innerHTML = `<div class="text-danger small">Error loading stress test: ${esc(err.message)}</div>`;
+        resultsDiv.innerHTML = cardErrorHtml('the stress test', err, () => loadAnalyticsStress(scenario, fromDate, toDate));
     }
 }
 
@@ -4805,7 +4811,7 @@ async function loadPortfolioComparison() {
             });
         }
     } catch (err) {
-        body.innerHTML = `<div class="text-danger small">Error loading portfolio comparison: ${esc(err.message)}</div>`;
+        body.innerHTML = cardErrorHtml('the portfolio comparison', err, () => loadPortfolioComparison());
     }
 }
 
@@ -4906,7 +4912,7 @@ async function loadWatchlist() {
         });
         _watchlistST.refresh();
     } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="8" class="text-danger small py-3 ps-3">Error loading watchlist: ${esc(err.message)}</td></tr>`;
+        tbody.innerHTML = cardErrorRowHtml('the watchlist', err, () => loadWatchlist(), 8);
     }
 }
 
@@ -5406,7 +5412,7 @@ async function loadLoansPage() {
     try {
         _lmLoans = await window.apiClient.getLoans();
     } catch (err) {
-        $('lmStatus').innerHTML = `<span class="text-danger">${esc(err.message)}</span>`;
+        $('lmStatus').innerHTML = cardErrorHtml('your loans', err, 'loadLoansPage');
         return;
     }
     $('lmStatus').textContent = '';
@@ -5500,7 +5506,7 @@ async function _lmLoadOverview() {
         _lmFillCategories();
         _lmScheduleWhatIf();
     } catch (err) {
-        $('lmStatus').innerHTML = `<span class="text-danger">${esc(err.message)}</span>`;
+        $('lmStatus').innerHTML = cardErrorHtml('this loan', err, () => _lmLoadOverview());
     }
 }
 

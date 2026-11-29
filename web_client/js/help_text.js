@@ -45,18 +45,19 @@ window.METRIC_HELP = {
   nw_financial_assets: "Financial assets: cash + fixed deposits + investments. Property and other assets are excluded. This is the pot a retirement plan can draw on, since a home you live in does not pay for groceries.",
   rt_verdict: "Retirement verdict: On track means the money lasts to your planning horizon age in the base case. Short means it runs out, but more than ten years after you stop working. At risk means it runs out sooner. The pessimistic line repeats the test with a lower real return.",
   ne_deployable: "Deployable: liquid cash minus the tax reserve (IVA and IRPF still owed on work income) minus the emergency buffer target. Only this part is proposed for investing.",
-  ne_buffer: "Emergency buffer: liquid cash measured in months of your average monthly spending. Below the minimum it is rebuilt first; between minimum and target it is topped up; above the maximum the excess is idle cash.",
+  ne_buffer: "Emergency buffer: liquid cash minus the tax reserve, measured in months of your average monthly spending (Social Security included). Below the minimum it is rebuilt first; between minimum and target it is topped up; above the maximum the excess is idle cash. The Emergency fund tile counts the same cash before the tax reserve, so it reads more months.",
   ne_tax_reserve: "Tax reserve: IVA and IRPF accrued on work income for quarters that are not yet paid, kept out of the deployable amount.",
   ne_reasons: "Reasons: why each line was chosen (bucket gap to target, cheapest fund, portfolio, caps). The runner-up is the next-best option and why it lost.",
   rt_sustainable: "Sustainable spend: the constant total monthly spend, in today's euros, that your pot and your pensions together can fund from retirement to the horizon age (pensions are included in the figure). The gap is your spending target minus this figure; a negative gap is a surplus.",
   rt_extra_saving: "Save more: the extra amount you would need to put aside every month from today until retirement for the money to last to the horizon age. If no amount of saving is enough, the card says so.",
   rt_before_tax: "Before tax: the screen does not model tax on withdrawals beyond the single withdrawal tax percentage in the plan settings (0 by default), so real spending power will be lower.",
-  emergencyFund: "Emergency fund: cash in your bank accounts (and cash entered on Net Worth) divided by your average monthly spending over the last imported months. The usual guideline is 3–6 months; with freelance income, aim for the top of that range before investing more. A rule of thumb, not an official threshold.",
+  emergencyFund: "Emergency fund: cash in your bank accounts (and cash entered on Net Worth) divided by your average monthly spending over the last imported months. The usual guideline is 3–6 months; with freelance income, aim for the top of that range before investing more. A rule of thumb, not an official threshold. It counts all your cash; the Next euro \"buffer\" first sets aside the tax still owed, so it reads fewer months.",
   savingsRate: "Savings rate: (income − spending) ÷ income over the last 12 complete months that have imported bank statements, transfers between your own accounts left out. 20% is the savings share of the 50/30/20 rule (E. Warren & A. Warren Tyagi, All Your Worth, 2005). A rule of thumb.",
   calendarYears: "Year by year: the time-weighted return of each calendar year (CFA Institute, GIPS 2020), next to the benchmark in EUR and Spanish inflation over the same months. 'part' marks a year that started late or is still running.",
   latentTax: "If you sold everything today: the extra IRPF savings-base tax this year (19–28%) on your unrealised gains, on top of what this year's sales and dividends already owe; net losses would lower it. Fund gains can be moved to another fund by traspaso without paying tax. Average-cost estimate, not tax advice.",
   benchmark: "Benchmark: a market index measured in EUR over the same days. Choose one with dividends reinvested (an accumulating ETF such as VWCE or IWDA): a price-only index like the S&P 500 leaves out about 1.5–2%/yr of dividends, which flatters the comparison.",
-  netWorth: "Net Worth: total portfolio value in EUR (all currencies converted at current FX rates).",
+  netWorth: "Net worth: everything you own (positions, cash, deposits, property and other assets) minus loans and other debts, in EUR at current FX rates.",
+  positionsValue: "Positions value: what the positions you hold are worth now (held shares × latest price, in EUR). Cash is not included; Invested is what you paid for the same positions.",
   invested: "Invested: cost basis of your currently-held positions (what you paid, in EUR).",
   savingsBase: "Savings Base (base del ahorro): the Spanish IRPF income category for investment income — realised capital gains plus dividends. Taxed on a progressive scale (19/21/23/27/28%), separate from your salary.",
   realisedGain: "Realised Gain/Loss: profit or loss actually locked in by selling, using FIFO cost basis. Only realised gains are taxed.",
@@ -468,7 +469,7 @@ window.PAGE_HELP = {
       <p class="small mb-1"><strong>Cash &amp; Position Reconciliation</strong><br>
       For each portfolio, computes:<br>
       <code>Implied Cash = Deposits − Withdrawals − Buy costs + Sell proceeds + Dividends + Interest</code><br>
-      <em>Invested Value</em> = held shares × latest stored price (EUR). <em>Total Accounted</em> = Implied Cash + Invested Value.
+      <em>Positions value</em> = held shares × latest stored price (EUR). <em>Total Accounted</em> = Implied Cash + Positions value.
       Compare <em>Implied Cash</em> against your broker's actual cash balance to spot missing transactions.</p>
 
       <p class="small mb-1"><strong>Possible Duplicate Transactions</strong><br>

@@ -125,6 +125,28 @@ showing the snapshot on the Dashboard because the headline then matches the
 Net Worth page, and the snapshot is only needed for the change, which can only
 be computed between stored snapshots.
 
+## Dashboard bridge and buffer naming (UX round 7, 2026-11-29)
+
+- Under the Dashboard KPI row, `dashNetWorthBridge` writes "Positions + cash =
+  total value; + property and other assets − loans = net worth" from
+  `GET /networth` (`deposits_eur + manual_assets_eur`,
+  `loans_eur + manual_liabilities_eur`, `net_worth_eur`) and the KPI figures.
+  The Dashboard's cash is `portfolio values.total_cash_eur` + bank balances;
+  the balance sheet counts only ledger cash lines with `in_total` (a negative
+  ledger is shown but not counted), so the two can differ by a few euros or
+  more. That difference is a named term, so the line always adds up; it is
+  hidden when any source failed.
+- Emergency fund (Progress, `progress.savings_and_buffer`) is liquid cash ÷
+  average monthly spending. The Next euro buffer (`deployable.buffer`) is
+  (liquid cash − tax reserve) ÷ the retirement plan's spending target with
+  Social Security, so it reads fewer months. The strip says "buffer after tax
+  reserve", the tile "before the tax reserve", and both help texts name the
+  other.
+- The Brokers footer's last row is "Total value" (holdings + cash, the
+  Dashboard's figure), not "Net worth". Broker values and bank balances fail
+  on their own there: the rows show a dash and the footer the card error,
+  never "No balance imported".
+
 ## Net Worth page tabs (2026-11-28)
 
 The page has two tabs. **Overview**: balance sheet, history and what changed,

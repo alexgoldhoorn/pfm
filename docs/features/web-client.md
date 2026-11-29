@@ -1246,6 +1246,107 @@ moved/collapsed forms listed here.
   replays the transactions in one pass (`positions_by_day`). See
   `docs/claude-reference/database-and-migrations.md`, "Connections".
 
+## Errors, incomplete figures and naming (UX round 7, 2026-11-29)
+
+- **One card error** (`cardErrorHtml(thing, err, retry, opts)`, pfm_core.js
+  after `errorDetailFromBody`): "Couldn't load <thing>: <reason>." plus a
+  "Try again" link button (`.pfm-retry`, 24px, accessible name "Try again:
+  load <thing>"). `retry` is a window function name (`'loadDashboardGoals'`),
+  an id from `pfmRegisterRetry(id, fn)`, or a function (registered under its
+  thing and source text, so a re-render overwrites it). One delegated click
+  listener runs it; the button turns into "Trying again…". No `role="alert"`
+  on a first load (a page with five failing cards would shout); the card
+  re-rendered by a Try again click within 15 s gets `role="alert"`, and
+  `opts.alert` forces it. `opts.tag: 'span'` for an inline spot (a KPI tile
+  sub line), `opts.verb` for another verb ("Couldn't run the stress test").
+  Tables use `cardErrorRowHtml(thing, err, retry, colspan)`.
+- **`errText(err)`** turns anything a fetch throws into a plain reason with no
+  JSON: FastAPI `{"detail": ...}` (also when an API method threw the raw body
+  as its message), "no connection to the server" (`Failed to fetch`,
+  `NetworkError`, `Load failed`), "the server took too long to answer"
+  (AbortError, timeouts), "the server is not answering right now" (502/503/504
+  or an HTML proxy page), "the server hit an internal error" (500), and for
+  the API client's own "Failed to load X" fallback "the server returned an
+  error" (with the status when the error carries one). The failed-delete toast
+  uses it too.
+- **Converted** (every load failure that used to show raw JSON, red text with
+  no reason, "…not available: …", or nothing): Dashboard KPI tiles, Return
+  tile, attention strip (price signals, action items, next euro), Progress
+  and Risk rows, net worth card and its "what changed", portfolio value
+  history, allocation, top positions, recent transactions, bank accounts,
+  spending, budget, goals, loans (the last three used to hide themselves),
+  cash-flow outlook, upcoming, month close, subscriptions, movers, wealth
+  projection; Analytics: performance, attribution, portfolio value over time,
+  dividends, gain/loss, tax estimate and year KPIs, tax report, tax
+  optimizer, stress scenarios and shock, historical stress test,
+  diversification, progress, risk, correlations, fees, portfolio comparison;
+  Net Worth: items, balance sheet, loans, valuations, cash flow, history;
+  Spending: transactions, category modal, bank transactions table, trend,
+  breakdown, recurring, compare, unusual charges, tiers, uncategorised queue,
+  year view; Budget: budgets list (`_bgStatusError`), figures, suggestions,
+  the per-budget totals on the scenarios table, cash-flow forecast, month
+  close; Loans page; Action Items page; Goals, Decisions, Brokers (values and
+  bank balances fail on their own), Assets, Holdings, Transactions; Research
+  scorecard and caps; Wealth Simulator goals, scenarios and holdings value;
+  Diagnostics freshness, log, reconciliation, duplicates, suspicious
+  patterns; chat threads and thread messages. Form save errors (a status line
+  after the user pressed Save) are unchanged.
+- **Incomplete figures** (`composeFigure(parts)` → `{value, complete,
+  missing[]}`, `incompleteChipHtml(missing, what)`): a figure built from
+  several sources is shown only when every part loaded. The Dashboard fetches
+  holdings, recent transactions, portfolio values and net worth with
+  per-source results (`settle`); Total value = holdings + brokerage cash +
+  bank balances, Cash = brokerage cash + bank balances, Invested = holdings.
+  A tile with a missing part shows a dash, a muted value colour
+  (`.pfm-kpi-incomplete`, never a tone) and an amber "incomplete" chip whose
+  tooltip names what did not load. The allocation donut leaves partial cash
+  out and says so; the Wealth projection preview shows the card error instead
+  of a chart from zero stocks. A strip group whose data failed stays in the
+  strip with a "didn't load" chip (`dashAttnFailedPart`), since a vanished
+  group reads as "nothing needs attention"; a price-signal group with one
+  source missing gets an "incomplete" chip. The Upcoming card never says
+  "Nothing dated" while one of its sources failed.
+- **Total value to net worth bridge** (`#dashBridge` under the KPI row,
+  `dashNetWorthBridge` + `dashNetWorthBridgeText`, pfm_pages.js): "Positions
+  €A + cash €B = total value €C; + property and other assets €D − loans €E =
+  net worth €F", from the figures already loaded (`GET /networth` components
+  add up to its `net_worth_eur`). Deposits are named when there are any. The
+  dashboard's cash (portfolio values) and the balance sheet's counted ledger
+  cash can differ; the difference is its own term ("+ cash counted only in
+  net worth" / "− cash net worth leaves out"), so the line always adds up.
+  Hidden while any part is incomplete.
+- **Naming**: "Invested" is cost only. The history card's figure is
+  "Positions value on <date>" (it is the snapshot market value); Diagnostics'
+  reconciliation column is "Positions value"; the Brokers footer's last row
+  is "Total value" (it is holdings + cash, not net worth). The Analytics
+  performance card says "positions value now" with its own help
+  (`METRIC_HELP.positionsValue`), and `METRIC_HELP.netWorth` now defines net
+  worth. The first Analytics tab is "Performance" and the page description
+  says "portfolio value over time". The Next euro strip says "buffer after tax
+  reserve N months" and the Emergency fund tile "of average spending, before
+  the tax reserve": the buffer subtracts the tax reserve and uses the
+  retirement plan's spending incl. Social Security, so it reads fewer months;
+  both help texts say so.
+- **Startup**: setups that call the API at once (`setupChatPage`,
+  `setupImportExportPage`, `setupWatchlistPage`, `setupResearchPage` with
+  Portfolio Health) run through `pfmWhenReady(fn)`; `pfmMarkReady()` runs the
+  queue at the top of `authManager.showDashboard()`. While the server is down
+  only the key check (and its retries) is sent. The chat no longer creates a
+  thread when listing threads failed: the panel shows the card error with Try
+  again (`initChat`), and a thread whose messages fail says so.
+- **Wealth Simulator inputs**: `FORECAST_INPUT_RULES` (the number fields'
+  min/max: cash return 0–15, stocks −5–40, volatility 0–100, bonds −2–15,
+  mortgage rate 0–10; amounts ≥ 0 and ≤ €1,000,000,000) and
+  `forecastInputIssues(values, {required})` (pure, tested).
+  `validateForecastInputs()` runs first in `runForecast`: each bad input gets
+  `is-invalid`, `aria-invalid` and a message (`#<id>Error`,
+  `.fc-input-error`) linked by `aria-describedby`; nothing is computed or
+  saved and `#fcInvalidNote` says the chart shows the last valid inputs. When
+  the holdings value did not load, the stocks amount stays empty (never 0)
+  and is required. `#fcLiveAnnounce` (polite, atomic) reads the headline
+  after each recompute (`forecastAnnounceText`; not on the automatic first
+  draw) or why nothing was recomputed.
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this
@@ -1259,6 +1360,13 @@ Full reference (dashboard layout, chart helpers, page-by-page wiring):
 
 - Escape dynamic text before `innerHTML` (`esc(err.message)`) — imported data and
   backend errors are untrusted.
+- A card that fails to load shows `cardErrorHtml(thing, err, retry)`
+  ("Couldn't load <thing>: <reason>." + Try again; `errText(err)` for the
+  reason, never raw JSON); it never hides itself or shows an empty state. A
+  figure built from several sources goes through `composeFigure`: any missing
+  part → a dash and the amber "incomplete" chip, never a smaller number.
+  "Invested" means cost only. Code that calls the API at startup goes through
+  `pfmWhenReady`.
 - Messages via `notify(msg, level?)`; questions via
   `await confirmDialog({title, message, confirmLabel, danger})`. No native
   `alert()`/`confirm()` (the one `alert()` left, before the DB-restore reload, is

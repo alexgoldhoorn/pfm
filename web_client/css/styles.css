@@ -2253,3 +2253,23 @@ td.pfm-date { white-space: nowrap; }
     .pfm-toast-timer { display: none; }
     .pfm-toast-secs { display: inline; }
 }
+
+/* ── UX round 7, errors and naming ─────────────────────────────────────
+   One card error format (cardErrorHtml): an icon in the bad colour, the
+   reason in body text, a Try again link button (>= 24px). An incomplete
+   figure (composeFigure) shows a muted dash and the amber "incomplete"
+   chip; the tile never takes a good/bad tone. */
+.pfm-card-error { font-size: .875rem; color: var(--bs-body-color); }
+span.pfm-card-error { font-size: inherit; }
+.pfm-card-error .pfm-card-error-icon { color: var(--pfm-neg); margin-right: .35rem; }
+.pfm-card-error .pfm-retry {
+    padding: 0 .25rem; min-height: 24px; min-width: 24px;
+    font-size: inherit; vertical-align: baseline;
+}
+.kpi-card.pfm-kpi-incomplete .kpi-value { color: var(--bs-secondary-color); }
+.pfm-incomplete { cursor: help; }
+.pfm-bridge { margin: -.25rem 0 1rem; font-variant-numeric: tabular-nums; }
+.pfm-bridge[hidden] { display: none; }
+/* Wealth Simulator: the inline range message under an input group. */
+.fc-input-error { display: block; width: 100%; margin-top: .25rem; font-size: .8rem; color: var(--pfm-neg); }
+.fc-input-error[hidden] { display: none; }

@@ -901,8 +901,19 @@ edge, avatars are hidden and the composer is one row. The chat has its own
 - **Missing figure:** a value the server returned as null reads "not
   available" or a dash in neutral colour. Never 0, never green.
 - **Error:** each card fails on its own and shows the reason in place; one
-  failing call does not blank the page. Messages to the user are toasts;
-  persistent conditions are Bootstrap alerts (warning is the most used).
+  failing call does not blank the page. One format everywhere
+  (`cardErrorHtml`): an exclamation-circle icon in `--pfm-neg`, then body
+  text "Couldn't load <thing>: <plain reason>." and a "Try again" link button.
+  The reason is a sentence ("no connection to the server", "the server hit an
+  internal error"), never JSON or a status code alone. A card never hides
+  itself or shows its empty state because a call failed. Messages to the user
+  are toasts; persistent conditions are Bootstrap alerts (warning is the most
+  used).
+- **Incomplete figure:** a figure added up from several sources with one of
+  them missing shows a dash in the muted colour and an amber "incomplete"
+  chip whose tooltip names what did not load; never the smaller sum, never a
+  good or bad tone. A group in the attention strip whose data failed stays,
+  with a "didn't load" chip.
 - **Server unreachable:** the one full-page error. The shell stays (dimmed,
   not clickable), and the content area centres a muted cloud-slash icon, the
   heading "Can't reach the server", one sentence that says the user is still
@@ -992,6 +1003,14 @@ edge, avatars are hidden and the composer is one row. The chat has its own
 - **Don't** use the brand colour for text on the dark surface.
 
 ### Content and voice
+
+- **One word, one figure.** "Invested" is always cost (what was paid for the
+  positions held). What positions are worth now is "positions value"; positions
+  plus cash is "total value"; "net worth" is everything owned minus debts. A
+  tab or card is named for what it shows ("Performance", not "Performance &
+  Net Worth" over a positions chart). Two figures for one idea say how they
+  differ (Emergency fund "before the tax reserve", Next euro "buffer after tax
+  reserve").
 
 - **Do** name the method next to every return figure: "IRR … a year" for a
   money-weighted lifetime figure, "Time-weighted, YTD" for a windowed one.

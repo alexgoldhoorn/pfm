@@ -1105,6 +1105,18 @@ function _dashAttentionRender() {
 }
 window.dashAttentionSet = dashAttentionSet;
 
+// A strip group whose data did not load: it stays in the strip (a vanished
+// group reads as "nothing needs attention") with an amber "didn't load"
+// chip; its detail is the card error with Try again. Pure.
+function dashAttnFailedPart(label, thing, err, retry) {
+    return {
+        summaryHtml: `<span>${esc(label)}</span><span class="badge pfm-chip pfm-chip-warn">didn't load</span>`,
+        detailHtml: cardErrorHtml(thing, err, retry),
+        onDismiss: () => {},
+    };
+}
+window.dashAttnFailedPart = dashAttnFailedPart;
+
 // Price alerts part of the strip: price targets crossed + watchlist buy
 // zones + stale price data. Loaded async so it never blocks the dashboard
 // (watchlist check hits live prices). BUY/SELL/WATCH stay grouped into
@@ -1115,10 +1127,14 @@ async function loadDashboardAlerts() {
         + `data-research-symbol="${esc(symbol)}" data-research-name="${esc(name || '')}" `
         + `title="View research"><i class="bi bi-clipboard-data"></i></button>`;
     try {
+        // Each source may fail on its own; the group then says which part is
+        // missing instead of looking like "no signals".
+        const failed = [];
+        const soft = (p, name, fallback) => p.catch(e => { failed.push({ name, e }); return fallback; });
         const [targets, watch, fresh] = await Promise.all([
-            window.apiClient.getResearchAlerts().catch(() => ({ alerts: [] })),
-            window.apiClient.getWatchlistAlerts().catch(() => ({ alerts: [] })),
-            window.apiClient.getDataFreshness().catch(() => null),
+            soft(window.apiClient.getResearchAlerts(), 'price targets', { alerts: [] }),
+            soft(window.apiClient.getWatchlistAlerts(), 'watchlist alerts', { alerts: [] }),
+            soft(window.apiClient.getDataFreshness(), 'price freshness', null),
         ]);
         let dataItem = '';
         // Stale price-data warning: prices feed value & gain/loss, so flag when
@@ -1173,11 +1189,15 @@ async function loadDashboardAlerts() {
             watchItems.push(`<li class="mb-1">${pfmTag('Watch')} ${assetIdentityHtml(a.name, a.symbol)} at ${Fmt.num(a.price, 2, 2)} entered buy zone (≤ ${Fmt.num(a.buy_below, 2, 2)})${fetchedTxt}${researchLink(a.symbol, a.name)}</li>`);
         });
         const totalCount = (dataItem ? 1 : 0) + buyItems.length + sellItems.length + watchItems.length;
+        if (!totalCount && failed.length) {
+            dashAttentionSet('dashAlerts', dashAttnFailedPart('Price signals', 'price signals', failed[0].e, 'loadDashboardAlerts'));
+            return;
+        }
         if (!totalCount) { dashAttentionSet('dashAlerts', null); return; }
         // Dismissal is keyed by the alert content so a *new* alert reappears even
         // after the user closed the previous set; the same set stays hidden.
         const sig = hashStr(dataItem + buyItems.join('') + sellItems.join('') + watchItems.join(''));
-        if (localStorage.getItem('pfmAlertsDismissed') === sig) {
+        if (!failed.length && localStorage.getItem('pfmAlertsDismissed') === sig) {
             dashAttentionSet('dashAlerts', null); return;
         }
         const section = (key, label, tone, list) => {
@@ -1203,9 +1223,11 @@ async function loadDashboardAlerts() {
                 + chip(buyItems.length, 'buy', 'pfm-chip')
                 + chip(sellItems.length, 'sell', 'pfm-chip')
                 + chip(watchItems.length, 'watch', 'pfm-chip')
-                + (dataItem ? '<span class="badge pfm-chip pfm-chip-warn">stale prices</span>' : ''),
+                + (dataItem ? '<span class="badge pfm-chip pfm-chip-warn">stale prices</span>' : '')
+                + (failed.length ? '<span class="badge pfm-chip pfm-chip-warn">incomplete</span>' : ''),
             detailHtml: `
                 <div class="fw-semibold mb-1">Price signals</div>
+                ${failed.map(f => cardErrorHtml(f.name, f.e, 'loadDashboardAlerts')).join('')}
                 ${dataItem ? `<ul class="list-unstyled mb-1 small">${dataItem}</ul>` : ''}
                 ${section('Buy', 'Buy', '', buyItems)}
                 ${section('Sell', 'Sell', '', sellItems)}
@@ -1214,9 +1236,10 @@ async function loadDashboardAlerts() {
             onDismiss: () => localStorage.setItem('pfmAlertsDismissed', sig),
         });
     } catch (e) {
-        dashAttentionSet('dashAlerts', null);
+        dashAttentionSet('dashAlerts', dashAttnFailedPart('Price signals', 'price signals', e, 'loadDashboardAlerts'));
     }
 }
+window.loadDashboardAlerts = loadDashboardAlerts;
 
 // Format a UTC ISO timestamp as "Xm ago" / "Xh ago" for alert freshness labels.
 function fmtFetchedAt(iso) {
@@ -1401,6 +1424,156 @@ function errorDetailFromBody(text, fallback = 'Request failed') {
 }
 window.errorDetailFromBody = errorDetailFromBody;
 
+// ── Errors and incomplete figures (UX round 7) ────────────────────────────
+// One plain reason from anything a fetch can throw: FastAPI's {"detail": …}
+// (also when the API client put the raw body in err.message), a network
+// failure, a timeout, an HTML error page, or a bare "Failed to load …"
+// fallback. Never JSON, never a stack. No final full stop. Pure.
+function errText(err) {
+    if (err == null) return 'unknown error';
+    const status = (err && typeof err === 'object' && Number(err.status)) || 0;
+    let msg = '';
+    if (typeof err === 'string') msg = err;
+    else if (err && err.detail != null) msg = apiErrorDetail({ detail: err.detail }, '');
+    else if (err && err.message != null) msg = String(err.message);
+    msg = msg.trim();
+    // The raw response body as the message: '{"detail":"…"}'
+    if (/^[{[]/.test(msg)) {
+        try { msg = apiErrorDetail(JSON.parse(msg), '').trim(); } catch (e) { /* not JSON: keep it */ }
+    }
+    const name = err && typeof err === 'object' ? String(err.name || '') : '';
+    if (name === 'AbortError' || /^(the operation|signal) (was|is) aborted|timed? ?out/i.test(msg)) {
+        return 'the server took too long to answer';
+    }
+    if (/^(TypeError: )?(Failed to fetch|NetworkError|Load failed|Network request failed)/i.test(msg)) {
+        return 'no connection to the server';
+    }
+    // An HTML error page from the proxy (nginx 502/504)
+    if (/^<(!doctype|html)/i.test(msg)) return 'the server is not answering right now';
+    if (/^Internal Server Error$/i.test(msg) || (!msg && status >= 500)) return 'the server hit an internal error';
+    if (/^(Bad Gateway|Service Unavailable|Gateway Time-?out)$/i.test(msg)) return 'the server is not answering right now';
+    if (/^Not Found$/i.test(msg) || (!msg && status === 404)) return 'the server does not know this request (not found)';
+    // The API client's own fallback ("Failed to load net worth") repeats the
+    // card's heading and says nothing about why.
+    if (!msg || /^(Failed|Could not|Couldn't) (to )?(load|fetch)\b/i.test(msg)) {
+        return status ? `the server answered with error ${status}` : 'the server returned an error';
+    }
+    msg = msg.replace(/[.\s]+$/, '');
+    return msg.length > 200 ? msg.slice(0, 200) + '…' : msg;
+}
+window.errText = errText;
+
+// Retry callbacks for error cards: a name of a window function, or an id
+// registered here (a function passed to cardErrorHtml registers itself under
+// its thing and source text, so a reload overwrites rather than piles up).
+const _pfmRetryFns = {};
+const _pfmRetryState = { id: null, until: 0 };
+function pfmRegisterRetry(id, fn) {
+    if (id && typeof fn === 'function') _pfmRetryFns[id] = fn;
+    return id;
+}
+window.pfmRegisterRetry = pfmRegisterRetry;
+
+// "Couldn't load <thing>: <reason>." plus a Try again button, the one card
+// error format. retry: a window function name, a registered id, or a
+// function. opts.alert true adds role="alert" (only for a failure the user
+// just caused, such as a Try again click; the card that a retry re-renders
+// with an error gets it by itself). opts.tag 'span' for inline spots;
+// opts.verb replaces "load" ("run" → "Couldn't run the stress test").
+function cardErrorHtml(thing, err, retry, opts) {
+    const o = opts || {};
+    let id = '';
+    if (typeof retry === 'function') id = pfmRegisterRetry('r:' + thing + ':' + hashStr(String(retry)), retry);
+    else if (retry) id = String(retry);
+    const now = Date.now();
+    const alert = o.alert || (id && _pfmRetryState.id === id && now < _pfmRetryState.until);
+    const tag = o.tag === 'span' ? 'span' : 'div';
+    const verb = o.verb || 'load';
+    const btn = id
+        ? ` <button type="button" class="btn btn-link btn-sm pfm-retry" data-pfm-retry="${esc(id)}" aria-label="Try again: ${esc(verb)} ${esc(thing)}">Try again</button>`
+        : '';
+    return `<${tag} class="pfm-card-error${o.className ? ' ' + esc(o.className) : ''}"${alert ? ' role="alert"' : ''}>`
+        + '<i class="bi bi-exclamation-circle pfm-card-error-icon" aria-hidden="true"></i>'
+        + `<span>Couldn't ${esc(verb)} ${esc(thing)}: ${esc(errText(err))}.</span>${btn}</${tag}>`;
+}
+window.cardErrorHtml = cardErrorHtml;
+
+// The same inside a table body: one full-width row.
+function cardErrorRowHtml(thing, err, retry, colspan, opts) {
+    return `<tr><td colspan="${Number(colspan) || 1}" class="py-3 ps-3">${cardErrorHtml(thing, err, retry, opts)}</td></tr>`;
+}
+window.cardErrorRowHtml = cardErrorRowHtml;
+
+// Try again buttons, by delegation (cards re-render their markup).
+if (typeof document !== 'undefined' && document && typeof document.addEventListener === 'function') {
+    document.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('[data-pfm-retry]') : null;
+        if (!btn) return;
+        e.preventDefault();
+        const id = btn.dataset.pfmRetry;
+        const fn = _pfmRetryFns[id] || (typeof window[id] === 'function' ? window[id] : null);
+        if (!fn) return;
+        // A failure of this retry is announced (role="alert").
+        _pfmRetryState.id = id;
+        _pfmRetryState.until = Date.now() + 15000;
+        btn.disabled = true;
+        btn.textContent = 'Trying again…';
+        try { Promise.resolve(fn()).catch(() => {}); } catch (err) { /* the card shows it */ }
+    });
+}
+
+// A figure built from several sources: parts = [{name, value, ok}]. The sum
+// of the parts that loaded, complete only when every part loaded, and the
+// names of the missing ones (to say what is missing). Pure.
+function composeFigure(parts) {
+    const list = Array.isArray(parts) ? parts : [];
+    const missing = [];
+    let value = 0;
+    list.forEach(p => {
+        if (!p || !p.ok) { if (p && p.name) missing.push(p.name); return; }
+        const v = parseFloat(p.value);
+        if (Number.isFinite(v)) value += v;
+    });
+    return { value, complete: missing.length === 0 && list.length > 0, missing };
+}
+window.composeFigure = composeFigure;
+
+// "a", "a and b", "a, b and c". Pure.
+function pfmJoinAnd(list) {
+    const a = (list || []).filter(Boolean);
+    if (a.length <= 1) return a.join('');
+    return a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+}
+window.pfmJoinAnd = pfmJoinAnd;
+
+// The amber "incomplete" marker for a figure with missing parts: a chip with
+// the missing sources in its tooltip (and in its accessible name). Pure.
+function incompleteChipHtml(missing, what) {
+    const names = pfmJoinAnd(missing || []);
+    const tip = `${what ? what + ' is incomplete: ' : 'Incomplete: '}${names || 'part of the data'} did not load. Refresh to try again.`;
+    return `<span class="badge pfm-chip pfm-chip-warn pfm-incomplete" tabindex="0" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="${esc(tip)}" aria-label="${esc(tip)}">incomplete</span>`;
+}
+window.incompleteChipHtml = incompleteChipHtml;
+
+// App start: API calls wait until the stored key is accepted (or a login
+// succeeded). pfmWhenReady(fn) runs fn then, or now when already started;
+// pfmMarkReady() is called once the app enters (authManager.showDashboard).
+const _pfmReadyQueue = [];
+function pfmWhenReady(fn) {
+    if (typeof fn !== 'function') return;
+    if (window.__pfmReady) { fn(); return; }
+    _pfmReadyQueue.push(fn);
+}
+window.pfmWhenReady = pfmWhenReady;
+function pfmMarkReady() {
+    if (window.__pfmReady) return;
+    window.__pfmReady = true;
+    _pfmReadyQueue.splice(0).forEach(fn => {
+        try { fn(); } catch (e) { console.error('Deferred setup failed:', e); }
+    });
+}
+window.pfmMarkReady = pfmMarkReady;
+
 // One app_logs row → badge class, headline and extra lines for the Logs tab.
 // LLM calls read as "Gemini generate (model) — failed, 3 attempts, 5210 ms".
 function logEntrySummary(entry) {
@@ -1437,7 +1610,7 @@ async function loadLogsTab() {
     try {
         items = (await window.apiClient.getLogs(params)).items || [];
     } catch (e) {
-        body.innerHTML = `<tr><td colspan="4" class="text-danger small p-3">Could not load the log: ${esc(e.message)}</td></tr>`;
+        body.innerHTML = cardErrorRowHtml('the log', e, 'loadLogsTab', 4);
         return;
     }
     if (!items.length) {
@@ -1876,7 +2049,7 @@ async function loadDiagnosticsPage() {
     await migrateLocalDismissals();
 
     const [fresh, runsResp, acks, dupsResp, suspResp, logsResp] = await Promise.all([
-        window.apiClient.getDataFreshness().catch(() => null),
+        window.apiClient.getDataFreshness().catch(e => { _diagState.freshErr = e; return null; }),
         window.apiClient.getUpdateRuns(20).catch(() => ({ runs: [] })),
         window.apiClient.getActionItemAcks().catch(() => ({})),
         window.apiClient.getDQDuplicates().catch(() => null),
@@ -1905,7 +2078,7 @@ async function loadDiagnosticsPage() {
                 <div class="col-6 col-md-3"><div class="text-muted">Priced holdings</div><div class="fw-semibold">${fresh.checked} priced · ${fresh.stale_count} stale</div></div>
             </div>`;
     } else {
-        freshBox.innerHTML = '<div class="text-danger small">Could not load freshness data.</div>';
+        freshBox.innerHTML = cardErrorHtml('price freshness', _diagState.freshErr, 'loadDiagnosticsPage');
     }
 
     // --- Stale / unpriced holdings ---
@@ -2042,9 +2215,10 @@ async function loadDataQualityTab(force = false) {
         if (!el) return;
         el.innerHTML = '<tr><td colspan="5" class="text-muted small p-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
         let data = null;
-        try { data = await window.apiClient.getDQReconciliation(); } catch (_) {}
+        let loadErr = null;
+        try { data = await window.apiClient.getDQReconciliation(); } catch (e) { loadErr = e; }
         if (!data) {
-            el.innerHTML = '<tr><td colspan="5" class="text-danger small p-3">Could not load reconciliation data.</td></tr>';
+            el.innerHTML = cardErrorRowHtml('the reconciliation', loadErr, () => loadDataQualityTab(true), 5);
             return;
         }
         const portfolios = Array.isArray(data) ? data : (data.portfolios || []);
@@ -2069,9 +2243,10 @@ async function loadDataQualityTab(force = false) {
         if (refetch || !Array.isArray(_diagState.dups)) {
             body.innerHTML = '<div class="text-muted small p-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
             let data = null;
-            try { data = await window.apiClient.getDQDuplicates(); } catch (_) {}
+            let loadErr = null;
+            try { data = await window.apiClient.getDQDuplicates(); } catch (e) { loadErr = e; }
             if (!data) {
-                body.innerHTML = '<div class="text-danger small p-3">Could not load duplicates.</div>';
+                body.innerHTML = `<div class="p-3">${cardErrorHtml('possible duplicates', loadErr, () => loadDataQualityTab(true))}</div>`;
                 return;
             }
             _diagState.dups = data.duplicates || [];
@@ -2186,9 +2361,10 @@ async function loadDataQualityTab(force = false) {
         if (refetch || !Array.isArray(_diagState.susp)) {
             body.innerHTML = '<tr><td colspan="6" class="text-muted small p-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
             let data = null;
-            try { data = await window.apiClient.getDQSuspicious(); } catch (_) {}
+            let loadErr = null;
+            try { data = await window.apiClient.getDQSuspicious(); } catch (e) { loadErr = e; }
             if (!data) {
-                body.innerHTML = '<tr><td colspan="6" class="text-danger small p-3">Could not load suspicious patterns.</td></tr>';
+                body.innerHTML = cardErrorRowHtml('suspicious patterns', loadErr, () => loadDataQualityTab(true), 6);
                 return;
             }
             _diagState.susp = data.issues || [];
@@ -5707,7 +5883,8 @@ function createDeferredDeleteQueue(env) {
         } catch (err) {
             ok = false;
             restore(entry, 'failed');
-            const why = err && err.message ? err.message : String(err);
+            // A plain reason: "no connection to the server", never "Failed to fetch".
+            const why = errText(err);
             if (e.notify) e.notify(`Could not delete ${entry.label}: ${why}. It is back in the list.`, 'danger');
         }
         inflight--;
