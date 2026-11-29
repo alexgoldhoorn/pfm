@@ -972,7 +972,7 @@ test("logEntrySummary describes LLM calls with attempts and errors", () => {
             errors: ["Timeout: read timed out"],
         },
     });
-    assert.equal(s.badge, "bg-warning text-dark");
+    assert.equal(s.badge, "badge pfm-chip pfm-tag pfm-chip-warn");
     assert.equal(
         s.text,
         "Gemini generate (gemini-2.5-flash) — succeeded after retry, 2 attempts, 812 ms"
@@ -986,10 +986,10 @@ test("logEntrySummary falls back to the message and exception", () => {
         level: "error", message: "price fetch failed", details: { exception: "ValueError('x')" },
     });
     assert.equal(s.level, "ERROR");
-    assert.equal(s.badge, "bg-danger");
+    assert.equal(s.badge, "badge pfm-chip pfm-tag pfm-chip-bad");
     assert.equal(s.text, "price fetch failed");
     assert.deepEqual([...s.extra], ["ValueError('x')"]);
-    assert.equal(w.logEntrySummary({ level: "INFO", message: "m" }).badge, "bg-secondary");
+    assert.equal(w.logEntrySummary({ level: "INFO", message: "m" }).badge, "badge pfm-chip pfm-tag");
 });
 
 test("_selectedBookings: only ticked rows, ticked duplicates forced", () => {

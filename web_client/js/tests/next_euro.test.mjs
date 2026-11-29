@@ -31,8 +31,8 @@ test("summary shows the three parts and the status badge", () => {
     assert.match(html, /liquid/);
     assert.match(html, /tax reserve/);
     assert.match(html, /buffer target/);
-    assert.match(html, /text-bg-warning/);
-    assert.match(html, /topping up/);
+    assert.match(html, /pfm-chip-warn/);
+    assert.match(html, /Topping up/);
 });
 
 test("gauge marks min, target and max and the current months", () => {

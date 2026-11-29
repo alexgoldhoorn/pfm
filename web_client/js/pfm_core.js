@@ -535,6 +535,78 @@ function vizTypeLabel(type) {
     return VIZ_TYPE_LABEL[type] || String(type || 'other').replace(/_/g, ' ');
 }
 
+// ── Status chips and asset identity (UX round 4) ───────────────────────────
+// A code or shouted word as sentence case: 'transfer_in' -> 'Transfer in',
+// 'BUY' -> 'Buy'. Mixed-case input (a name) keeps its case apart from the
+// first letter; acronyms ('DCA', 'ETF') need an explicit label map. Pure.
+function sentenceCase(s) {
+    const t = String(s == null ? '' : s).replace(/_/g, ' ').trim();
+    if (!t) return '';
+    const lower = t === t.toUpperCase() || t === t.toLowerCase() ? t.toLowerCase() : t;
+    return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+window.sentenceCase = sentenceCase;
+
+// Tone words accepted by pfmTag: the chip's own (good/bad/warn) and
+// Bootstrap's (success/danger/warning). Anything else is a neutral chip.
+const PFM_TAG_TONE = {
+    good: 'pfm-chip-good', success: 'pfm-chip-good',
+    bad: 'pfm-chip-bad', danger: 'pfm-chip-bad',
+    warn: 'pfm-chip-warn', warning: 'pfm-chip-warn',
+};
+// Class list of a status tag (DESIGN.md, "The chip rule"). Pure.
+function pfmTagClass(tone) {
+    return 'badge pfm-chip pfm-tag' + (PFM_TAG_TONE[tone] ? ' ' + PFM_TAG_TONE[tone] : '');
+}
+window.pfmTagClass = pfmTagClass;
+
+// A status tag: the text is escaped and kept as given (callers pass sentence
+// case); extra is trusted attribute markup (' title="…"', already escaped)
+// and iconCls an optional Bootstrap icon class. Pure.
+function pfmTag(text, tone, extra, iconCls) {
+    const icon = iconCls ? `<i class="bi ${iconCls} me-1" aria-hidden="true"></i>` : '';
+    return `<span class="${pfmTagClass(tone)}"${extra || ''}>${icon}${esc(text)}</span>`;
+}
+window.pfmTag = pfmTag;
+
+// Transaction types in sentence case ('interest' -> 'Interest'), never the
+// shouted enum. Pure.
+const TX_TYPE_LABEL = {
+    buy: 'Buy', sell: 'Sell', dividend: 'Dividend', interest: 'Interest',
+    split: 'Split', transfer_in: 'Transfer in', transfer_out: 'Transfer out',
+};
+function txTypeLabel(type) {
+    const k = String(type || '').toLowerCase();
+    return TX_TYPE_LABEL[k] || sentenceCase(type);
+}
+window.txTypeLabel = txTypeLabel;
+
+// A transaction type as a neutral tag: buying or selling is neither good nor
+// bad, so the word carries it and the chip stays grey. Pure.
+function txTypeTag(type) {
+    return type ? pfmTag(txTypeLabel(type)) : '';
+}
+window.txTypeTag = txTypeTag;
+
+// Name first, identifier second: the asset's name in the body colour and
+// weight 600, its ticker or ISIN muted after it. With opts.stack the
+// identifier goes on its own line; with opts.trunc both stay on one line and
+// the identifier gives way before the name does. A missing name shows the
+// identifier alone as the primary text. Pure (returns escaped HTML).
+function assetIdentityHtml(name, symbol, opts) {
+    const o = opts || {};
+    const n = String(name == null ? '' : name).trim();
+    const s = String(symbol == null ? '' : symbol).trim();
+    const primary = n || s || '—';
+    const secondary = n && s && n.toUpperCase() !== s.toUpperCase() ? s : '';
+    const cls = 'pfm-asset' + (o.stack ? ' pfm-asset-stack' : '') + (o.trunc ? ' pfm-asset-trunc' : '');
+    const title = secondary ? `${primary} · ${secondary}` : primary;
+    return `<span class="${cls}" title="${esc(title)}"><span class="pfm-asset-name">${esc(primary)}</span>`
+        + (secondary ? `<span class="pfm-asset-id">${esc(secondary)}</span>` : '')
+        + '</span>';
+}
+window.assetIdentityHtml = assetIdentityHtml;
+
 // Whole-euro, locale-aware ("192.777 €" / "€192,777"). KPIs and legends
 // don't need cents; the exact figure goes in the title/tooltip.
 function fmtEurWhole(v) { return Fmt.money(parseFloat(v) || 0, 'EUR', 0); }
@@ -986,7 +1058,7 @@ async function loadDashboardAlerts() {
                     const more = fresh.stale_count > 6 ? ` +${fresh.stale_count - 6} more` : '';
                     bits.push(`${fresh.stale_count} holding${fresh.stale_count > 1 ? 's' : ''} with stale prices: ${names}${more}`);
                 }
-                dataItem = `<li class="mb-1"><span class="badge bg-warning text-dark me-2">DATA</span>`
+                dataItem = `<li class="mb-1">${pfmTag('Data', 'warn')} `
                     + `<strong>Price data</strong> — ${bits.join('; ')}. Gain/loss may be out of date.</li>`;
             }
         }
@@ -1008,15 +1080,14 @@ async function loadDashboardAlerts() {
             const priceDateTxt = a.price_date ? ` <small class="text-muted">[${Fmt.date(a.price_date)}]</small>` : '';
             (a.triggers || []).forEach(t => {
                 const buy = t.type === 'BUY';
-                const nameTxt = a.name ? ` <span class="text-muted">· ${esc(a.name)}</span>` : '';
-                const li = `<li class="mb-1"><span class="badge bg-${buy ? 'success' : 'danger'} me-2">${t.type}</span><strong>${esc(a.symbol)}</strong>${nameTxt} at ${Fmt.money(t.price, cur, 2)} ${buy ? '≤ buy-below' : '≥ sell-above'} ${Fmt.money(t.threshold, cur, 2)}${posInfo}${priceDateTxt}${researchLink(a.symbol, a.name)}</li>`;
+                const li = `<li class="mb-1">${pfmTag(buy ? 'Buy' : 'Sell', buy ? 'good' : 'bad')} ${assetIdentityHtml(a.name, a.symbol)} at ${Fmt.money(t.price, cur, 2)} ${buy ? '≤ buy-below' : '≥ sell-above'} ${Fmt.money(t.threshold, cur, 2)}${posInfo}${priceDateTxt}${researchLink(a.symbol, a.name)}</li>`;
                 (buy ? buyItems : sellItems).push(li);
             });
         });
         const watchItems = [];
         (watch.alerts || []).forEach(a => {
             const fetchedTxt = a.price_fetched_at ? ` <small class="text-muted">[${fmtFetchedAt(a.price_fetched_at)}]</small>` : '';
-            watchItems.push(`<li class="mb-1"><span class="badge bg-info text-dark me-2">WATCH</span><strong>${esc(a.symbol)}</strong> ${a.name ? '· ' + esc(a.name) : ''} at ${Fmt.num(a.price, 2, 2)} entered buy zone (≤ ${Fmt.num(a.buy_below, 2, 2)})${fetchedTxt}${researchLink(a.symbol, a.name)}</li>`);
+            watchItems.push(`<li class="mb-1">${pfmTag('Watch')} ${assetIdentityHtml(a.name, a.symbol)} at ${Fmt.num(a.price, 2, 2)} entered buy zone (≤ ${Fmt.num(a.buy_below, 2, 2)})${fetchedTxt}${researchLink(a.symbol, a.name)}</li>`);
         });
         const totalCount = (dataItem ? 1 : 0) + buyItems.length + sellItems.length + watchItems.length;
         if (!totalCount) { dashAttentionSet('dashAlerts', null); return; }
@@ -1026,13 +1097,13 @@ async function loadDashboardAlerts() {
         if (localStorage.getItem('pfmAlertsDismissed') === sig) {
             dashAttentionSet('dashAlerts', null); return;
         }
-        const section = (key, label, badgeCls, list) => {
+        const section = (key, label, tone, list) => {
             if (!list.length) return '';
             const bodyId = `dashAlerts${key}Body`;
             return `
                 <div class="mt-1">
                     <div class="d-flex align-items-center gap-2" role="button" data-bs-toggle="collapse" data-bs-target="#${bodyId}" aria-expanded="false">
-                        <span class="badge ${badgeCls}">${label} (${list.length})</span>
+                        ${pfmTag(`${label} (${list.length})`, tone)}
                         <i class="bi bi-chevron-down small"></i>
                     </div>
                     <div id="${bodyId}" class="collapse">
@@ -1046,13 +1117,13 @@ async function loadDashboardAlerts() {
                 + chip(buyItems.length, 'buy', 'pfm-chip pfm-chip-good')
                 + chip(sellItems.length, 'sell', 'pfm-chip pfm-chip-bad')
                 + chip(watchItems.length, 'watch', 'pfm-chip')
-                + (dataItem ? '<span class="badge text-bg-warning">stale prices</span>' : ''),
+                + (dataItem ? '<span class="badge pfm-chip pfm-chip-warn">stale prices</span>' : ''),
             detailHtml: `
                 <div class="fw-semibold mb-1">Price signals</div>
                 ${dataItem ? `<ul class="list-unstyled mb-1 small">${dataItem}</ul>` : ''}
-                ${section('Buy', 'BUY', 'bg-success', buyItems)}
-                ${section('Sell', 'SELL', 'bg-danger', sellItems)}
-                ${section('Watch', 'WATCH', 'bg-info text-dark', watchItems)}
+                ${section('Buy', 'Buy', 'good', buyItems)}
+                ${section('Sell', 'Sell', 'bad', sellItems)}
+                ${section('Watch', 'Watch', '', watchItems)}
                 <div class="small text-muted mt-2">Targets come from your research notes — review them on the <a href="#" data-page="research">Research</a> page.</div>`,
             onDismiss: () => localStorage.setItem('pfmAlertsDismissed', sig),
         });
@@ -1089,8 +1160,9 @@ function relAge(hours) {
 
 // Price-data freshness chip in the dashboard header. External prices back the
 // value & gain/loss figures, so we surface how recently they were refreshed and
-// whether any held assets have gone stale. Green = fresh, amber = aging/stale,
-// red = very old or never refreshed.
+// whether any held assets have gone stale. A quiet chip when fresh, amber
+// when aging or stale, red when very old or never refreshed; the label always
+// says how old.
 async function loadDataFreshness() {
     const chip = document.getElementById('dataFreshness');
     if (!chip) return;
@@ -1102,9 +1174,9 @@ async function loadDataFreshness() {
         return;
     }
     const ageH = f.refresh_age_hours;
-    let cls = 'bg-success';
-    if (ageH == null || ageH > 48) cls = 'bg-danger';
-    else if (ageH > 30 || f.stale_count > 0) cls = 'bg-warning text-dark';
+    let tone = '';
+    if (ageH == null || ageH > 48) tone = 'bad';
+    else if (ageH > 30 || f.stale_count > 0) tone = 'warn';
 
     const asOf = f.prices_as_of ? Fmt.date(f.prices_as_of) : '—';
     let label = `Prices ${relAge(ageH)}`;
@@ -1112,7 +1184,8 @@ async function loadDataFreshness() {
 
     const staleList = (f.stale || [])
         .map(s => {
-            const lbl = (s.name && s.name !== s.symbol) ? `${esc(s.symbol)} (${esc(s.name)})` : s.symbol;
+            // Plain text (a title attribute set as a property): name first.
+            const lbl = (s.name && s.name !== s.symbol) ? `${s.name} (${s.symbol})` : s.symbol;
             return s.age_days != null ? `${lbl}: ${s.age_days}d old` : `${lbl}: no price`;
         })
         .join('\n');
@@ -1120,7 +1193,7 @@ async function loadDataFreshness() {
         + `\n${f.checked} priced holding${f.checked === 1 ? '' : 's'}`
         + (staleList ? `\n\nStale / unpriced:\n${staleList}` : '');
 
-    chip.className = `badge rounded-pill ${cls}`;
+    chip.className = `${pfmTagClass(tone)} rounded-pill`;
     chip.innerHTML = `<i class="bi bi-clock-history me-1"></i>${label}`;
     chip.title = title;
     chip.style.display = '';
@@ -1247,8 +1320,8 @@ window.errorDetailFromBody = errorDetailFromBody;
 function logEntrySummary(entry) {
     const d = (entry && entry.details) || {};
     const level = String((entry && entry.level) || 'INFO').toUpperCase();
-    const badge = (level === 'ERROR' || level === 'CRITICAL') ? 'bg-danger'
-        : level === 'WARNING' ? 'bg-warning text-dark' : 'bg-secondary';
+    const badge = pfmTagClass((level === 'ERROR' || level === 'CRITICAL') ? 'bad'
+        : level === 'WARNING' ? 'warn' : '');
     let text = (entry && entry.message) || '';
     if (entry && entry.event === 'llm.call') {
         const attempts = d.attempts || 1;
@@ -1273,7 +1346,7 @@ async function loadLogsTab() {
     const mode = filter ? filter.value : 'problems';
     const params = mode === 'llm' ? { event: 'llm.call' }
         : mode === 'problems' ? { level: 'WARNING' } : {};
-    body.innerHTML = '<tr><td colspan="4" class="text-muted small p-3">Loading…</td></tr>';
+    body.innerHTML = '<tr><td colspan="4" class="text-muted small p-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
     let items;
     try {
         items = (await window.apiClient.getLogs(params)).items || [];
@@ -1294,7 +1367,7 @@ async function loadLogsTab() {
               + s.extra.map(x => `<div class="font-monospace text-break">${esc(x)}</div>`).join('') + '</details>'
             : '';
         return `<tr><td class="small text-nowrap">${esc(when)}</td>`
-            + `<td><span class="badge ${s.badge}">${esc(s.level)}</span></td>`
+            + `<td><span class="${s.badge}">${esc(sentenceCase(s.level))}</span></td>`
             + `<td class="small text-muted">${esc(source)}</td>`
             + `<td class="small">${esc(s.text)}${extra}</td></tr>`;
     }).join('');
@@ -1589,7 +1662,7 @@ window.diagnosticsChatPrompt = diagnosticsChatPrompt;
 let _diagState = { fresh: null, runs: [], dups: null, susp: null, logs: [], acks: {} };
 
 function _diagTone(tone) {
-    return { success: 'text-bg-success', warning: 'text-bg-warning', danger: 'text-bg-danger' }[tone] || 'text-bg-secondary';
+    return { success: 'var(--pfm-pos)', warning: 'var(--pfm-warn)', danger: 'var(--pfm-neg)' }[tone] || 'var(--viz-neutral)';
 }
 
 function renderDiagOverview() {
@@ -1598,7 +1671,7 @@ function renderDiagOverview() {
     const { chips, badges } = diagOverviewModel(_diagState);
     box.innerHTML = chips.map(c => `
         <button type="button" class="btn btn-sm btn-light border d-inline-flex align-items-center gap-2 py-1" data-diag-open-tab="${esc(c.tab)}" title="Open the ${esc(c.tab === 'dq' ? 'Data Quality' : c.tab === 'logs' ? 'Logs' : 'Price Health')} tab">
-            <span class="badge rounded-pill ${_diagTone(c.tone)}" style="width:.75rem;height:.75rem;padding:0;">&nbsp;</span>
+            <span class="pfm-swatch" style="background:${_diagTone(c.tone)};border-radius:50%;" aria-hidden="true"></span>
             <span class="text-muted">${esc(c.label)}</span>
             <span class="fw-semibold">${esc(c.value)}</span>
         </button>`).join('');
@@ -1609,7 +1682,7 @@ function renderDiagOverview() {
         const el = document.getElementById(id);
         if (!el) return;
         el.textContent = n ? String(n) : '';
-        el.className = `badge rounded-pill ms-1 ${danger ? 'text-bg-danger' : 'text-bg-warning'}`;
+        el.className = `rounded-pill ms-1 ${pfmTagClass(danger ? 'bad' : 'warn')}`;
         el.style.display = n ? '' : 'none';
     };
     const run = _diagState.runs[0];
@@ -1735,12 +1808,12 @@ async function loadDiagnosticsPage() {
     // --- Freshness summary ---
     if (fresh) {
         const ageH = fresh.refresh_age_hours;
-        let badge = 'bg-success', txt = 'Fresh';
-        if (ageH == null || ageH > 48) { badge = 'bg-danger'; txt = 'Very stale'; }
-        else if (ageH > 30 || fresh.stale_count > 0) { badge = 'bg-warning text-dark'; txt = 'Aging'; }
+        let tone = '', txt = 'Fresh';
+        if (ageH == null || ageH > 48) { tone = 'bad'; txt = 'Very stale'; }
+        else if (ageH > 30 || fresh.stale_count > 0) { tone = 'warn'; txt = 'Aging'; }
         freshBox.innerHTML = `
             <div class="row g-3 small">
-                <div class="col-6 col-md-3"><div class="text-muted">Status</div><span class="badge ${badge}">${txt}</span></div>
+                <div class="col-6 col-md-3"><div class="text-muted">Status</div>${pfmTag(txt, tone)}</div>
                 <div class="col-6 col-md-3"><div class="text-muted">Last refreshed</div><div class="fw-semibold">${relAge(ageH)}</div></div>
                 <div class="col-6 col-md-3"><div class="text-muted">Prices as of</div><div class="fw-semibold">${fresh.prices_as_of ? Fmt.date(fresh.prices_as_of) : '—'}</div></div>
                 <div class="col-6 col-md-3"><div class="text-muted">Priced holdings</div><div class="fw-semibold">${fresh.checked} priced · ${fresh.stale_count} stale</div></div>
@@ -1813,7 +1886,7 @@ let _dqLoaded = false;
 // finding and what happens when one is pressed.
 function _dqActionButtons(id, status, ack, extraHtml) {
     if (status !== 'open') {
-        return `<span class="badge text-bg-secondary me-1" title="${esc((ack && ack.note) || '')}"><i class="bi bi-check2 me-1"></i>${esc(ackLabel(ack))}</span>`
+        return `<span class="${pfmTagClass('')} me-1" title="${esc((ack && ack.note) || '')}"><i class="bi bi-check2 me-1"></i>${esc(ackLabel(ack))}</span>`
             + `<button type="button" class="btn btn-outline-secondary btn-sm dq-ack" data-id="${esc(id)}" data-status="open" title="Reopen"><i class="bi bi-arrow-counterclockwise"></i></button>`
             + `<button type="button" class="btn btn-outline-primary btn-sm dq-chat" data-id="${esc(id)}" title="Ask AI"><i class="bi bi-robot"></i></button>`;
     }
@@ -1879,7 +1952,7 @@ async function loadDataQualityTab(force = false) {
     async function _loadReconCard() {
         const el = document.getElementById('dqReconBody');
         if (!el) return;
-        el.innerHTML = '<tr><td colspan="5" class="text-muted small p-3">Loading…</td></tr>';
+        el.innerHTML = '<tr><td colspan="5" class="text-muted small p-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
         let data = null;
         try { data = await window.apiClient.getDQReconciliation(); } catch (_) {}
         if (!data) {
@@ -1906,7 +1979,7 @@ async function loadDataQualityTab(force = false) {
         const footer = document.getElementById('dqDupsFooter');
         if (!body) return;
         if (refetch || !Array.isArray(_diagState.dups)) {
-            body.innerHTML = '<div class="text-muted small p-3">Loading…</div>';
+            body.innerHTML = '<div class="text-muted small p-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
             let data = null;
             try { data = await window.apiClient.getDQDuplicates(); } catch (_) {}
             if (!data) {
@@ -1936,8 +2009,8 @@ async function loadDataQualityTab(force = false) {
                     const status = statusOf(d);
                     const ack = _diagState.acks[idOf(d)];
                     const badge = d.label === 'likely'
-                        ? '<span class="badge bg-danger">LIKELY</span>'
-                        : '<span class="badge bg-warning text-dark">POSSIBLE</span>';
+                        ? pfmTag('Likely', 'bad')
+                        : pfmTag('Possible', 'warn');
                     const olderId = d.tx_a.date <= d.tx_b.date ? d.tx_a.id : d.tx_b.id;
                     const op = status !== 'open' ? ' opacity-50' : '';
                     const deleteHtml = `
@@ -2023,7 +2096,7 @@ async function loadDataQualityTab(force = false) {
         const footer = document.getElementById('dqSuspFooter');
         if (!body) return;
         if (refetch || !Array.isArray(_diagState.susp)) {
-            body.innerHTML = '<tr><td colspan="6" class="text-muted small p-3">Loading…</td></tr>';
+            body.innerHTML = '<tr><td colspan="6" class="text-muted small p-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
             let data = null;
             try { data = await window.apiClient.getDQSuspicious(); } catch (_) {}
             if (!data) {
@@ -2053,8 +2126,8 @@ async function loadDataQualityTab(force = false) {
                     const status = statusOf(i);
                     const ack = _diagState.acks[idOf(i)];
                     const badge = i.severity === 'warning'
-                        ? '<span class="badge bg-warning text-dark">warning</span>'
-                        : '<span class="badge bg-info text-dark">info</span>';
+                        ? pfmTag('Warning', 'warn')
+                        : pfmTag('Info');
                     const op = status !== 'open' ? ' class="opacity-50"' : '';
                     const extra = `<button type="button" class="btn btn-outline-secondary btn-sm dq-view-tx" data-asset="${esc(i.asset)}" title="View transactions"><i class="bi bi-box-arrow-up-right"></i></button>`
                         + (i.transaction_id ? `<button type="button" class="btn btn-outline-danger btn-sm dq-del-susp" data-id="${i.transaction_id}" data-key="${esc(i.key)}" title="Delete transaction"><i class="bi bi-trash"></i></button>` : '');
@@ -4640,7 +4713,7 @@ function _dupControl(transactions, bookings, deposits) {
     if (total === 0) return '';
     return `
         <div class="alert alert-warning py-2 small d-flex flex-wrap align-items-center gap-2 mb-2">
-            <span><i class="bi bi-exclamation-triangle me-1"></i><strong>${total}</strong> row(s) already exist (marked <span class="badge bg-warning text-dark">dup</span> below). Duplicates are unchecked by default.</span>
+            <span><i class="bi bi-exclamation-triangle me-1"></i><strong>${total}</strong> row(s) already exist (marked <span class="badge pfm-chip pfm-tag pfm-chip-warn">Duplicate</span> below). Duplicates are unchecked by default.</span>
             <label class="ms-auto mb-0 d-flex align-items-center">On duplicates:
                 <select id="ioDupAction" class="form-select form-select-sm d-inline-block w-auto ms-1" onchange="_applyDupCheckboxes(this.value)">
                     <option value="skip">Skip them</option>
@@ -4656,7 +4729,7 @@ function _dupControl(transactions, bookings, deposits) {
 function _bookingDupBadge(bk) {
     if (!bk.is_duplicate) return '';
     const title = bk.duplicate_reason ? ` title="${esc('Matches ' + bk.duplicate_reason)}"` : '';
-    return `<span class="badge bg-warning text-dark ms-1"${title}>dup</span>`;
+    return `<span class="badge pfm-chip pfm-tag pfm-chip-warn ms-1"${title}>Duplicate</span>`;
 }
 
 // Bookings whose checkbox (selector) is ticked, in preview order. A ticked
@@ -4694,7 +4767,7 @@ function _buildPreviewTable(transactions, bookings, deposits) {
     deposits = deposits || [];
     const dupControl = _dupControl(transactions, bookings, deposits);
     const hasBroker = transactions.some(tx => tx.broker) || bookings.some(b => b.broker);
-    const dupBadge = '<span class="badge bg-warning text-dark ms-1">dup</span>';
+    const dupBadge = '<span class="badge pfm-chip pfm-tag pfm-chip-warn ms-1">Duplicate</span>';
 
     // Merge transactions + bookings sorted newest-first so dates interleave correctly.
     const merged = [
@@ -4715,7 +4788,7 @@ function _buildPreviewTable(transactions, bookings, deposits) {
               <div class="list-group position-absolute shadow symbol-suggest" style="min-width:210px;max-height:180px;overflow-y:auto;display:none;z-index:1050"></div>
               <small class="text-muted d-block">${esc(tx.name || '')}</small>
             </td>
-            <td><span class="badge bg-${tx.tx_type === 'buy' ? 'success' : tx.tx_type === 'sell' ? 'danger' : 'secondary'}">${esc((tx.tx_type || '').toUpperCase())}</span></td>
+            <td>${txTypeTag(tx.tx_type)}</td>
             <td class="text-end">${parseFloat(tx.quantity || 0).toLocaleString(Fmt.loc(), {maximumFractionDigits: 4})}</td>
             <td class="text-end">${parseFloat(tx.price || 0).toFixed(4)}</td>
             <td>${esc(tx.currency || '')}</td>
@@ -4729,7 +4802,7 @@ function _buildPreviewTable(transactions, bookings, deposits) {
             ${hasBroker ? `<td><small>${esc(bk.broker || '')}</small></td>` : ''}
             <td>${Fmt.date(bk.date)}${_bookingDupBadge(bk)}</td>
             <td><em class="text-muted">${esc(bk.action || '')} ${esc(bk.currency || '')}</em></td>
-            <td><span class="badge bg-info">${esc(bk.action || '').toUpperCase()}</span></td>
+            <td>${pfmTag(sentenceCase(bk.action))}</td>
             <td class="text-end">${parseFloat(bk.amount || 0).toFixed(2)}</td>
             <td class="text-end">—</td>
             <td>${esc(bk.currency || '')}</td>
@@ -4755,7 +4828,7 @@ function _buildPreviewTable(transactions, bookings, deposits) {
         return dupControl + '<div class="alert alert-warning">No importable data found in this file.</div>';
     }
     const bkNote = bookings.length > 0
-        ? ` <span class="badge bg-info"><i class="bi bi-bank me-1"></i>${bookings.length} cash booking(s) auto-saved</span>`
+        ? ` ${pfmTag(`${bookings.length} cash booking(s) auto-saved`, '', '', 'bi-bank')}`
         : '';
     const types = [...new Set(transactions.map(t => t.tx_type))];
     const hasDeposits = bookings.length > 0;
@@ -4773,7 +4846,7 @@ function _buildPreviewTable(transactions, bookings, deposits) {
 
     let html = dupControl + `
         <p class="text-muted small mb-2">Found <strong>${transactions.length}</strong> transaction(s)${bookings.length > 0 ? ` + <strong>${bookings.length}</strong> cash booking(s)` : ''}${deposits.length > 0 ? ` + <strong>${deposits.length}</strong> fixed deposit(s)` : ''}. Uncheck rows to skip.
-        ${hasBroker ? ' <span class="badge bg-secondary">Portfolios auto-assigned</span>' : ''}${bkNote}</p>
+        ${hasBroker ? ` ${pfmTag('Portfolios auto-assigned')}` : ''}${bkNote}</p>
         ${filterBtns}`;
     if (transactions.length > 0 || bookings.length > 0) {
         html += `
@@ -4786,7 +4859,7 @@ function _buildPreviewTable(transactions, bookings, deposits) {
     }
     if (deposits.length > 0) {
         html += `
-        <h6 class="mt-3 mb-1">Fixed Deposits <span class="badge bg-secondary">${deposits.length}</span></h6>
+        <h6 class="mt-3 mb-1">Fixed deposits <span class="badge rounded-pill pfm-chip">${deposits.length}</span></h6>
         <div class="table-responsive">
             <table class="table table-sm table-hover">
                 <thead><tr><th></th><th>Name</th><th class="text-end">Principal</th><th class="text-end">Rate</th><th>Start</th><th>Maturity</th><th>Broker</th></tr></thead>
@@ -4888,7 +4961,7 @@ function setupFileImportModal() {
         if (!file) { notify('Please select a file.'); return; }
 
         parseBtn.disabled = true;
-        parseBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Parsing...';
+        parseBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Parsing...';
         try {
             const data = await window.apiClient.uploadBrokerFile(broker, file);
             parsedTransactions = data.transactions || [];
@@ -4917,7 +4990,7 @@ function setupFileImportModal() {
         if (selected.length === 0 && selectedBookings.length === 0 && selectedDeps.length === 0) { notify('No data selected.'); return; }
 
         saveBtn.disabled = true;
-        saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+        saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving...';
         try {
             const result = await window.apiClient.saveImportedTransactions(selected, selectedBookings, null, _dupAction(), selectedDeps);
             saveBtn.disabled = false;
@@ -4992,7 +5065,7 @@ function setupLlmImportModal() {
                 <td><input class="form-check-input tx-select" type="checkbox" checked data-idx="${i}"></td>
                 <td>${Fmt.date(tx.date)}</td>
                 <td><strong>${esc(tx.symbol || '')}</strong><br><small class="text-muted">${esc(tx.asset_name || '')}</small></td>
-                <td><span class="badge bg-${tx.tx_type === 'buy' ? 'success' : tx.tx_type === 'sell' ? 'danger' : 'info'}">${esc((tx.tx_type || '').toUpperCase())}</span></td>
+                <td>${txTypeTag(tx.tx_type)}</td>
                 <td class="text-end">${parseFloat(tx.quantity || 0).toLocaleString(Fmt.loc(), {maximumFractionDigits: 4})}</td>
                 <td class="text-end">${parseFloat(tx.price || 0).toFixed(4)}</td>
                 <td>${esc(tx.currency || '')}</td>
@@ -5024,7 +5097,7 @@ function setupLlmImportModal() {
         if (!text) { notify('Please paste some broker statement text first.'); return; }
 
         extractBtn.disabled = true;
-        extractBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Extracting...';
+        extractBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Extracting...';
 
         try {
             const data = await window.apiClient.extractTransactions(text);
@@ -5059,7 +5132,7 @@ function setupLlmImportModal() {
         }));
 
         saveBtn.disabled = true;
-        saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+        saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving...';
 
         try {
             const portfolioId = portfolioSelect && portfolioSelect.value ? parseInt(portfolioSelect.value) : null;
@@ -5257,7 +5330,7 @@ function showResultDialog(model) {
         const MAX = 50;
         const shown = l.items.slice(0, MAX).map(t => `<li>${esc(t)}</li>`).join('');
         const more = l.items.length > MAX ? `<li class="text-muted">… and ${l.items.length - MAX} more</li>` : '';
-        const badge = l.level === 'danger' ? 'text-bg-danger' : l.level === 'warning' ? 'text-bg-warning' : 'text-bg-secondary';
+        const badge = 'rounded-pill ' + pfmTagClass(l.level);
         return `
             <div class="mt-2">
                 <button class="btn btn-link btn-sm p-0 text-decoration-none d-flex align-items-center gap-2" type="button"

@@ -67,14 +67,14 @@ test("goalsSummaryChips counts statuses and flags over-committed cash flow", () 
     assert.ok(!texts.some((t) => t.includes("overdue")));
     const planned = win.goalsSummaryChips(summary, 1200).find((c) => c.text.includes("planned"));
     assert.ok(planned.text.includes("net cash flow"));
-    assert.equal(planned.cls, "text-bg-light border");
+    assert.equal(planned.cls, "badge pfm-chip pfm-tag");
     // planned contributions above the cash flow turn the chip amber
     const over = win.goalsSummaryChips(summary, 600).find((c) => c.text.includes("planned"));
-    assert.equal(over.cls, "text-bg-warning");
+    assert.equal(over.cls, "badge pfm-chip pfm-tag pfm-chip-warn");
     // unknown cash flow: no comparison, no warning
     const noCf = win.goalsSummaryChips(summary, null).find((c) => c.text.includes("planned"));
     assert.ok(!noCf.text.includes("net cash flow"));
-    assert.ok(texts.some((t) => t.startsWith("next due")));
+    assert.ok(texts.some((t) => t.startsWith("Next due")));
 });
 
 test("goalChatMessage carries the goal's numbers, pace and notes", () => {

@@ -5,20 +5,20 @@ import { loadAppIntoContext } from "./helpers.mjs";
 
 const win = loadAppIntoContext();
 
-test("decisionStatusMeta maps open, due, reviewed", () => {
-    assert.equal(win.decisionStatusMeta({ status: "open" }).label, "open");
-    assert.match(win.decisionStatusMeta({ status: "due" }).badge, /warning/);
-    assert.match(win.decisionStatusMeta({ status: "reviewed" }).badge, /success/);
-    assert.equal(win.decisionStatusMeta({}).label, "open");
+test("decisionStatusMeta maps open, due, reviewed to sentence-case tags", () => {
+    assert.equal(win.decisionStatusMeta({ status: "open" }).label, "Open");
+    assert.match(win.decisionStatusMeta({ status: "due" }).badge, /pfm-chip-warn/);
+    assert.match(win.decisionStatusMeta({ status: "reviewed" }).badge, /pfm-chip pfm-tag/);
+    assert.doesNotMatch(win.decisionStatusMeta({ status: "reviewed" }).badge, /bg-/);
+    assert.equal(win.decisionStatusMeta({}).label, "Open");
 });
 
-test("decisionActionMeta colours by action and falls back", () => {
-    assert.match(win.decisionActionMeta("buy").badge, /success/);
-    assert.match(win.decisionActionMeta("dca").badge, /success/);
-    assert.match(win.decisionActionMeta("sell").badge, /danger/);
-    assert.match(win.decisionActionMeta("hold").badge, /secondary/);
-    assert.match(win.decisionActionMeta("traspaso").badge, /info/);
-    assert.equal(win.decisionActionMeta("weird").label, "weird");
+test("decisionActionMeta: every action is a neutral tag, unknown ones in sentence case", () => {
+    for (const a of ["buy", "dca", "sell", "hold", "traspaso"]) {
+        assert.equal(win.decisionActionMeta(a).badge, "badge pfm-chip pfm-tag", a);
+    }
+    assert.equal(win.decisionActionMeta("dca").label, "DCA");
+    assert.equal(win.decisionActionMeta("weird").label, "Weird");
     assert.equal(win.decisionActionMeta("rebalance").label, "Rebalance");
 });
 

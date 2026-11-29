@@ -124,26 +124,26 @@ window.goalPaceModel = goalPaceModel;
 // Net Worth page's net monthly cash flow (null when unknown).
 function goalsSummaryChips(summary, netCashflow) {
     if (!summary || !summary.total) return [];
-    const chips = [{ text: `${summary.total} goal${summary.total === 1 ? '' : 's'}`, cls: 'text-bg-secondary' }];
-    if (summary.achieved) chips.push({ text: `${summary.achieved} achieved`, cls: 'text-bg-success' });
-    if (summary.on_track) chips.push({ text: `${summary.on_track} on track`, cls: 'text-bg-success' });
-    if (summary.off_track) chips.push({ text: `${summary.off_track} off track`, cls: 'text-bg-danger' });
-    if (summary.overdue) chips.push({ text: `${summary.overdue} overdue`, cls: 'text-bg-danger' });
+    const chips = [{ text: `${summary.total} goal${summary.total === 1 ? '' : 's'}`, cls: pfmTagClass('') }];
+    if (summary.achieved) chips.push({ text: `${summary.achieved} achieved`, cls: pfmTagClass('good') });
+    if (summary.on_track) chips.push({ text: `${summary.on_track} on track`, cls: pfmTagClass('good') });
+    if (summary.off_track) chips.push({ text: `${summary.off_track} off track`, cls: pfmTagClass('bad') });
+    if (summary.overdue) chips.push({ text: `${summary.overdue} overdue`, cls: pfmTagClass('bad') });
     const planned = parseFloat(summary.planned_monthly_eur || 0);
     if (planned > 0) {
         const money = v => Fmt.money(v, 'EUR', 0);
         let text = `${money(planned)}/mo planned across open goals`;
-        let cls = 'text-bg-light border';
+        let cls = pfmTagClass('');
         if (netCashflow != null && Number.isFinite(parseFloat(netCashflow))) {
             const net = parseFloat(netCashflow);
             text += ` vs ${money(net)}/mo net cash flow`;
             // several goals can each assume the whole cash flow — flag it
-            if (planned > net) cls = 'text-bg-warning';
+            if (planned > net) cls = pfmTagClass('warn');
         }
         chips.push({ text, cls });
     }
     if (summary.next_target_date) {
-        chips.push({ text: `next due ${Fmt.date(summary.next_target_date)}`, cls: 'text-bg-light border' });
+        chips.push({ text: `Next due ${Fmt.date(summary.next_target_date)}`, cls: pfmTagClass('') });
     }
     return chips;
 }
@@ -215,7 +215,7 @@ function _goalsSummaryHtml(summary, netCashflow) {
     const chips = goalsSummaryChips(summary, netCashflow);
     if (!chips.length) return '';
     return `<div class="d-flex flex-wrap gap-2 align-items-center">
-        ${chips.map(c => `<span class="badge rounded-pill ${c.cls} fw-normal">${esc(c.text)}</span>`).join('')}
+        ${chips.map(c => `<span class="${c.cls} rounded-pill">${esc(c.text)}</span>`).join('')}
     </div>`;
 }
 
@@ -223,7 +223,7 @@ async function loadGoals() {
     const list = document.getElementById('goalsList');
     if (!list) return;
     const summaryEl = document.getElementById('goalsSummary');
-    list.innerHTML = '<div class="col-12 text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…</div>';
+    list.innerHTML = '<div class="col-12 text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
     _autofillGoalMonthlyFromCashflow();
     try {
         const data = await window.apiClient.getGoalsSummary();
@@ -437,25 +437,28 @@ function setupEditGoalModal() {
 }
 
 // ── Decisions page (decision journal) ───────────────────────────────────────
+// An action is neither good nor bad, so every action is a neutral tag; the
+// word carries it. badge is the full class list of the tag.
 const DECISION_ACTIONS = {
-    buy:       { label: 'Buy',       badge: 'bg-success' },
-    dca:       { label: 'DCA',       badge: 'bg-success' },
-    sell:      { label: 'Sell',      badge: 'bg-danger' },
-    hold:      { label: 'Hold',      badge: 'bg-secondary' },
-    rebalance: { label: 'Rebalance', badge: 'bg-info text-dark' },
-    traspaso:  { label: 'Traspaso',  badge: 'bg-info text-dark' },
-    other:     { label: 'Other',     badge: 'bg-light text-dark border' },
+    buy:       { label: 'Buy' },
+    dca:       { label: 'DCA' },
+    sell:      { label: 'Sell' },
+    hold:      { label: 'Hold' },
+    rebalance: { label: 'Rebalance' },
+    traspaso:  { label: 'Traspaso' },
+    other:     { label: 'Other' },
 };
 function decisionActionMeta(action) {
-    return DECISION_ACTIONS[action] || { label: action ? String(action) : 'Other', badge: 'bg-light text-dark border' };
+    const m = DECISION_ACTIONS[action] || { label: action ? sentenceCase(action) : 'Other' };
+    return { label: m.label, badge: pfmTagClass('') };
 }
 window.decisionActionMeta = decisionActionMeta;
 
 function decisionStatusMeta(d) {
     const st = d && d.status;
-    if (st === 'reviewed') return { label: 'reviewed', badge: 'bg-success' };
-    if (st === 'due') return { label: 'due', badge: 'bg-warning text-dark' };
-    return { label: 'open', badge: 'bg-primary' };
+    if (st === 'reviewed') return { label: 'Reviewed', badge: pfmTagClass('') };
+    if (st === 'due') return { label: 'Due', badge: pfmTagClass('warn') };
+    return { label: 'Open', badge: pfmTagClass('') };
 }
 window.decisionStatusMeta = decisionStatusMeta;
 
@@ -481,14 +484,14 @@ function decisionRowHtml(d) {
     const act = decisionActionMeta(d.action);
     const st = decisionStatusMeta(d);
     const move = decisionPriceMoveHtml(d);
-    const sym = d.symbol ? `<span class="badge bg-light text-dark border ms-1">${esc(d.symbol)}</span>` : '';
+    const sym = d.symbol ? `<span class="pfm-asset-id">${esc(d.symbol)}</span>` : '';
     const parts = [];
     if (d.rationale) parts.push(`<div class="small text-muted"><strong>Why:</strong> ${esc(d.rationale)}</div>`);
     if (d.expectation) parts.push(`<div class="small text-muted"><strong>Expected:</strong> ${esc(d.expectation)}</div>`);
     let reviewHtml = '';
     if (d.status === 'reviewed') {
-        const rb = { good: 'bg-success', bad: 'bg-danger', neutral: 'bg-secondary', unclear: 'bg-light text-dark border' }[d.outcome_rating] || 'bg-light text-dark border';
-        reviewHtml = `<div class="small mt-1"><span class="badge ${rb} me-1">${esc(d.outcome_rating || 'unclear')}</span>${d.outcome ? esc(d.outcome) : '<span class="text-muted">No outcome note</span>'}${d.reviewed_at ? ` <span class="text-muted">(reviewed ${esc(Fmt.date(d.reviewed_at))})</span>` : ''}</div>`;
+        const tone = { good: 'good', bad: 'bad' }[d.outcome_rating] || '';
+        reviewHtml = `<div class="small mt-1"><span class="${pfmTagClass(tone)} me-1">${esc(sentenceCase(d.outcome_rating || 'unclear'))}</span>${d.outcome ? esc(d.outcome) : '<span class="text-muted">No outcome note</span>'}${d.reviewed_at ? ` <span class="text-muted">(reviewed ${esc(Fmt.date(d.reviewed_at))})</span>` : ''}</div>`;
     }
     const reviewOn = d.review_on ? `<span class="text-muted small ms-2">Review ${esc(Fmt.date(d.review_on))}</span>` : '';
     const buttons = d.status === 'reviewed'
@@ -498,8 +501,8 @@ function decisionRowHtml(d) {
     <div class="card mb-2">
         <div class="card-body py-2 d-flex flex-wrap justify-content-between align-items-start gap-2">
             <div class="flex-grow-1" style="min-width:0;">
-                <span class="badge ${act.badge} me-1">${esc(act.label)}</span>
-                <span class="badge ${st.badge} me-1">${esc(st.label)}</span>
+                <span class="${act.badge} me-1">${esc(act.label)}</span>
+                <span class="${st.badge} me-1">${esc(st.label)}</span>
                 <span class="fw-semibold">${esc(d.title)}</span>${sym}
                 <div class="small text-muted">Decided ${esc(Fmt.date(d.decided_on))}${reviewOn}${move ? ` <span class="ms-2">${move}</span>` : ''}</div>
                 ${parts.join('')}${reviewHtml}
@@ -1078,7 +1081,7 @@ function _aiRowHtml(item, isChild, grp) {
     const resolved = item.status !== 'open';
     const ack = item.ack || {};
     const statusHtml = resolved
-        ? `<span class="badge text-bg-secondary ms-1"><i class="bi ${item.status === 'snoozed' ? 'bi-alarm' : 'bi-check2'} me-1"></i>${esc(ackLabel(ack))}</span>` : '';
+        ? ` ${pfmTag(ackLabel(ack), '', '', item.status === 'snoozed' ? 'bi-alarm' : 'bi-check2')}` : '';
     const noteHtml = ack.note ? `<div class="small text-muted"><i class="bi bi-chat-left-text me-1"></i>${esc(ack.note)}</div>` : '';
     const followUp = resolved
         ? `<button class="btn btn-sm btn-outline-secondary" data-ai-ack="open" data-ai-id="${esc(item.id)}" title="Reopen"><i class="bi bi-arrow-counterclockwise"></i></button>`
@@ -1101,7 +1104,7 @@ function _aiRowHtml(item, isChild, grp) {
         <div class="${isChild ? 'py-2 border-bottom ' : 'card-body py-2 '}d-flex flex-wrap justify-content-between align-items-start gap-2">
             <div class="flex-grow-1" style="min-width:0;">
                 <span class="badge ${ACTIONITEMS_SEVERITY_BADGE[item.severity] || 'pfm-chip pfm-tag'} me-2">${esc(actionItemSeverityLabel(item.severity))}</span>
-                <span class="text-muted small">${esc(ACTIONITEMS_CATEGORY_LABELS[item.category] || item.category)}</span>${countBadge}${statusHtml}
+                <span class="text-muted small">${esc(ACTIONITEMS_CATEGORY_LABELS[item.category] || sentenceCase(item.category))}</span>${countBadge}${statusHtml}
                 <div class="fw-semibold text-break">${serverTextHtml(item.title)}</div>
                 <div class="small text-muted text-break">${serverTextHtml(item.detail)}</div>
                 ${noteHtml}
@@ -1215,7 +1218,7 @@ async function loadActionItemsPage() {
         });
     }
 
-    wrap.innerHTML = '<div class="text-muted small">Loading…</div>';
+    wrap.innerHTML = '<div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
     try {
         await migrateLocalDismissals();
         const [backendData, nwData, cfData] = await Promise.all([
@@ -2461,7 +2464,7 @@ function setupChatPage() {
                 </td>
                 <td>
                     <select class="form-select form-select-sm chat-tx-type" data-idx="${i}">
-                        ${['buy','sell','dividend','interest'].map(t => `<option value="${t}" ${(tx.tx_type||'') === t ? 'selected' : ''}>${t.toUpperCase()}</option>`).join('')}
+                        ${['buy','sell','dividend','interest'].map(t => `<option value="${t}" ${(tx.tx_type||'') === t ? 'selected' : ''}>${txTypeLabel(t)}</option>`).join('')}
                     </select>
                 </td>
                 <td><input type="number" class="form-control form-control-sm chat-tx-qty" data-idx="${i}" value="${tx.quantity || 0}" step="any" min="0"></td>
@@ -2544,7 +2547,7 @@ function setupChatPage() {
                     <span class="d-block text-truncate">${esc(s.name)}</span>
                     <span class="text-muted d-block" style="font-size:0.7rem;">${Fmt.date(s.last_message_at) || ''}</span>
                 </span>
-                <span class="badge bg-secondary rounded-pill" style="font-size:0.7rem;">${s.message_count || 0}</span>
+                <span class="badge rounded-pill pfm-chip" style="font-size:0.7rem;">${s.message_count || 0}</span>
                 <i class="bi bi-pencil chat-rename-session flex-shrink-0" title="Rename thread" style="cursor:pointer;opacity:0.6;font-size:0.8rem;"></i>
                 <i class="bi bi-x chat-delete-session flex-shrink-0" title="Delete thread" style="cursor:pointer;opacity:0.6;"></i>
             </button>`).join('');
@@ -3446,7 +3449,7 @@ function setupImportExportPage() {
             ? new File([pasteText], 'myinvestor_paste.txt', { type: 'text/plain' })
             : file;
         fileParseBtn.disabled = true;
-        fileParseBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Parsing…';
+        fileParseBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Parsing…';
         try {
             const data = await window.apiClient.uploadBrokerFile(broker, uploadFile);
             parsedFile = data.transactions || [];
@@ -3485,7 +3488,7 @@ function setupImportExportPage() {
             return;
         }
         fileSaveBtn.disabled = true;
-        fileSaveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving…';
+        fileSaveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving…';
         try {
             const filePortfolioId = ioFilePortfolio && ioFilePortfolio.value ? parseInt(ioFilePortfolio.value) : null;
             const result = await window.apiClient.saveImportedTransactions(selected, selectedBookings, filePortfolioId, _dupAction(), selectedDeps);
@@ -3542,12 +3545,12 @@ function setupImportExportPage() {
         const text = textarea.value.trim();
         if (!text) { notify('Please paste some broker statement text first.'); return; }
         extractBtn.disabled = true;
-        extractBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Extracting…';
+        extractBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Extracting…';
         try {
             // Async: extract trades+dividends and cash movements via a background
             // job and poll, so a big statement can't trip the gateway timeout.
             const result = await window.apiClient.extractTransactionsAndBookings(text, (secs) => {
-                extractBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Extracting… ${secs}s`;
+                extractBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Extracting… ${secs}s`;
             });
             extractedText = result.transactions || [];
             extractedTextBookings = result.bookings || [];
@@ -3570,7 +3573,7 @@ function setupImportExportPage() {
             extractBtn.style.display = 'none'; textBackBtn.style.display = '';
             textSaveBtn.style.display = (extractedText.length > 0 || extractedTextBookings.length > 0) ? '' : 'none';
             const dupControl = _dupControl(extractedText, extractedTextBookings);
-            const dupBadge = '<span class="badge bg-warning text-dark ms-1">dup</span>';
+            const dupBadge = '<span class="badge pfm-chip pfm-tag pfm-chip-warn ms-1">Duplicate</span>';
             // Cash movements extracted from free text/emails often have no
             // explicit date in the source (e.g. a broker notification that
             // states "Nueva aportación: 800,00 €" with the date only in the
@@ -3602,7 +3605,7 @@ function setupImportExportPage() {
                     </td>
                     <td>
                         <select class="form-select form-select-sm" id="iotx_type_${i}">
-                            ${['buy','sell','dividend','interest'].map(t => `<option value="${t}" ${(tx.tx_type||'') === t ? 'selected' : ''}>${t.toUpperCase()}</option>`).join('')}
+                            ${['buy','sell','dividend','interest'].map(t => `<option value="${t}" ${(tx.tx_type||'') === t ? 'selected' : ''}>${txTypeLabel(t)}</option>`).join('')}
                         </select>
                     </td>
                     <td><input type="number" class="form-control form-control-sm" id="iotx_qty_${i}" value="${tx.quantity || 0}" step="any" min="0"></td>
@@ -3668,7 +3671,7 @@ function setupImportExportPage() {
             return;
         }
         textSaveBtn.disabled = true;
-        textSaveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving…';
+        textSaveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving…';
         try {
             const ioPortfolioId = ioTextPortfolio && ioTextPortfolio.value ? parseInt(ioTextPortfolio.value) : null;
             const result = await window.apiClient.saveImportedTransactions(normalized, bookingsToSave, ioPortfolioId, _dupAction());
@@ -3867,7 +3870,7 @@ function setupImportExportPage() {
             const rows = bookings.map(b => `
                 <tr>
                     <td>${Fmt.date(b.date)}</td>
-                    <td><span class="badge bg-${b.action === 'Deposit' ? 'success' : 'warning'}">${esc(b.action)}</span></td>
+                    <td>${pfmTag(sentenceCase(b.action))}</td>
                     <td class="text-end">${Fmt.money(b.amount, b.currency, 2)}</td>
                     <td>${esc(b.currency)}</td>
                     <td class="text-muted small">${esc(b.portfolio_name || '')}</td>
@@ -4049,8 +4052,8 @@ function setupGoogleSheetsPage() {
         try {
             const cfg = await window.apiClient.getSyncConfig();
             const saStatus = cfg.service_account_configured
-                ? `<span class="badge bg-success">Configured</span> <code class="small">${cfg.service_account_email || ''}</code>`
-                : `<span class="badge bg-danger">Not configured</span> — set <code>GOOGLE_SERVICE_ACCOUNT_FILE</code>`;
+                ? `${pfmTag('Configured', 'good')} <code class="small">${cfg.service_account_email || ''}</code>`
+                : `${pfmTag('Not configured', 'bad')} — set <code>GOOGLE_SERVICE_ACCOUNT_FILE</code>`;
             syncConfigInfo.innerHTML = `
                 <div class="d-flex flex-column gap-1">
                     <div><span class="text-muted small me-2">Service account:</span>${saStatus}</div>
@@ -4099,7 +4102,7 @@ function setupGoogleSheetsPage() {
         if (bsModal) bsModal.hide();
         const sheetId = getSheetId();
         syncPullBtn.disabled = true;
-        syncPullBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Pulling…';
+        syncPullBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Pulling…';
         setSyncStatus('Pulling data from Google Sheet…');
         try {
             if (sheetId) await window.apiClient.saveSyncConfig(sheetId).catch(() => {});
@@ -4130,19 +4133,19 @@ function setupGoogleSheetsPage() {
         const sheetId = getSheetId();
         const doBackup = pushBackupCheck && pushBackupCheck.checked;
         pushConfirmBtn.disabled = true;
-        pushConfirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Working…';
+        pushConfirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Working…';
         if (pushModalStatus) pushModalStatus.innerHTML = '';
 
         try {
             if (sheetId) await window.apiClient.saveSyncConfig(sheetId).catch(() => {});
 
             if (doBackup) {
-                if (pushModalStatus) pushModalStatus.innerHTML = '<div class="alert alert-info py-1 small mb-2"><span class="spinner-border spinner-border-sm me-2"></span>Duplicating data tabs as backup…</div>';
+                if (pushModalStatus) pushModalStatus.innerHTML = '<div class="alert alert-info py-1 small mb-2"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Duplicating data tabs as backup…</div>';
                 const bk = await window.apiClient.syncBackup(sheetId);
                 if (pushModalStatus) pushModalStatus.innerHTML = `<div class="alert alert-success py-1 small mb-2"><i class="bi bi-check-circle me-1"></i>Backup tabs updated: <a href="${bk.backup_url}" target="_blank">open sheet</a></div>`;
             }
 
-            if (pushModalStatus) pushModalStatus.innerHTML += '<div class="alert alert-info py-1 small mb-0"><span class="spinner-border spinner-border-sm me-2"></span>Pushing data…</div>';
+            if (pushModalStatus) pushModalStatus.innerHTML += '<div class="alert alert-info py-1 small mb-0"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Pushing data…</div>';
             const r = await window.apiClient.syncPush(sheetId);
 
             const bsModal = window.bootstrap && window.bootstrap.Modal.getInstance(pushModal);
@@ -4166,7 +4169,7 @@ function setupGoogleSheetsPage() {
     if (syncBackupBtn) syncBackupBtn.addEventListener('click', async () => {
         const sheetId = getSheetId();
         syncBackupBtn.disabled = true;
-        syncBackupBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Backing up…';
+        syncBackupBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Backing up…';
         setSyncStatus('Duplicating data tabs as backup tabs…');
         try {
             const bk = await window.apiClient.syncBackup(sheetId);
@@ -4183,7 +4186,7 @@ function setupGoogleSheetsPage() {
     if (syncDownloadBtn) syncDownloadBtn.addEventListener('click', async () => {
         const sheetId = getSheetId();
         syncDownloadBtn.disabled = true;
-        syncDownloadBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Downloading…';
+        syncDownloadBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Downloading…';
         setSyncStatus('Exporting sheet as Excel…');
         try {
             await window.apiClient.syncDownload(sheetId, 'xlsx');
@@ -5620,7 +5623,7 @@ async function setupRebalanceTargets(holdings) {
     rowsEl.innerHTML = ordered.map(type => `
         <div class="row g-2 align-items-center mb-2">
             <div class="col-7">
-                <span class="badge bg-secondary me-1">${(type || '').toUpperCase()}</span>${rebalanceTypeLabel(type)}
+                <span class="pfm-swatch" style="background:${vizTypeColor(type)}" aria-hidden="true"></span> ${esc(rebalanceTypeLabel(type))}
             </div>
             <div class="col-5">
                 <div class="input-group input-group-sm">
@@ -5658,13 +5661,18 @@ function updateRebalanceTotal() {
 }
 
 // ── Next euro (allocator) ────────────────────────────────────────────────
-const NE_STATUS_BADGE = {
-    rebuild: 'text-bg-danger', topping_up: 'text-bg-warning', ok: 'text-bg-success',
-    idle: 'text-bg-info', unknown: 'text-bg-secondary',
+// Buffer status: the tag's tone, the gauge fill and the word.
+const NE_STATUS_TONE = { rebuild: 'bad', topping_up: 'warn', ok: 'good', idle: '', unknown: '' };
+const NE_STATUS_FILL = {
+    rebuild: 'var(--pfm-neg)', topping_up: 'var(--pfm-warn)', ok: 'var(--pfm-pos)',
+    idle: 'var(--viz-neutral)', unknown: 'var(--viz-neutral)',
 };
 const NE_STATUS_LABEL = {
-    rebuild: 'rebuild', topping_up: 'topping up', ok: 'ok', idle: 'idle cash', unknown: 'unknown',
+    rebuild: 'Rebuild', topping_up: 'Topping up', ok: 'OK', idle: 'Idle cash', unknown: 'Unknown',
 };
+function _neStatusTag(status, extraCls) {
+    return `<span class="${pfmTagClass(NE_STATUS_TONE[status])}${extraCls || ''}">${esc(NE_STATUS_LABEL[status] || sentenceCase(status))}</span>`;
+}
 
 function _neHelp(key, text) {
     const tip = (window.METRIC_HELP || {})[key] || '';
@@ -5679,7 +5687,7 @@ function _neMoney(v) {
 function bufferGaugeHtml(buffer) {
     const b = buffer || {};
     const status = b.status || 'unknown';
-    const badge = `<span class="badge ${NE_STATUS_BADGE[status] || 'text-bg-secondary'}">${esc(NE_STATUS_LABEL[status] || status)}</span>`;
+    const badge = _neStatusTag(status);
     const min = Number(b.min_months), target = Number(b.target_months), max = Number(b.max_months);
     const cur = b.months == null ? null : Number(b.months);
     if (![min, target, max].every(Number.isFinite) || max <= 0) {
@@ -5689,8 +5697,8 @@ function bufferGaugeHtml(buffer) {
     const pct = (m) => Math.min(100, Math.max(0, (m / top) * 100)).toFixed(1);
     const marker = (m, label) =>
         `<span class="position-absolute top-0 bottom-0 border-start border-dark" style="left:${pct(m)}%;" data-marker="${esc(label)}" title="${esc(label)} ${esc(m)} months"></span>`;
-    const fillCls = (NE_STATUS_BADGE[status] || 'text-bg-secondary').replace('text-bg-', 'bg-');
-    const fill = cur == null ? '' : `<div class="progress-bar ${fillCls}" style="width:${pct(cur)}%;" data-current="${esc(cur)}"></div>`;
+    const fillColor = NE_STATUS_FILL[status] || 'var(--viz-neutral)';
+    const fill = cur == null ? '' : `<div class="progress-bar" style="width:${pct(cur)}%;background:${fillColor};" data-current="${esc(cur)}"></div>`;
     const curTxt = cur == null ? 'n/a' : `${cur.toFixed(1)} months`;
     return `
         <div class="d-flex justify-content-between small mb-1">
@@ -5706,7 +5714,7 @@ function bufferGaugeHtml(buffer) {
 function renderDeployableSummary(dep) {
     const d = dep || {};
     const badge = d.buffer && d.buffer.status
-        ? `<span class="badge ${NE_STATUS_BADGE[d.buffer.status] || 'text-bg-secondary'} ms-2">${esc(NE_STATUS_LABEL[d.buffer.status] || d.buffer.status)}</span>` : '';
+        ? _neStatusTag(d.buffer.status, ' ms-2') : '';
     if (d.status === 'insufficient_data' || d.deployable_eur == null) {
         return `<div class="text-muted small">${_neHelp('ne_deployable', 'Deployable')}: not available${d.reason ? ' — ' + esc(d.reason) : ''}</div>`;
     }
@@ -5906,9 +5914,9 @@ async function loadDashboardNextEuro() {
         }
         const d = r.deployable, b = d.buffer || {};
         const months = b.months == null ? 'n/a' : Number(b.months).toFixed(1);
-        const status = NE_STATUS_LABEL[b.status] || b.status || 'unknown';
+        const status = b.status === 'ok' ? 'OK' : (NE_STATUS_LABEL[b.status] || b.status || 'unknown').toLowerCase();
         const top = (r.status === 'ok' ? (r.lines || []) : []).slice(0, 3)
-            .map(l => `<li>${esc(l.symbol || l.name)} ${Fmt.amt(_neMoney(l.amount_eur))}</li>`).join('');
+            .map(l => `<li>${assetIdentityHtml(l.name, l.symbol)} ${Fmt.amt(_neMoney(l.amount_eur))}</li>`).join('');
         const noTargets = r.status === 'targets_incomplete';
         const why = ((r.reasons && r.reasons.length) ? r.reasons : []).map(x => esc(x)).join('; ');
         const empty = noTargets
@@ -5917,7 +5925,7 @@ async function loadDashboardNextEuro() {
         dashAttentionSet('dashNextEuro', {
             summaryHtml: `<span>Next euro: ${Fmt.amt(_neMoney(d.deployable_eur))} deployable · buffer ${esc(months)} months (${esc(status)})</span>`,
             detailHtml: `<div class="fw-semibold mb-1">Next euro</div>
-                ${top ? `<ul class="list-unstyled mb-1 small">${top}</ul>` : '<div class="small text-muted mb-1">${empty}</div>'}
+                ${top ? `<ul class="list-unstyled mb-1 small">${top}</ul>` : `<div class="small text-muted mb-1">${esc(empty)}</div>`}
                 <a href="#" class="small" data-page="assets">Open Assets <i class="bi bi-arrow-right"></i></a>`,
             onDismiss: () => {},
         });
@@ -5946,19 +5954,19 @@ function scorecardPointText(point) {
 }
 window.scorecardPointText = scorecardPointText;
 
-// Hit marks for a point: direction (green/red) and reached-target.
+// Hit marks for a point: direction (good/bad tag) and reached-target.
 function scorecardHitBadge(point) {
     if (!point) return '';
     const out = [];
     if (point.direction_hit != null) {
         out.push(point.direction_hit
-            ? '<span class="badge bg-success me-1" title="Direction was right">hit</span>'
-            : '<span class="badge bg-danger me-1" title="Direction was wrong">miss</span>');
+            ? `<span class="${pfmTagClass('good')} me-1" title="Direction was right">Hit</span>`
+            : `<span class="${pfmTagClass('bad')} me-1" title="Direction was wrong">Miss</span>`);
     }
     if (point.reached_target != null) {
         out.push(point.reached_target
-            ? '<span class="badge bg-success" title="Price reached the fair value">target</span>'
-            : '<span class="badge bg-secondary" title="Price never reached the fair value">no target</span>');
+            ? `<span class="${pfmTagClass('good')}" title="Price reached the fair value">Target reached</span>`
+            : `<span class="${pfmTagClass('')}" title="Price never reached the fair value">No target</span>`);
     }
     return out.join('');
 }
@@ -6000,9 +6008,9 @@ function scorecardRowHtml(entry) {
         ? `<span class="${_scRetCls(e.now.realised_return_pct)}">${esc(_scSigned(e.now.realised_return_pct) || 'n/a')}</span>`
         : '<span class="text-muted">—</span>';
     return `<tr>
-        <td class="ps-3"><strong>${esc(e.symbol || '')}</strong></td>
+        <td class="ps-3">${assetIdentityHtml(e.name, e.symbol, { stack: true })}</td>
         <td class="text-nowrap">${esc(e.date ? Fmt.date(e.date) : '')}</td>
-        <td><span class="badge bg-secondary">${esc(e.source || '')}</span></td>
+        <td>${pfmTag(sentenceCase(e.source || ''))}</td>
         <td>${rec ? `<span class="badge ${recCls}">${esc(researchVerdictLabel(rec))}</span>` : '<span class="text-muted">—</span>'}</td>
         <td>${e.confidence ? esc(e.confidence) : '<span class="text-muted">—</span>'}</td>
         <td class="text-end text-nowrap">${money(e.fair_value)} vs ${money(e.price_at_report)}${implied ? `<div class="small ${_scRetCls(e.implied_return_pct)}">${esc(implied)} implied</div>` : ''}</td>
@@ -6096,7 +6104,7 @@ async function loadResearchScorecard(force) {
     const symbol = symInput ? symInput.value.trim() : '';
     const help = document.getElementById('scorecardHelp');
     if (help) help.setAttribute('title', (window.METRIC_HELP || {}).researchScorecard || '');
-    body.innerHTML = '<div class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…</div>';
+    body.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
     try {
         const d = await window.apiClient.getResearchScorecard(symbol);
         body.innerHTML = scorecardHtml(d);
@@ -6121,8 +6129,9 @@ window.loadResearchScorecard = loadResearchScorecard;
 
 // ── Position caps (Rebalance page + Research workbench) ─────────────────────
 function capStatusBadge(status) {
-    const cls = { ok: 'bg-success', near: 'bg-warning text-dark', breached: 'bg-danger' }[status] || 'bg-secondary';
-    return `<span class="badge ${cls}">${esc(status || 'n/a')}</span>`;
+    const tone = { ok: 'good', near: 'warn', breached: 'bad' }[status] || '';
+    const label = { ok: 'OK', near: 'Near', breached: 'Breached' }[status] || (status ? sentenceCase(status) : 'n/a');
+    return pfmTag(label, tone);
 }
 window.capStatusBadge = capStatusBadge;
 
@@ -6144,7 +6153,7 @@ function capRowHtml(row) {
         `<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 me-1" data-cap-edit="${Number(row.id)}" title="Edit"><i class="bi bi-pencil"></i></button>` +
         `<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" data-cap-del="${Number(row.id)}" title="Delete"><i class="bi bi-trash"></i></button>`;
     return `<tr class="${implicit ? 'text-muted' : ''}">
-        <td><span class="badge bg-secondary me-1">${esc(row.scope || '')}</span><strong>${esc(row.key || '')}</strong>${label}</td>
+        <td>${pfmTag(sentenceCase(row.scope || ''))} <strong>${esc(row.key || '')}</strong>${label}</td>
         <td class="text-end">${esc(Fmt.num(row.current_pct, 1, 1))}%</td>
         <td class="text-end">${esc(Fmt.num(row.max_pct, 1, 1))}%</td>
         <td class="text-end ${headCls}">${Fmt.amt(esc(Fmt.money(row.headroom_eur, 'EUR', 0)))}<div class="small">${esc(_capPp(row.headroom_pct))}</div></td>
@@ -6314,7 +6323,7 @@ async function loadRebalanceAnalysis() {
     if (!tbody) return;
 
     loadCapsCard();
-    tbody.innerHTML = '<tr><td colspan="5" class="text-center"><div class="spinner-border spinner-border-sm me-2"></div>Loading…</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
     if (actionsEl) actionsEl.innerHTML = '';
 
     try {
@@ -6341,7 +6350,7 @@ async function loadRebalanceAnalysis() {
                 else if (a.drift_eur > 0.5) action = `<span class="text-danger">SELL ${fmtEur(Math.abs(a.drift_eur))}</span>`;
                 return `
                 <tr>
-                    <td><span class="badge bg-secondary me-1">${(a.asset_type || '').toUpperCase()}</span>${rebalanceTypeLabel(a.asset_type)}</td>
+                    <td><span class="pfm-swatch" style="background:${vizTypeColor(a.asset_type)}" aria-hidden="true"></span> ${esc(rebalanceTypeLabel(a.asset_type))}</td>
                     <td class="text-end">${(a.current_pct || 0).toFixed(1)}%</td>
                     <td class="text-end">${(a.target_pct || 0).toFixed(1)}%</td>
                     <td class="text-end ${driftClass}">${drift >= 0 ? '+' : ''}${drift.toFixed(1)}%</td>
@@ -6516,7 +6525,7 @@ function rebalanceSummaryChipsHtml(summary) {
     const driftClass = rebalanceDriftClass(driftPct);
     const tradeCount = summary.trade_count != null ? summary.trade_count : 0;
     const taxHelp = (window.METRIC_HELP && window.METRIC_HELP.rebalanceTaxDelta) || '';
-    const chip = (label, valueHtml, extraAttrs) => `<span class="badge bg-light text-dark border me-1 mb-1"${extraAttrs || ''}>${label}: ${valueHtml}</span>`;
+    const chip = (label, valueHtml, extraAttrs) => `<span class="${pfmTagClass('')} me-1 mb-1"${extraAttrs || ''}>${label}: ${valueHtml}</span>`;
     return '<div class="d-flex flex-wrap mb-2">'
         + chip('Drift after', `<strong class="${driftClass}">${Fmt.num(driftPct, 1, 1)}%</strong>`)
         + chip('Trades', `<strong>${tradeCount}</strong>`)
@@ -6535,12 +6544,11 @@ function rebalanceTradeRowHtml(trade) {
     trade = trade || {};
     const side = trade.side === 'SELL' ? 'SELL' : 'BUY';
     const sideClass = side === 'SELL' ? 'text-danger' : 'text-success';
-    const typeCode = esc(String(trade.asset_type || '').toUpperCase());
     const typeLabel = esc(rebalanceTypeLabel(trade.asset_type));
     return `
         <tr>
             <td>${esc(trade.symbol)}</td>
-            <td><span class="badge bg-secondary me-1">${typeCode}</span>${typeLabel}</td>
+            <td><span class="pfm-swatch" style="background:${vizTypeColor(trade.asset_type)}" aria-hidden="true"></span> ${typeLabel}</td>
             <td class="${sideClass} fw-semibold">${side}</td>
             <td class="text-end">${Fmt.num(trade.quantity, 0, 4)}</td>
             <td class="text-end">${rebalanceFmtEur(trade.price_eur)}</td>
@@ -6843,7 +6851,7 @@ window.openResearchModal = async function(symbol, name) {
     if (buyEl) buyEl.value = '';
     if (sellEl) sellEl.value = '';
     const body = document.getElementById('researchReportBody');
-    if (body) body.innerHTML = '<p class="text-muted text-center py-4 mb-0"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</p>';
+    if (body) body.innerHTML = '<p class="text-muted text-center py-4 mb-0"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</p>';
 
     new bootstrap.Modal(document.getElementById('researchModal')).show();
 
@@ -6871,7 +6879,7 @@ function setupResearchModal() {
             genBtn.disabled = true;
             genBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Analyzing…';
             const body = document.getElementById('researchReportBody');
-            if (body) body.innerHTML = '<p class="text-muted text-center py-4 mb-0"><span class="spinner-border spinner-border-sm me-2"></span>Running analysis (this can take ~10s)…</p>';
+            if (body) body.innerHTML = '<p class="text-muted text-center py-4 mb-0"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Running analysis (this can take ~10s)…</p>';
             try {
                 const report = await window.apiClient.generateResearchReport(_researchSymbol);
                 renderResearchReport(report);
@@ -7148,7 +7156,7 @@ function setupPortfolioHealth() {
         $('phSummaryText').textContent = data.summary || '';
 
         $('phRecommendations').innerHTML = (data.recommendations || []).map(r =>
-            `<li class="mb-1"><span class="badge bg-secondary me-1">${esc(r.category || '')}</span><strong>${esc(r.action || '')}</strong> — <span class="text-muted small">${esc(r.rationale || '')}</span></li>`
+            `<li class="mb-1">${pfmTag(sentenceCase(r.category || ''))} <strong>${esc(r.action || '')}</strong> — <span class="text-muted small">${esc(r.rationale || '')}</span></li>`
         ).join('');
 
         // Wire context chat button
@@ -7527,11 +7535,10 @@ function setupResearchPage() {
     function renderTransactions(txns, cur) {
         const tb = $('rsTxBody');
         if (!txns || !txns.length) { tb.innerHTML = '<tr><td colspan="5" class="text-center text-muted small">No transactions.</td></tr>'; return; }
-        const badge = { buy: 'bg-success', sell: 'bg-danger', dividend: 'bg-info', split: 'bg-warning text-dark' };
         tb.innerHTML = txns.map(t => `
             <tr>
                 <td>${Fmt.date(t.date)}</td>
-                <td><span class="badge ${badge[t.type] || 'bg-secondary'}">${t.type}</span></td>
+                <td>${txTypeTag(t.type)}</td>
                 <td class="text-end">${Fmt.num(t.quantity, 0, 4)}</td>
                 <td class="text-end">${money(t.price, t.currency || cur)}</td>
                 <td class="text-end">${money(t.total, t.currency || cur)}</td>
@@ -7592,14 +7599,14 @@ function setupResearchPage() {
             R = { symbol: sym, currency: d.currency, price: d.current_price, fundamentals: d.fundamentals || {}, llm: null, pos: d, held: d.held, targets: d.targets || null, onWatchlist: d.on_watchlist, watchBuyBelow: d.watch_buy_below };
             $('researchBody').style.display = '';
             $('researchReportBtn').style.display = '';
-            $('rsName').textContent = `${sym} — ${d.name || ''}`;
-            $('rsHeld').textContent = d.held ? 'held' : 'not held';
-            $('rsHeld').className = 'badge ms-1 ' + (d.held ? 'bg-success' : 'bg-secondary');
+            $('rsName').innerHTML = assetIdentityHtml(d.name, sym);
+            $('rsHeld').textContent = d.held ? 'Held' : 'Not held';
+            $('rsHeld').className = pfmTagClass('') + ' ms-1';
             // Watchlist badge (independent of holding)
             const watch = $('rsWatch');
             if (d.on_watchlist) {
                 watch.style.display = '';
-                watch.textContent = d.watch_buy_below != null ? `watchlist · buy < ${money(d.watch_buy_below, d.currency)}` : 'watchlist';
+                watch.textContent = d.watch_buy_below != null ? `Watchlist · buy < ${money(d.watch_buy_below, d.currency)}` : 'Watchlist';
             } else { watch.style.display = 'none'; }
             $('rsPrice').textContent = money(d.current_price, d.currency);
             $('rsAvgCost').textContent = d.avg_cost ? money(d.avg_cost, d.currency) : '—';
@@ -7693,12 +7700,11 @@ function setupResearchPage() {
         const matches = matchSuggestions(q);
         if (!matches.length) { hideSuggest(); return; }
         suggestBox.innerHTML = matches.map((s, i) => `
-            <button type="button" class="list-group-item list-group-item-action py-1 px-2" data-sym="${s.symbol}" data-idx="${i}">
-                <div class="d-flex justify-content-between align-items-center">
-                    <span><strong>${esc(s.symbol)}</strong>${s.currency ? ` <span class="badge bg-light text-secondary border ms-1">${s.currency}</span>` : ''}</span>
-                    <span class="badge ${s.source === 'watchlist' ? 'bg-info' : 'bg-secondary'} ms-2">${s.source}</span>
+            <button type="button" class="list-group-item list-group-item-action py-1 px-2" data-sym="${esc(s.symbol)}" data-idx="${i}">
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                    <span class="text-truncate" style="min-width:0;">${assetIdentityHtml(s.name, s.symbol, { trunc: true })}</span>
+                    <span class="text-nowrap">${s.currency ? pfmTag(s.currency) : ''} ${pfmTag(s.source === 'watchlist' ? 'Watchlist' : 'Held')}</span>
                 </div>
-                <div class="small text-muted text-truncate">${esc(s.name || '')}</div>
             </button>`).join('');
         suggestBox.querySelectorAll('[data-sym]').forEach(b => {
             b.addEventListener('mousedown', e => {
@@ -7864,8 +7870,8 @@ function setupResearchPage() {
             body.innerHTML = rows.map(r => {
                 const up = r.upside_pct;
                 const upCls = up == null ? 'text-muted' : up >= 0 ? 'text-success' : 'text-danger';
-                return `<tr style="cursor:pointer" data-sym="${r.symbol}">
-                    <td class="ps-3"><strong>${esc(r.symbol)}</strong>${r.name && r.name !== r.symbol ? `<div class="small text-muted">${esc(r.name)}</div>` : ''}</td>
+                return `<tr style="cursor:pointer" data-sym="${esc(r.symbol)}">
+                    <td class="ps-3">${assetIdentityHtml(r.name, r.symbol, { stack: true })}</td>
                     <td class="text-end">${money(r.current_price, '')}</td>
                     <td class="text-end">${money(r.fair_value, '')}</td>
                     <td class="text-end ${upCls}">${up == null ? '—' : anFmtPct(up)}</td>
@@ -9101,7 +9107,7 @@ async function openSpCategoryTransactionsModal(categoryName, days) {
     const bodyEl = document.getElementById('spCategoryTxModalBody');
     const linkEl = document.getElementById('spCategoryTxModalViewLink');
     if (titleEl) titleEl.textContent = `${spCategoryLabel(categoryName)} — transactions`;
-    if (bodyEl) bodyEl.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-2">Loading...</td></tr>';
+    if (bodyEl) bodyEl.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-2"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
 
     new bootstrap.Modal(document.getElementById('spCategoryTxModal')).show();
 
@@ -9256,7 +9262,43 @@ function _onCategoryFilterCheckboxChange() {
     _fetchAndRenderSpendingTable();
 }
 
+/**
+ * How many Spending filters narrow the table. `f` holds the raw values:
+ * q, account, from, to, minAbs (strings), sign (null|'negative'|'positive'),
+ * transfer and oneOff (select values, '' = all rows), categories (null = all
+ * categories, else the Set or array that is checked). Pure.
+ */
+function spendingActiveFilterCount(f) {
+    const v = f || {};
+    const set = x => x !== null && x !== undefined && String(x).trim() !== '';
+    let n = 0;
+    ['q', 'account', 'from', 'to', 'minAbs', 'sign', 'transfer', 'oneOff'].forEach(k => { if (set(v[k])) n += 1; });
+    if (v.categories != null) n += 1;
+    return n;
+}
+window.spendingActiveFilterCount = spendingActiveFilterCount;
+
+/** Text of the phone filter toggle: "Filters" or "Filters (2 active)". Pure. */
+function spendingFilterToggleLabel(n) {
+    return n > 0 ? `Filters (${n} active)` : 'Filters';
+}
+window.spendingFilterToggleLabel = spendingFilterToggleLabel;
+
+// Refresh the phone filter toggle from the controls' current values.
+function _updateSpFilterToggle() {
+    const label = document.getElementById('spFiltersLabel');
+    if (!label) return;
+    const val = id => (document.getElementById(id) || {}).value || '';
+    label.textContent = spendingFilterToggleLabel(spendingActiveFilterCount({
+        q: val('spSearch').trim(), account: val('spAccountFilter'),
+        from: val('spFromDate'), to: val('spToDate'), minAbs: val('spMinAbsAmount'),
+        sign: window._spAmountSign, transfer: val('spTransferFilter'),
+        oneOff: val('spOneOffFilter'), categories: window._spCategoryFilterSelected,
+    }));
+}
+
 async function _fetchAndRenderSpendingTable() {
+    _updateSpFilterToggle();
     const st = window._spTxState;
     const cats = _allSpendingCategories();
     _renderCategoryFilterOptions(cats);
@@ -10665,7 +10707,7 @@ function _spDupControl(rows, dupSelectId) {
     if (dupCount === 0) return '';
     return `
         <div class="alert alert-warning py-2 small d-flex flex-wrap align-items-center gap-2 mb-2">
-            <span><i class="bi bi-exclamation-triangle me-1"></i><strong>${dupCount}</strong> row(s) already exist (marked <span class="badge bg-warning text-dark">dup</span> below).</span>
+            <span><i class="bi bi-exclamation-triangle me-1"></i><strong>${dupCount}</strong> row(s) already exist (marked <span class="badge pfm-chip pfm-tag pfm-chip-warn">Duplicate</span> below).</span>
             <label class="ms-auto mb-0 d-flex align-items-center">On duplicates:
                 <select id="${dupSelectId}" class="form-select form-select-sm d-inline-block w-auto ms-1">
                     <option value="skip">Skip duplicates</option>
@@ -10720,7 +10762,7 @@ function _renderSpImportPreview(result, ids) {
                             <td>${esc(r.date)}</td>
                             <td>${esc(r.description)}</td>
                             <td class="text-end">${Fmt.money(r.amount, r.currency, 2)}</td>
-                            <td>${esc(spCategoryLabel(r.category))}${r.is_duplicate ? ' <span class="badge bg-warning text-dark">dup</span>' : ''}</td>
+                            <td>${esc(spCategoryLabel(r.category))}${r.is_duplicate ? ' <span class="badge pfm-chip pfm-tag pfm-chip-warn">Duplicate</span>' : ''}</td>
                         </tr>`).join('')}
                 </tbody>
             </table>
@@ -11201,9 +11243,13 @@ function _renderBgVariance() {
             const pace = paceMeta(line.pace);
             const fund = fundText(line.fund);
             const carried = line.carried_total;
+            const pctText = line.variance_pct === null || line.variance_pct === undefined ? '' : Fmt.num(line.variance_pct, 1, 1) + '%';
+            // Phone (.pfm-cardtable): the line cell is the left column; plan,
+            // actual and variance stack on the right with their own labels,
+            // and the % column folds into the variance cell.
             return `
             <tr>
-                <td>
+                <td class="pfm-m-c1 pfm-m-span3">
                     <div>${esc(_bgLabel(line.label))}
                         ${line.tier ? tierBadgeHtml(line.tier) : ''}
                         ${line.period === 'yearly' ? ` <span class="badge pfm-chip pfm-tag" title="${escapeForAttr((window.METRIC_HELP || {}).budgetYearly || '')}">Yearly</span>` : ''}
@@ -11216,16 +11262,16 @@ function _renderBgVariance() {
                     ${pace ? `<div class="small d-md-none" title="${escapeForAttr(pace.text)}"><span class="text-muted">This month:</span> <span class="badge ${pace.badge}">${esc(pace.label)}</span> <span class="text-muted">${esc(pace.short)}</span></div>` : ''}
                     ${_bgProgressBar(budgetLinePlan(line), line.actual_total, section.favourable_when_under)}
                 </td>
-                <td class="text-end">${_bgEur(line.planned_total)}${budgetPlanDiffers(line) ? `<div class="small text-muted" title="Variance is measured against this">available ${_bgEur(budgetLinePlan(line))}${carried ? ` (carried ${Fmt.money(carried, 'EUR', 0)})` : ''}</div>` : ''}</td>
-                <td class="text-end">${_bgEur(line.actual_total)}</td>
-                <td class="text-end">${_bgVarianceCell(line.variance_eur, line.favourable)}</td>
-                <td class="text-end text-muted small">${line.variance_pct === null || line.variance_pct === undefined ? '—' : Fmt.num(line.variance_pct, 1, 1) + '%'}</td>
+                <td class="text-end pfm-m-c2" data-m-label="Plan">${_bgEur(line.planned_total)}${budgetPlanDiffers(line) ? `<div class="small text-muted" title="Variance is measured against this">available ${_bgEur(budgetLinePlan(line))}${carried ? ` (carried ${Fmt.money(carried, 'EUR', 0)})` : ''}</div>` : ''}</td>
+                <td class="text-end pfm-m-c2" data-m-label="Actual">${_bgEur(line.actual_total)}</td>
+                <td class="text-end pfm-m-c2">${_bgVarianceCell(line.variance_eur, line.favourable)}${pctText ? `<span class="pfm-m-only small text-muted ms-1">${esc(pctText)}</span>` : ''}</td>
+                <td class="text-end text-muted small pfm-m-hide">${pctText ? esc(pctText) : '—'}</td>
                 <td class="text-end small d-none d-md-table-cell">${pace ? `<span class="badge ${pace.badge}" title="${escapeForAttr(pace.text)}">${esc(pace.label)}</span><div class="text-muted">&rarr; ${esc(pace.projected)}</div>${pace.months ? `<div class="text-muted">${esc(pace.months)}</div>` : ''}` : '<span class="text-muted">—</span>'}</td>
             </tr>`;
         }).join('');
 
         const suppressed = section.unbudgeted_suppressed ? `
-            <tr><td colspan="6" class="text-muted small">
+            <tr><td colspan="6" class="text-muted small pfm-m-full">
                 <i class="bi bi-info-circle me-1"></i>Deposits into your brokers aren't listed
                 separately here: this budget measures contributions from the bank side, and the
                 outflow plus the deposit it funds are the same money.
@@ -11235,11 +11281,11 @@ function _renderBgVariance() {
         // adds up — the whole point of showing them.
         const unbudgeted = section.unbudgeted.map(item => `
             <tr class="table-warning-subtle">
-                <td class="text-muted"><i class="bi bi-exclamation-circle me-1"></i>${esc(_bgLabel(item.label))} ${item.tier ? tierBadgeHtml(item.tier) : ''} <span class="badge pfm-chip pfm-tag">Not budgeted</span></td>
-                <td class="text-end text-muted">—</td>
-                <td class="text-end">${_bgEur(item.actual_total)}</td>
-                <td class="text-end text-muted">—</td>
-                <td class="text-end text-muted small">—</td>
+                <td class="text-muted pfm-m-c1"><i class="bi bi-exclamation-circle me-1"></i>${esc(_bgLabel(item.label))} ${item.tier ? tierBadgeHtml(item.tier) : ''} <span class="badge pfm-chip pfm-tag">Not budgeted</span></td>
+                <td class="text-end text-muted pfm-m-hide">—</td>
+                <td class="text-end pfm-m-c2" data-m-label="Actual">${_bgEur(item.actual_total)}</td>
+                <td class="text-end text-muted pfm-m-hide">—</td>
+                <td class="text-end text-muted small pfm-m-hide">—</td>
                 <td class="d-none d-md-table-cell"></td>
             </tr>`).join('');
 
@@ -11262,7 +11308,7 @@ function _renderBgVariance() {
             ${paceBanner}
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-sm mb-0 align-middle">
+                    <table class="table table-sm mb-0 align-middle pfm-cardtable pfm-m-c2-end bg-line-table" style="--pfm-m-cols: minmax(0, 1fr) auto;">
                         <thead><tr>
                             <th>Line</th>
                             <th class="text-end">Planned</th>
@@ -11302,7 +11348,7 @@ function _renderBgLines() {
         // comes from Deposit bookings, which the other types can't read.
         const brokerKeyed = line.line_type === 'investment' && /^\d+$/.test(String(line.ref_key));
         const typeCell = brokerKeyed
-            ? `<span class="badge text-bg-secondary">${esc(BG_TYPE_LABELS[line.line_type])}</span>
+            ? `${pfmTag(BG_TYPE_LABELS[line.line_type])}
                <div class="text-muted small">broker</div>`
             : `<select class="form-select form-select-sm bg-line-type" data-line-id="${line.id}" style="width:auto;"
                        title="Only Spending counts toward the spending total">
@@ -11562,7 +11608,7 @@ function _renderBgScenarios() {
             return `<tr${budget.id === window._bgSelectedId ? ' class="table-active"' : ''}>
                 <td>
                     <a href="#" onclick="selectBudget(${budget.id}); return false;">${esc(budget.name)}</a>
-                    ${budget.is_active ? '<span class="badge text-bg-success ms-1">active</span>' : ''}
+                    ${budget.is_active ? ` <span class="${pfmTagClass('')} ms-1">Active</span>` : ''}
                     ${budget.description ? `<div class="text-muted small">${esc(budget.description)}</div>` : ''}
                 </td>
                 <td class="text-end">${_bgEur(totals.income)}</td>
@@ -11925,7 +11971,7 @@ async function _bgLoadSeedProposals() {
             const m = seedProposalModel(p);
             const brokerKeyed = p.line_type === 'investment' && /^\d+$/.test(String(p.ref_key));
             const typeCell = brokerKeyed
-                ? `<span class="badge text-bg-secondary">${esc(BG_TYPE_LABELS[p.line_type])}</span>`
+                ? pfmTag(BG_TYPE_LABELS[p.line_type])
                 : `<select class="form-select form-select-sm bg-seed-type" data-index="${i}" style="width:auto;">
                     ${['spending', 'debt', 'investment', 'income']
                         .filter(t => (p.line_type === 'income') === (t === 'income'))
@@ -11944,7 +11990,7 @@ async function _bgLoadSeedProposals() {
                    </div>`
                 : '<span class="text-muted small">Monthly</span>';
             const reasonCell = m.hasSuggestion
-                ? `<div>${esc(m.reason)}</div><div><span class="badge text-bg-${m.period === 'yearly' ? 'warning' : 'light border'}">Suggested: ${esc(m.period)}${m.rollover ? ' + carry-over' : ''}</span> <span class="text-nowrap">${esc(m.suggestedAmountText)}</span></div>`
+                ? `<div>${esc(m.reason)}</div><div><span class="${pfmTagClass(m.period === 'yearly' ? 'warn' : '')}">Suggested: ${esc(m.period)}${m.rollover ? ' + carry-over' : ''}</span> <span class="text-nowrap">${esc(m.suggestedAmountText)}</span></div>`
                 : `${p.months_seen} month${p.months_seen === 1 ? '' : 's'} of activity`;
             const changeCell = m.changeLabel
                 ? `<div class="mt-1"><button type="button" class="btn btn-sm btn-outline-primary py-0 bg-seed-change" data-index="${i}">${esc(m.changeLabel)}${m.change === 'to_yearly' ? ' (' + esc(ccMoney(m.yearlyAmount)) + ' / year)' : ''}</button></div>`
@@ -11952,7 +11998,7 @@ async function _bgLoadSeedProposals() {
             const startAmount = m.period === 'yearly' ? m.yearlyAmount : p.monthly_amount;
             return `<tr>
                 <td class="bg-seed-pick"><input type="checkbox" class="form-check-input bg-seed-check" data-index="${i}" ${already ? '' : 'checked'}></td>
-                <td class="text-break bg-seed-label">${esc(_bgLabel(p.label))}${already ? ' <span class="badge text-bg-light">already budgeted</span>' : ''}</td>
+                <td class="text-break bg-seed-label">${esc(_bgLabel(p.label))}${already ? ` ${pfmTag('Already budgeted')}` : ''}</td>
                 <td data-label="Treat as">${typeCell}</td>
                 <td data-label="Period">${periodCell}</td>
                 <td class="text-end" data-label="Amount"><input type="number" step="0.01" min="0" class="form-control form-control-sm text-end bg-seed-amount" data-index="${i}" value="${escapeForAttr(String(startAmount))}" style="width:7rem;"></td>
@@ -13025,7 +13071,7 @@ async function loadSpCompare() {
     _ccFillMonthPicker();
     const month = (document.getElementById('spCmpMonth') || {}).value || '';
     const baseline = (document.getElementById('spCmpBaseline') || {}).value || '6';
-    body.innerHTML = '<div class="text-muted small">Loading…</div>';
+    body.innerHTML = '<div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
     try {
         window._spCmp.data = await window.apiClient.getSpendingCompare({
             month, baseline_months: baseline, group_by: window._spCmp.group,
@@ -13042,7 +13088,7 @@ async function loadSpAnomalies() {
     const body = document.getElementById('spAnomBody');
     const meta = document.getElementById('spAnomMeta');
     if (!body) return;
-    body.innerHTML = '<div class="card-body text-muted small">Loading…</div>';
+    body.innerHTML = '<div class="card-body text-muted small"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
     try {
         const [data, acks] = await Promise.all([
             window.apiClient.getSpendingAnomalies(60),
@@ -13353,7 +13399,7 @@ async function loadSpYear() {
         select.dataset.wired = '1';
         select.addEventListener('change', () => loadSpYear());
     }
-    body.innerHTML = '<div class="text-muted small">Loading…</div>';
+    body.innerHTML = '<div class="pfm-loading"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
     try {
         _renderSpYear(await window.apiClient.getSpendingYear(parseInt(select.value, 10)));
         if (window.initTooltips) window.initTooltips();
@@ -13490,7 +13536,7 @@ function _renderBgFcFreshness(fc) {
     }
     el.innerHTML = '<div class="small text-muted mb-1">Bank data</div>' + accounts.map(a => `
         <div class="d-flex flex-wrap justify-content-between small border-bottom py-1">
-            <span>${esc(a.name)} ${a.stale ? '<span class="badge text-bg-warning">stale</span>' : ''}</span>
+            <span>${esc(a.name)} ${a.stale ? pfmTag('Stale', 'warn') : ''}</span>
             <span class="text-muted">${esc(a.text)} &middot; balance ${esc(a.balance)}${a.balanceDate ? ' (' + esc(a.balanceDate) + ')' : ''}</span>
         </div>`).join('');
 }
@@ -13542,7 +13588,7 @@ function _renderBgFcBills(fc) {
     const model = forecastBillRows(fc, window._bgFc.showAllBills ? 0 : 15);
     body.innerHTML = model.rows.length ? model.rows.map(b => `<tr>
         <td class="ps-3">${esc(b.date)}</td>
-        <td>${esc(b.merchant)}${b.savings ? ' <span class="badge text-bg-light border">savings</span>' : ''}${b.account ? `<div class="small text-muted">${esc(b.account)}</div>` : ''}</td>
+        <td>${esc(b.merchant)}${b.savings ? ` ${pfmTag('Savings')}` : ''}${b.account ? `<div class="small text-muted">${esc(b.account)}</div>` : ''}</td>
         <td class="d-none d-sm-table-cell">${esc(b.cadence)}</td>
         <td class="text-end pe-3">${esc(b.amount)}</td>
     </tr>`).join('') : '<tr><td colspan="4" class="text-center text-muted py-3">No recurring charges are known yet.</td></tr>';
@@ -13678,7 +13724,7 @@ function _renderBgPlanned(fc) {
         <td class="text-break">${esc(r.description)}${r.notes ? `<div class="small text-muted">${esc(r.notes)}</div>` : ''}</td>
         <td class="d-none d-sm-table-cell">${esc(r.kindLabel)}</td>
         <td class="text-end text-nowrap ${r.amountClass}">${esc(r.amountText)}</td>
-        <td>${r.status ? `<span class="badge text-bg-${esc(r.status.tone)}">${esc(r.status.label)}</span>` : ''}</td>
+        <td>${r.status ? pfmTag(r.status.label, r.status.tone) : ''}</td>
         <td class="pe-3 text-end text-nowrap">
             ${r.done ? '' : `<button type="button" class="btn btn-sm btn-link p-0 me-2 bg-plan-done" data-id="${Number(r.id)}" title="Mark done (it is now in your statements)" aria-label="Mark done"><i class="bi bi-check2-circle"></i></button>`}
             <button type="button" class="btn btn-sm btn-link p-0 me-2 bg-plan-edit" data-id="${Number(r.id)}" title="Edit" aria-label="Edit"><i class="bi bi-pencil"></i></button>
@@ -14347,7 +14393,7 @@ function _renderMonthClose(state) {
             <div class="list-group-item d-flex flex-wrap align-items-start gap-2">
                 <i class="bi ${r.icon} ${r.cls}" role="img" aria-label="${esc(r.word)}"></i>
                 <div class="flex-grow-1" style="min-width:0;">
-                    <div class="fw-semibold small">${esc(r.label)}${r.count ? ` <span class="badge text-bg-light">${esc(r.count)}</span>` : ''}</div>
+                    <div class="fw-semibold small">${esc(r.label)}${r.count ? ` <span class="badge rounded-pill pfm-chip">${esc(r.count)}</span>` : ''}</div>
                     <div class="small text-muted text-break">${serverTextHtml(r.status === 'unknown' ? `${CC_NA}: ${r.detail}` : r.detail)}</div>
                 </div>
                 ${r.page ? `<a href="#" class="small text-nowrap" data-page="${esc(r.page)}">Open <i class="bi bi-arrow-right"></i></a>` : ''}
@@ -14971,7 +15017,7 @@ async function loadDashboardCashflow() {
         ? `<table class="table table-sm mb-0"><tbody>${m.bills.map(b => `
             <tr>
                 <td class="ps-0 text-nowrap text-muted">${esc(Fmt.date(b.date))}</td>
-                <td class="text-truncate" style="max-width:0;width:100%;">${esc(b.merchant)}${b.kind === 'savings' ? ' <span class="badge text-bg-secondary">savings</span>' : ''}</td>
+                <td class="text-truncate" style="max-width:0;width:100%;">${esc(b.merchant)}${b.kind === 'savings' ? ` ${pfmTag('Savings')}` : ''}</td>
                 <td class="text-end pe-0 text-nowrap">${Fmt.amt(esc(ccMoney(b.amount, 2)))}</td>
             </tr>`).join('')}</tbody></table>
             ${m.moreBills ? `<div class="small text-muted mt-1">and ${m.moreBills} more in the forecast</div>` : ''}`
@@ -15064,8 +15110,8 @@ async function loadDashboardUpcoming() {
             <td class="ps-0 text-nowrap ${e.overdue ? 'text-danger' : 'text-muted'}">${esc(Fmt.date(e.date))}</td>
             <td class="text-truncate" style="max-width:0;width:100%;">
                 <i class="bi ${DASH_UPCOMING_ICONS[e.type] || 'bi-dot'} text-muted me-1"></i>${esc(e.label)}
-                ${e.overdue ? '<span class="badge text-bg-danger">overdue</span>' : ''}
-                ${e.tag ? `<span class="badge text-bg-secondary">${esc(e.tag)}</span>` : ''}
+                ${e.overdue ? pfmTag('Overdue', 'bad') : ''}
+                ${e.tag ? pfmTag(sentenceCase(e.tag)) : ''}
             </td>
             <td class="text-end pe-0 text-nowrap ${e.amount !== null && e.amount > 0 ? 'text-success' : ''}">${e.amount === null ? '' : Fmt.amt(esc(ccSignedMoney(e.amount, 2)))}</td>
         </tr>`).join('');
@@ -15104,10 +15150,10 @@ function dashMonthCloseModel(mc) {
 window.dashMonthCloseModel = dashMonthCloseModel;
 
 const DASH_MC_STATE = {
-    closed: ['text-bg-success', 'closed'],
-    closed_stale: ['text-bg-warning', 'closed, changed since'],
-    ready: ['text-bg-primary', 'ready to close'],
-    open: ['text-bg-secondary', 'not closed'],
+    closed: [pfmTagClass('good'), 'Closed'],
+    closed_stale: [pfmTagClass('warn'), 'Closed, changed since'],
+    ready: [pfmTagClass(''), 'Ready to close'],
+    open: [pfmTagClass(''), 'Not closed'],
 };
 
 async function loadDashboardMonthClose() {
@@ -15132,7 +15178,7 @@ async function loadDashboardMonthClose() {
         <div class="row g-3">
             <div class="col-12 col-lg-7">
                 <div class="mb-2"><span class="fw-semibold">${esc(m.month ? monthKeyLabel(m.month) : '')}</span>
-                    <span class="badge ${badgeCls} ms-1">${esc(badgeText)}</span>
+                    <span class="${badgeCls} ms-1">${esc(badgeText)}</span>
                     ${m.openCount ? `<span class="small text-muted ms-1">${m.openCount} of ${m.total} checks need a look</span>` : ''}</div>
                 ${checks}
             </div>
@@ -15303,7 +15349,7 @@ async function loadDashboardMovers() {
             <div class="small text-muted mb-1">${esc(title)}</div>
             ${list.length ? `<table class="table table-sm mb-0"><tbody>${list.map(r => `
                 <tr>
-                    <td class="ps-0 text-truncate" style="max-width:0;width:100%;" title="${esc(r.name)}"><span class="fw-semibold">${esc(r.symbol)}</span> <span class="small text-muted">${esc(r.name)}</span></td>
+                    <td class="ps-0 text-truncate" style="max-width:0;width:100%;">${assetIdentityHtml(r.name, r.symbol, { trunc: true })}</td>
                     <td class="text-end text-nowrap ${cls}">${esc((r.pct > 0 ? '+' : '') + Fmt.num(r.pct, 2, 2))}%</td>
                     <td class="text-end pe-0 text-nowrap ${cls}">${Fmt.amt(esc(ccSignedMoney(r.eur)))}</td>
                 </tr>`).join('')}</tbody></table>` : '<div class="small text-muted">None.</div>'}
@@ -15486,6 +15532,14 @@ function pfmKeyLabel(keys, isMac) {
 }
 window.pfmKeyLabel = pfmKeyLabel;
 
+// An asset type as the charts name it ('ETF', 'Mutual fund'); a type the
+// charts do not know is shown in sentence case, never as the raw code.
+function _paletteTypeLabel(type) {
+    const raw = String(type || '').replace(/_/g, ' ');
+    const label = vizTypeLabel(type);
+    return label === raw ? sentenceCase(raw) : label;
+}
+
 // All palette items: pages, actions and (once loaded) assets.
 function pfmPaletteItems(pages, actions, assets) {
     const pageItems = (pages || []).map(p => ({
@@ -15500,7 +15554,8 @@ function pfmPaletteItems(pages, actions, assets) {
         .filter(a => a && a.symbol && a.is_active !== false)
         .map(a => ({
             id: 'asset:' + a.symbol, kind: 'asset', title: a.name || a.symbol,
-            sub: `${a.symbol}${a.asset_type ? ' · ' + String(a.asset_type).replace(/_/g, ' ') : ''}`,
+            // Name as the title; ticker or ISIN and the type's display label muted.
+            sub: `${a.symbol}${a.asset_type ? ' · ' + _paletteTypeLabel(a.asset_type) : ''}`,
             icon: 'bi-search', keys: null, extra: `${a.symbol} ${a.ticker || ''}`, symbol: a.symbol,
         }));
     return pageItems.concat(actionItems, assetItems);

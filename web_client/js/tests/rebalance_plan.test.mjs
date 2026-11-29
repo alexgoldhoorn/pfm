@@ -150,10 +150,11 @@ test("rebalanceTradeRowHtml escapes an attacker-controlled asset_type", () => {
     });
     assert.ok(!row.includes('<b>evil</b>'));
     assert.ok(!row.includes('<B>EVIL</B>'));
-    // Badge text is uppercased before escaping, the friendly label is not —
-    // both escaped forms must be present, neither raw tag ever should be.
-    assert.ok(row.includes('&lt;B&gt;EVIL&lt;/B&gt;'));
+    // The type shows as a swatch plus its label (no uppercase code badge);
+    // the label is escaped and the swatch falls back to the "other" colour.
     assert.ok(row.includes('&lt;b&gt;evil&lt;/b&gt;'));
+    assert.ok(row.includes('var(--viz-other)'));
+    assert.ok(!/badge bg-/.test(row));
 });
 
 test("rebalanceTradeRowHtml: BUY trade's null gain/tax renders as '—', not 'null'/'NaN'", () => {

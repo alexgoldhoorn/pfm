@@ -48,7 +48,7 @@ test("a surplus is shown as a surplus", () => {
     const html = win.retirementVerdictHtml(ready());
     assert.match(html, /On track/);
     assert.match(html, /surplus of/);
-    assert.match(html, /text-bg-success/);
+    assert.match(html, /pfm-chip-good/);
     assert.match(html, /Pessimistic: lasts until 88/);
 });
 
@@ -60,7 +60,7 @@ test("a gap shows short by and the saving needed", () => {
     });
     const html = win.retirementVerdictHtml(r);
     assert.match(html, /Short/);
-    assert.match(html, /text-bg-warning/);
+    assert.match(html, /pfm-chip-warn/);
     assert.match(html, /short by/);
     assert.match(html, /save/);
     assert.match(html, /lasts until age 85/);
@@ -86,7 +86,7 @@ test("null extra saving says it is not reachable", () => {
     });
     const html = win.retirementVerdictHtml(r);
     assert.match(html, /At risk/);
-    assert.match(html, /text-bg-danger/);
+    assert.match(html, /pfm-chip-bad/);
     assert.match(html, /not reachable by saving alone/);
 });
 

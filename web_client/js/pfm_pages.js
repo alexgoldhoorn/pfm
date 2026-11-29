@@ -83,7 +83,7 @@ async function setupDashTopControls() {
         .filter(h => parseFloat(h.quantity || 0) > 0)
         .map(h => h.asset_type || 'other'))].sort();
     elType.innerHTML = '<option value="all">All</option>' +
-        types.map(t => `<option value="${esc(t)}">${esc(t.toUpperCase())}</option>`).join('');
+        types.map(t => `<option value="${esc(t)}">${esc(vizTypeLabel(t))}</option>`).join('');
 
     // Broker options from portfolios (fetch once — the select keeps its options
     // across dashboard re-visits since the page div is never destroyed).
@@ -134,7 +134,7 @@ function createPageManager() {
 
         loadAssetsPage: async function() {
             const tableBody = document.querySelector('#assetsPage tbody');
-            if (tableBody) tableBody.innerHTML = '<tr><td colspan="13" class="text-center"><div class="spinner-border spinner-border-sm me-2"></div>Loading…</td></tr>';
+            if (tableBody) tableBody.innerHTML = '<tr><td colspan="13" class="text-center"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
             // Force the "held anywhere" set to be recomputed on every full
             // page load (nav or refresh) — otherwise, once cached with a
             // specific portfolio filter selected, it never sees holdings
@@ -305,7 +305,7 @@ function createPageManager() {
                         <td class="text-end pfm-m-hide">${row.owned ? money(row.avg_price, row.currency) : dash}</td>
                         <td class="text-end pfm-m-hide">
                             ${row.current_price > 0 ? money(row.current_price, row.currency) : dash}
-                            ${row.auto_price === false ? '<span class="badge bg-secondary ms-1" title="Manual price — the daily cron will not overwrite it">manual</span>' : ''}
+                            ${row.auto_price === false ? `<span class="${pfmTagClass('')} ms-1" title="Manual price — the daily cron will not overwrite it">Manual</span>` : ''}
                             <button class="btn btn-sm btn-link p-0 ms-1 align-baseline" title="Set a manual price" onclick="setAssetPrice(${row.id}, ${symArg}, ${esc(JSON.stringify(row.currency || ''))})"><i class="bi bi-pencil-square"></i></button>
                         </td>
                         <td class="text-end fw-bold pfm-m-c2">${row.owned ? money(row.total_value, row.currency) : dash}</td>
@@ -545,16 +545,11 @@ function createPageManager() {
                     tableBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted ps-3 py-3">No transactions yet.</td></tr>';
                 } else {
                     tableBody.innerHTML = transactions.slice(0, 10).map(tx => {
-                        const typeCls = tx.transaction_type === 'buy' ? 'success' : tx.transaction_type === 'sell' ? 'danger' : 'secondary';
-                        const txName = esc(tx.name || tx.symbol || '');
                         return `
                             <tr>
                                 <td class="ps-3">${Fmt.date(tx.transaction_date)}</td>
-                                <td style="max-width:200px;">
-                                    <div class="fw-semibold text-truncate" title="${txName}">${txName}</div>
-                                    <div class="small text-muted">${esc(tx.symbol || '')}</div>
-                                </td>
-                                <td><span class="badge bg-${typeCls}">${(tx.transaction_type || '').toUpperCase()}</span></td>
+                                <td style="max-width:200px;">${assetIdentityHtml(tx.name, tx.symbol, { stack: true, trunc: true })}</td>
+                                <td>${txTypeTag(tx.transaction_type)}</td>
                                 <td class="text-end d-none d-md-table-cell">${parseFloat(tx.quantity || 0).toLocaleString(Fmt.loc(), { maximumFractionDigits: 4 })}</td>
                                 <td class="text-end d-none d-md-table-cell">${fmtPrice(tx.price, tx.currency)}</td>
                                 <td class="text-end pe-3 text-nowrap">${Fmt.amt(fmtPrice(tx.total_amount, tx.currency))}</td>
@@ -589,7 +584,7 @@ function createPageManager() {
             const tableBody = document.querySelector('#transactionsPage tbody');
             if (!tableBody) return;
 
-            tableBody.innerHTML = '<tr><td colspan="10" class="text-center"><div class="spinner-border spinner-border-sm me-2"></div>Loading...</td></tr>';
+            tableBody.innerHTML = '<tr><td colspan="10" class="text-center"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
 
             // Populate portfolio filter dropdown (once)
             const portfolioFilter = document.getElementById('txPortfolioFilter');
@@ -641,8 +636,8 @@ function createPageManager() {
                         <tr>
                             <td>${Fmt.date(tx.transaction_date)}</td>
                             <td><small>${esc(tx.portfolio_name || '')}</small></td>
-                            <td><strong>${esc(tx.symbol || '')}</strong> ${assetLinks(tx.symbol)}<br><small class="text-muted">${esc(tx.name || '')}</small></td>
-                            <td><span class="badge bg-${tx.transaction_type === 'buy' ? 'success' : tx.transaction_type === 'sell' ? 'danger' : 'secondary'}">${(tx.transaction_type || '').toUpperCase()}</span></td>
+                            <td>${assetIdentityHtml(tx.name, tx.symbol)} ${assetLinks(tx.symbol)}</td>
+                            <td>${txTypeTag(tx.transaction_type)}</td>
                             <td class="text-end">${parseFloat(tx.quantity || 0).toLocaleString(Fmt.loc(), {maximumFractionDigits: 6})}</td>
                             <td class="text-end">${fmtPrice(tx.price, tx.currency)}</td>
                             <td>${tx.currency || ''}</td>
@@ -685,7 +680,7 @@ function createPageManager() {
                             <td>${Fmt.date(b.date)}</td>
                             <td><small>${esc(b.portfolio_name || '')}</small></td>
                             <td><i class="bi bi-cash-coin me-1 text-muted"></i><span class="text-muted">Cash ${isDep ? 'in' : 'out'} (broker)</span></td>
-                            <td><span class="badge ${isDep ? 'bg-info text-dark' : 'bg-warning text-dark'}">${b.action.toUpperCase()}</span></td>
+                            <td>${pfmTag(sentenceCase(b.action))}</td>
                             <td class="text-end">—</td>
                             <td class="text-end">—</td>
                             <td>${b.currency || ''}</td>
@@ -811,7 +806,7 @@ function createPageManager() {
             const tableBody = document.querySelector('#portfoliosTable tbody');
             const footer = document.getElementById('portfoliosFooter');
             if (!tableBody) return;
-            tableBody.innerHTML = '<tr><td colspan="7" class="text-center"><div class="spinner-border spinner-border-sm me-2"></div>Loading…</td></tr>';
+            tableBody.innerHTML = '<tr><td colspan="7" class="text-center"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
             if (footer) footer.innerHTML = '';
             try {
                 // Portfolios list + per-portfolio EUR values (best-effort; values may be slow)
@@ -865,7 +860,7 @@ function createPageManager() {
                             : `${v ? eur(v.value_eur) : '<span class="text-muted">—</span>'}${v && Math.abs(v.cash_eur || 0) >= 1 ? `<div class="small text-muted" title="Cash balance (deposits − withdrawals + sells − buys + dividends)"><i class="bi bi-cash-coin me-1"></i>${eur(v.cash_eur)} cash</div>` : ''}`;
                         return `
                         <tr>
-                            <td class="ps-3"><strong>${esc(p.name)}</strong>${p.is_managed ? ' <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1" title="Managed by the broker: no price signals">managed</span>' : ''}${site}</td>
+                            <td class="ps-3"><strong>${esc(p.name)}</strong>${p.is_managed ? ` <span class="${pfmTagClass('')} ms-1" title="Managed by the broker: no price signals">Managed</span>` : ''}${site}</td>
                             <td>${p.base_currency || ''}</td>
                             <td class="text-end">${valueCell}</td>
                             ${pnlCell(v)}

@@ -368,8 +368,8 @@ the body colour.
 
 Recorded here because the code has them; none is a rule.
 
-- Stock saturated badges are still used for some statuses (see Chips and
-  tags, "left to convert").
+- Stock saturated badges remain only in the Analytics Tax and Risk tabs and
+  the Wealth Simulator (see Chips and tags, "left to convert").
 - The chat panel keeps its own `--chat-*` surface greys instead of
   Bootstrap's tertiary and secondary backgrounds.
 
@@ -609,18 +609,38 @@ pairs separated by dashed hairlines, then collapsible lists capped at 220px.
   good, bad or a caution, and always with the word in sentence case. A
   saturated `bg-*` / `text-bg-*` badge is not used for status. An asset type
   is a tier-style tag: its chart colour as a dot plus `vizTypeLabel()`.
+- **Helpers:** `pfmTag(text, tone)` / `pfmTagClass(tone)` build a tag
+  (tone `good`, `bad`, `warn`, or Bootstrap's `success`, `danger`, `warning`;
+  anything else is neutral); `sentenceCase()` turns a code into a label;
+  `txTypeTag()` shows a transaction type as a neutral tag ("Buy", "Interest"):
+  buying is not good and selling is not bad.
 - **Converted:** Action Items severity (High, Medium, Low; page, Dashboard
   card and "This week"), research verdicts (Buy, Hold, Sell in the scorecard,
   the research report and the verdict panel), goal statuses, Wealth
   Simulator tracking status and mortgage payoff, the watchlist asset type and
-  "Buy zone".
-- **Left to convert** (stock badges still in the code): Dashboard price
-  signal and alert sections (DATA, WATCH, Buy/Sell, "stale prices"),
-  import-preview "dup" and booking-action badges, decision action, status and
-  outcome badges, caps, scorecard hit/miss, tax-loss candidates
-  ("harvestable", "2-month rule"), Google Sheets "Configured", month-close
-  states, rebalance type codes, the What's New page category badges, and the
-  Research card's held/watch badges.
+  "Buy zone"; then (UX round 4) the Dashboard price signals and the "Prices …"
+  freshness pill, import "Duplicate" and booking-action tags, transaction
+  types, decision action, status and outcome, caps, scorecard hit, miss and
+  target, Google Sheets "Configured", month-close states, rebalance type codes
+  (now a swatch and the type label), the What's New categories, Research
+  held, watchlist, currency and source, balance-sheet sources, cash-flow
+  categories, loan "History", "Next" and "OK", "Overdue", retirement
+  verdicts, the next-euro buffer status, Diagnostics statuses and counts, and
+  budget type and suggestion tags.
+- **Left to convert** (stock badges still in the code, owned by other work):
+  the Analytics Tax tab (tax-loss candidates "harvestable", "2-month rule",
+  realised-lot currency), the Analytics Risk tab (concentration level, fund
+  overlap kind) and the Wealth Simulator (scenario count, total liquid,
+  off-chart goal chips).
+
+### Asset identity
+
+An asset in a list, table or signal shows its **name first**, in weight 600
+and the body colour, with the ticker or ISIN after it in muted 0.8em
+(`assetIdentityHtml(name, symbol)`; `stack` puts the identifier on its own
+line, `trunc` keeps one line and truncates the identifier before the name).
+An asset with no name shows its identifier as the primary text. Identifiers
+are never the bold part.
 
 ### Tables and phone card rows (signature)
 
@@ -631,8 +651,15 @@ pairs separated by dashed hairlines, then collapsible lists capped at 220px.
   turns each row into a grid card (padding 0.6rem by 0.75rem, hairline below).
   The table sets its column template; each cell says which column it belongs
   to, or hides, and dense flow packs each column top-down. Secondary text in a
-  card is 0.8rem muted. Used by Assets (two columns) and Spending transactions
-  (three).
+  card is 0.8rem muted. Used by Assets (two columns), Spending transactions
+  (three), the Net Worth balance sheet (three) and the Budget line tables
+  (two).
+- **Phone group and total rows:** a group header or total in a card table is
+  one full-width line, name left and figure right, tinted edge to edge
+  (`pfm-m-sum`). A cell may print its own muted label before the figure
+  ("Plan", "Actual") when the header is gone.
+- **Long filter sets on phones** fold behind a "Filters (n active)" toggle so
+  the first screen shows rows; on a desktop they stay open (Spending).
 - **Tables of inputs** (budget suggestions) become labelled cards the same way,
   each cell showing its own label.
 - **Contextual rows** (warning, danger, success, info, primary, secondary) are
@@ -719,9 +746,12 @@ edge, avatars are hidden and the composer is one row. The chat has its own
 
 ### States
 
-- **Loading:** a small Bootstrap spinner with "Loading…" in muted, centred
-  text inside the card or table that is waiting. No skeletons. The page fades
-  in over 0.3s.
+- **Loading:** a small Bootstrap spinner (`aria-hidden`) before "Loading
+  <thing>…" in muted text inside the card or table that is waiting
+  (`.pfm-loading` for a plain line). A row that arrives late above other
+  content reserves its final height with static skeleton tiles (the Dashboard
+  Progress and Risk rows); nothing else uses skeletons. The page fades in over
+  0.3s.
 - **Empty:** one muted, centred sentence in the card or table body that says
   what is missing and, where there is one, what to do ("No balance imported
   yet", "Not enough history yet"). Blocks with nothing to say hide themselves.

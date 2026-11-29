@@ -1651,3 +1651,91 @@ body.pfm-cmdk-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
     .pfm-cmdk { animation: none; }
 }
+
+/* ==========================================================================
+   UX round 4: phone tables, asset identity, loaders (2026-11-29).
+   ========================================================================== */
+
+/* Asset identity (assetIdentityHtml): the name first in weight 600, the
+   ticker or ISIN muted after it. .pfm-asset-stack puts the identifier on its
+   own line; .pfm-asset-trunc keeps one line and lets the identifier give way
+   before the name does. */
+.pfm-asset { display: inline; min-width: 0; }
+.pfm-asset-name { font-weight: 600; color: var(--bs-body-color); }
+.pfm-asset-id {
+    margin-left: .4em; font-size: .8em; font-weight: 400;
+    color: var(--bs-secondary-color); font-variant-numeric: tabular-nums;
+}
+.pfm-asset-stack { display: block; }
+.pfm-asset-stack .pfm-asset-name { display: block; }
+.pfm-asset-stack .pfm-asset-id { display: block; margin-left: 0; }
+.pfm-asset-trunc {
+    display: inline-flex; align-items: baseline; max-width: 100%; vertical-align: bottom;
+}
+.pfm-asset-trunc.pfm-asset-stack { display: flex; flex-direction: column; align-items: stretch; }
+.pfm-asset-trunc .pfm-asset-name,
+.pfm-asset-trunc .pfm-asset-id { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pfm-asset-trunc .pfm-asset-name { flex: 0 1 auto; }
+.pfm-asset-trunc .pfm-asset-id { flex: 0 1000 auto; }
+
+/* One loader: a small spinner and "Loading <thing>…" in muted text, inside
+   the card or table that is waiting. */
+.pfm-loading {
+    display: flex; align-items: center; min-height: 1.5rem;
+    font-size: .875rem; color: var(--bs-secondary-color);
+}
+.pfm-loading .spinner-border { flex: 0 0 auto; }
+/* Skeleton tiles: the Dashboard Progress and Risk rows reserve their final
+   height while the numbers load. Static (no shimmer), so nothing to stop
+   under reduced motion. */
+.pfm-skel {
+    display: inline-block; height: .8em; border-radius: 4px; vertical-align: middle;
+    background: var(--bs-secondary-bg);
+}
+.pfm-metric-skel .pfm-metric-rating::before { content: none; }
+.pfm-metric-skel .pfm-metric-label .pfm-skel,
+.pfm-metric-skel .pfm-metric-rating .pfm-skel,
+.pfm-metric-skel .pfm-metric-sub .pfm-skel { height: .65em; }
+/* Two tiles a row: the real sublines wrap to two lines, so the skeleton's does. */
+@media (max-width: 767.98px) {
+    .pfm-metric-skel .pfm-metric-sub { min-height: 3em; }
+}
+
+/* Card-table helpers shown or hidden by width: .pfm-m-only appears only in a
+   phone card row (the Budget % folded into the variance cell). */
+.pfm-m-only { display: none; }
+
+@media (max-width: 575.98px) {
+    /* Card rows paint their own fill (contextual tints included) across the
+       row's padding; the cells stay transparent so a tint is not doubled. */
+    .pfm-cardtable :is(tbody, tfoot) tr { background-color: var(--bs-table-bg); }
+    .pfm-cardtable.table :is(tbody, tfoot) tr > * { background-color: transparent; }
+    .pfm-cardtable.pfm-m-center tbody tr { align-items: center; }
+    .pfm-cardtable.pfm-m-c2-end .pfm-m-c2 { text-align: right; }
+    .pfm-cardtable .pfm-m-span3 { grid-row: span 3; }
+    .pfm-cardtable .pfm-m-only { display: inline; }
+    .pfm-cardtable td.pfm-m-full { text-align: left; }
+    /* A cell's own label before its figure ("Plan", "Actual"). */
+    .pfm-cardtable [data-m-label]::before {
+        content: attr(data-m-label) " "; font-size: .75rem; font-weight: 400;
+        color: var(--bs-secondary-color);
+    }
+    /* Group headers and totals: one full-width row, name left, figure right. */
+    .pfm-cardtable tfoot tr {
+        display: grid; grid-template-columns: var(--pfm-m-cols, minmax(0, 1fr) auto);
+        column-gap: .75rem; padding: .6rem .75rem; border-bottom: 1px solid var(--bs-border-color);
+    }
+    .pfm-cardtable tfoot td, .pfm-cardtable tfoot th { display: block; padding: 0; border: 0; min-width: 0; }
+    .pfm-cardtable tr.pfm-m-sum { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
+    .pfm-cardtable tr.pfm-m-sum > * { display: block; padding: 0 !important; border: 0; text-align: left; }
+    .pfm-cardtable tr.pfm-m-sum > .pfm-m-c1 { grid-column: 1; }
+    .pfm-cardtable tr.pfm-m-sum > .pfm-m-c2 { grid-column: 2; text-align: right; }
+    .pfm-cardtable tr.pfm-m-sum > .pfm-m-full { grid-column: 1 / -1; }
+    .pfm-cardtable tr.pfm-m-sum > .pfm-m-hide { display: none; }
+    .pfm-cardtable tbody tr.pfm-m-sum > [colspan] { grid-column: 1; text-align: left; padding: 0; }
+    .pfm-cardtable tbody tr.pfm-m-sum > [colspan].pfm-m-full { grid-column: 1 / -1; }
+    .pfm-cardtable tbody th { display: block; padding: 0; border: 0; min-width: 0; }
+    /* Net Worth balance sheet: the edit button sits right of the amount. */
+    #nwBalanceSheetTable .pfm-m-c2 { text-align: right; }
+    #nwBalanceSheetTable .pfm-m-c3 .btn { margin: 0; }
+}

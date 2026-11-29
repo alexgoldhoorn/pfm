@@ -40,7 +40,7 @@ async function loadNetworthPage() {
     loadRetirementCard();
     if (window.loadNetworthHistory) window.loadNetworthHistory();
     const body = $('nwItemsBody');
-    if (body) body.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</td></tr>';
+    if (body) body.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
     try {
         const d = await window.apiClient.getNetworth();
         _renderBankAccounts(d.bank_accounts || []);
@@ -52,7 +52,7 @@ async function loadNetworthPage() {
             body.innerHTML = items.map(it => `
                 <tr>
                     <td class="ps-3"><strong>${escapeForAttr(it.name)}</strong>${it.notes ? `<br><small class="text-muted">${escapeForAttr(it.notes)}</small>` : ''}${_updatedLine(it)}</td>
-                    <td><span class="badge ${it.is_liability ? 'bg-danger' : 'bg-secondary'}">${NW_CATEGORY_LABELS[it.category] || it.category}</span></td>
+                    <td>${pfmTag(NW_CATEGORY_LABELS[it.category] || sentenceCase(it.category))}</td>
                     <td class="text-end" id="nwAmtCell${it.id}" data-amount="${it.amount}" data-currency="${escapeForAttr(it.currency || 'EUR')}">
                         <span class="nw-amt-display" style="cursor:pointer;" title="Click to update balance" onclick="window.editManualAssetAmount(${it.id})">${Fmt.money(it.amount, it.currency, 2)} <i class="bi bi-pencil-square text-muted" style="font-size:0.75em;"></i></span>
                     </td>
@@ -554,22 +554,26 @@ function renderBalanceSheetRows(sheet) {
     }
     const money = v => Fmt.money(v, 'EUR', 0);
     return groups.map(g => {
-        const head = `<tr class="table-light"><th class="ps-3" colspan="3">${esc(g.label)}</th><th class="text-end">${money(g.total_eur)}</th><th></th></tr>`;
+        // Group header: on a phone (.pfm-cardtable) a full-width row, name left
+        // and total right, tinted edge to edge.
+        const head = `<tr class="table-light pfm-m-sum"><th class="ps-3 pfm-m-c1" colspan="3">${esc(g.label)}</th><th class="text-end pfm-m-c2 text-nowrap">${money(g.total_eur)}</th><th class="pfm-m-hide"></th></tr>`;
         const body = (g.lines || []).map(l => {
             const src = NW_SOURCE_LABELS[l.source] || l.source;
-            const asOf = l.as_of ? `as of ${esc(Fmt.date(l.as_of))}` : '';
+            const asOf = l.as_of ? `<span class="text-nowrap">as of ${esc(Fmt.date(l.as_of))}</span>` : '';
             const warn = l.stale ? '<i class="bi bi-exclamation-triangle text-warning me-1"></i>' : '';
             const amount = l.amount_eur == null
                 ? '<span class="text-muted">n/a</span>'
                 : money(l.amount_eur);
             const notIn = l.in_total === false ? ' <small class="text-muted">not in total</small>' : '';
             const titleAttr = l.stale && l.note ? ` title="${escapeForAttr(l.note)}"` : '';
+            // Phone card: name with source and date under it, EUR right, then
+            // the edit control; source and as-of columns show from md.
             return `<tr class="${l.stale ? 'table-warning' : ''}"${titleAttr}>
-                <td class="ps-3">${esc(l.label)}${notIn}<div class="d-md-none small text-muted">${esc(src)}${asOf ? ' · ' + warn + asOf : ''}</div></td>
-                <td class="d-none d-md-table-cell"><span class="badge bg-secondary">${esc(src)}</span></td>
+                <td class="ps-3 pfm-m-c1">${esc(l.label)}${notIn}<div class="d-md-none small text-muted">${esc(src)}${asOf ? ' · ' + warn + asOf : ''}</div></td>
+                <td class="d-none d-md-table-cell">${pfmTag(src)}</td>
                 <td class="d-none d-md-table-cell small">${warn}${asOf}</td>
-                <td class="text-end">${amount}</td>
-                <td class="pe-3 text-end">${_balanceSheetEditControl(l.edit)}</td>
+                <td class="text-end text-nowrap pfm-m-c2">${amount}</td>
+                <td class="pe-3 text-end pfm-m-c3">${_balanceSheetEditControl(l.edit)}</td>
             </tr>`;
         }).join('');
         return head + body;
@@ -581,13 +585,13 @@ window.renderBalanceSheetRows = renderBalanceSheetRows;
 function renderBalanceSheetTotals(t) {
     t = t || {};
     const money = v => Fmt.money(v || 0, 'EUR', 0);
-    const row = (label, v, cls) => `<tr class="${cls || ''}"><td class="ps-3" colspan="3">${label}</td><td class="text-end">${money(v)}</td><td></td></tr>`;
+    const row = (label, v, cls) => `<tr class="pfm-m-sum ${cls || ''}"><td class="ps-3 pfm-m-c1" colspan="3">${label}</td><td class="text-end text-nowrap pfm-m-c2">${money(v)}</td><td class="pfm-m-hide"></td></tr>`;
     const help = (k, text) => `${text} <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" title="${escapeForAttr((window.METRIC_HELP || {})[k] || '')}"></i>`;
     return row('Total assets', t.assets_eur)
         + row('Total liabilities', -(t.liabilities_eur || 0))
         + row('<strong>Net worth</strong>', t.net_worth_eur, 'table-primary fw-bold')
         + row(help('nw_financial_assets', 'Financial assets (excl. property)'), t.financial_assets_eur)
-        + (t.stale_lines ? `<tr><td class="ps-3 small" colspan="5">${help('nw_stale', `<i class="bi bi-exclamation-triangle text-warning me-1"></i>${Number(t.stale_lines)} stale line(s)`)}</td></tr>` : '');
+        + (t.stale_lines ? `<tr class="pfm-m-sum"><td class="ps-3 small pfm-m-full" colspan="5">${help('nw_stale', `<i class="bi bi-exclamation-triangle text-warning me-1"></i>${Number(t.stale_lines)} stale line(s)`)}</td></tr>` : '');
 }
 window.renderBalanceSheetTotals = renderBalanceSheetTotals;
 
@@ -623,9 +627,9 @@ async function _loadBalanceSheet() {
 // ---------------------------------------------------------------------------
 
 const RT_VERDICTS = {
-    on_track: { label: 'On track', cls: 'text-bg-success' },
-    short: { label: 'Short', cls: 'text-bg-warning' },
-    at_risk: { label: 'At risk', cls: 'text-bg-danger' },
+    on_track: { label: 'On track', cls: pfmTagClass('good') },
+    short: { label: 'Short', cls: pfmTagClass('warn') },
+    at_risk: { label: 'At risk', cls: pfmTagClass('bad') },
 };
 const RT_SETUP_COPY = 'Enter your birth date to get a retirement verdict.';
 
@@ -660,7 +664,7 @@ function retirementVerdictHtml(readiness) {
     const cols = ages.map(age => {
         const b = _rtScenario(r, age, 'base');
         const p = _rtScenario(r, age, 'pessimistic');
-        const v = RT_VERDICTS[b.verdict] || { label: String(b.verdict), cls: 'text-bg-secondary' };
+        const v = RT_VERDICTS[b.verdict] || { label: sentenceCase(b.verdict), cls: pfmTagClass('') };
         // the pot is 0 once depleted, so only the verdict says it outlasts the horizon
         const lasts = (b.verdict === 'on_track' && horizon != null)
             ? `Money lasts past ${esc(horizon)}`
@@ -683,7 +687,7 @@ function retirementVerdictHtml(readiness) {
         const pess = p ? `<div class="small text-muted">Pessimistic: lasts until ${esc(p.lasts_until_age)}</div>` : '';
         return `<div class="col-12 col-md-6">
             <div class="fw-semibold mb-1">Retire at ${esc(age)}
-                <span class="badge ${v.cls} ms-1">${_rtHelp('rt_verdict', v.label)}</span></div>
+                <span class="${v.cls} ms-1">${_rtHelp('rt_verdict', v.label)}</span></div>
             <div>${lasts}</div>
             <div>${gapLine}</div>
             ${pess}
@@ -1340,8 +1344,8 @@ function _renderDeposits(deposits) {
     }
     tbody.innerHTML = deposits.map(d => {
         const statusBadge = d.status === 'active'
-            ? '<span class="badge bg-success">Active</span>'
-            : '<span class="badge bg-secondary">' + d.status.charAt(0).toUpperCase() + d.status.slice(1) + '</span>';
+            ? pfmTag('Active', 'good')
+            : pfmTag(sentenceCase(d.status));
         const matureBtn = d.status === 'active'
             ? `<button class="btn btn-sm btn-outline-success me-1" title="Mark deposit as matured" aria-label="Mark deposit as matured" onclick="openMatureDepositModal(${d.id}, ${d.projected_interest}, '${d.maturity_date}')"><i class="bi bi-check-circle"></i></button>`
             : '';
@@ -1404,7 +1408,7 @@ function _wireDepositForm() {
                 }
                 let existing = [];
                 try { existing = await window.apiClient.getDeposits(); } catch (_) { /* non-fatal */ }
-                const dupBadge = '<span class="badge bg-warning text-dark ms-1">dup</span>';
+                const dupBadge = '<span class="badge pfm-chip pfm-tag pfm-chip-warn ms-1">Duplicate</span>';
                 const deps = result.deposits.map(dep => ({
                     ...dep,
                     is_duplicate: existing.some(e =>
@@ -1467,7 +1471,7 @@ function _wireDepositForm() {
 async function _loadCashflow() {
     const body = document.getElementById('cfItemsBody');
     if (!body) return null;
-    body.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</td></tr>';
+    body.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
     const eur = v => Fmt.amt(Fmt.money(v, 'EUR', 0));
     try {
         const d = await window.apiClient.getCashflow();
@@ -1486,7 +1490,7 @@ async function _loadCashflow() {
         body.innerHTML = d.items.map(it => `
             <tr>
                 <td class="ps-3"><strong>${escapeForAttr(it.label)}</strong>${it.notes ? `<br><small class="text-muted">${escapeForAttr(it.notes)}</small>` : ''}</td>
-                <td><span class="badge ${CF_INCOME_CATS.has(it.category) ? 'bg-success' : 'bg-danger'}">${CF_CATEGORY_LABELS[it.category] || it.category}</span></td>
+                <td>${pfmTag(CF_CATEGORY_LABELS[it.category] || sentenceCase(it.category), CF_INCOME_CATS.has(it.category) ? 'good' : '')}</td>
                 <td class="text-end">${Fmt.money(it.amount, it.currency, 2)}</td>
                 <td class="text-end ${CF_INCOME_CATS.has(it.category) ? 'text-success' : 'text-danger'}">${CF_INCOME_CATS.has(it.category) ? '' : '−'}${Fmt.amt(Fmt.money(it.amount_eur, 'EUR', 0))}</td>
                 <td class="pe-3 text-end"><button class="btn btn-sm btn-outline-danger" title="Delete entry" aria-label="Delete entry" onclick="confirmDeleteCashflow(${it.id})"><i class="bi bi-trash"></i></button></td>
@@ -1996,7 +2000,7 @@ function _attrGain(v) {
 }
 
 // Compact list rows. labelKey picks the primary label ('symbol', 'asset_type'
-// or 'portfolio'); the muted name shows only for rows that carry one.
+// or 'portfolio'); position rows show the name first and the symbol muted.
 function attributionRowsHtml(rows, labelKey) {
     const key = labelKey || 'symbol';
     if (!rows || !rows.length) return '<div class="text-muted small">None</div>';
@@ -2006,12 +2010,14 @@ function attributionRowsHtml(rows, labelKey) {
             ? `<div class="small text-muted">${parseFloat(r.contribution_pct).toFixed(2)}% of start</div>` : '';
         const marker = r.priced === false
             ? ' <i class="bi bi-asterisk text-warning" title="Valued at cost at a boundary: no stored price"></i>' : '';
-        const name = r.name && key === 'symbol'
-            ? ` <span class="text-muted small">${esc(r.name)}</span>` : '';
         // Asset types arrive as codes ('mutual_fund'); show the chart's label.
         const label = r[key] == null ? '—' : (key === 'asset_type' ? vizTypeLabel(r[key]) : r[key]);
+        // Positions: the name first, the ticker or ISIN muted after it.
+        const ident = key === 'symbol'
+            ? assetIdentityHtml(r.name, r.symbol, { trunc: true })
+            : `<span class="fw-semibold">${esc(label)}</span>`;
         return `<div class="d-flex justify-content-between align-items-start gap-2 py-1 border-bottom">
-            <div class="text-truncate" style="min-width:0;"><span class="fw-semibold">${esc(label)}</span>${name}${marker}</div>
+            <div class="text-truncate" style="min-width:0;">${ident}${marker}</div>
             <div class="text-end text-nowrap"><div class="${cls}">${Fmt.amt(esc(_attrGain(r.gain_eur)))}</div>${share}</div>
         </div>`;
     }).join('');
@@ -2075,7 +2081,7 @@ async function loadAttributionCard() {
         b.classList.toggle('active', b.dataset.attrPeriod === period));
     const help = document.getElementById('anAttributionHelp');
     if (help) help.setAttribute('title', (window.METRIC_HELP || {}).attribution || '');
-    body.innerHTML = '<div class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…</div>';
+    body.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
     try {
         const d = await window.apiClient.getAttribution(period);
         body.innerHTML = attributionHtml(d);
@@ -2142,7 +2148,7 @@ async function loadAnalyticsNetworth() {
     const seq = ++_networthSeq;
     svg.style.display = 'none';
     placeholder.style.display = 'flex';
-    placeholder.innerHTML = '<div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…';
+    placeholder.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…';
     try {
         const d = await window.apiClient.getNetworthHistory();
         if (seq !== _networthSeq) return; // superseded by a newer call
@@ -2264,7 +2270,7 @@ function renderNetworthChart(snaps) {
 async function loadAnalyticsDividends() {
     const body = document.getElementById('anDividendsBody');
     if (!body) return;
-    body.innerHTML = '<div class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…</div>';
+    body.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
     try {
         const d = await window.apiClient.getDividends();
         const byMonth = d.by_month || {};
@@ -2633,7 +2639,7 @@ function setupAnalyticsTabs() {
 async function loadAnalyticsGainLoss() {
     const body = document.getElementById('anGainLossBody');
     if (!body) return;
-    body.innerHTML = '<div class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2"></div>Loading…</div>';
+    body.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
     try {
         const year = (document.getElementById('anTaxYear') || {}).value || new Date().getFullYear();
         const [data, tax] = await Promise.all([
@@ -3397,6 +3403,7 @@ async function loadDashboardRisk() {
     if (!wrap || !tilesEl) return;
     try {
         const d = await window.apiClient.getRisk(PREFS.benchmark, '1y');
+        wrap.removeAttribute('aria-busy');
         if (d.sharpe_ratio == null && d.note) {
             wrap.style.display = 'none';
             return;
@@ -3431,6 +3438,7 @@ async function loadDashboardRisk() {
         initTooltips();
     } catch (err) {
         // A missing risk row must not look like "no risk": say it failed.
+        wrap.removeAttribute('aria-busy');
         tilesEl.innerHTML = '';
         if (noteEl) noteEl.textContent = 'Could not load risk metrics: ' + err.message;
         wrap.style.display = '';
@@ -3510,7 +3518,8 @@ function _progressTilesHtml(d) {
         .join('');
 }
 
-// Dashboard row: four progress tiles, hidden while there is nothing to show.
+// Dashboard row: four progress tiles (skeletons until they arrive), hidden
+// when there is nothing to show.
 async function loadDashboardProgress() {
     const wrap = document.getElementById('dashProgress');
     const tilesEl = document.getElementById('dashProgressTiles');
@@ -3518,6 +3527,7 @@ async function loadDashboardProgress() {
     if (!wrap || !tilesEl) return;
     try {
         const d = await window.apiClient.getProgress(PREFS.benchmark);
+        wrap.removeAttribute('aria-busy');
         if (!(d.contributions && d.contributions.months && d.contributions.months.length)) {
             wrap.style.display = 'none';
             return;
@@ -3527,6 +3537,7 @@ async function loadDashboardProgress() {
         wrap.style.display = '';
         initTooltips();
     } catch (err) {
+        wrap.removeAttribute('aria-busy');
         tilesEl.innerHTML = '';
         if (noteEl) noteEl.textContent = 'Could not load progress: ' + err.message;
         wrap.style.display = '';
@@ -3546,7 +3557,7 @@ function _pctCell(v, digits = 1) {
 async function loadAnalyticsProgress() {
     const body = document.getElementById('anProgressBody');
     if (!body) return;
-    body.innerHTML = '<div class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…</div>';
+    body.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
     try {
         const benchmark = document.getElementById('anBenchmark')?.value || PREFS.benchmark;
         const d = await window.apiClient.getProgress(benchmark);
@@ -3816,7 +3827,7 @@ async function _loadCorrelationHeatmap(parentEl) {
 async function loadAnalyticsFees() {
     const body = document.getElementById('anFeesBody');
     if (!body) return;
-    body.innerHTML = '<div class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…</div>';
+    body.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
     try {
         const d = await window.apiClient.getFees();
         const drag = parseFloat(d.fee_drag_pct || 0);
@@ -4043,7 +4054,7 @@ let _portfolioCompChart = null;
 async function loadPortfolioComparison() {
     const body = document.getElementById('anPortfoliosBody');
     if (!body) return;
-    body.innerHTML = '<div class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2"></div>Loading…</div>';
+    body.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
     try {
         const data = await window.apiClient.getPortfolioComparison();
         if (!data || !data.length) {
@@ -4160,7 +4171,7 @@ async function loadWatchlist() {
     tbody.innerHTML = `
         <tr>
             <td colspan="8" class="text-center py-4">
-                <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+                <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
                 Loading watchlist (fetching live prices)…
             </td>
         </tr>`;
@@ -4215,7 +4226,7 @@ async function loadWatchlist() {
             const types = [...new Set(items.map(w => w.asset_type || 'other').filter(Boolean))].sort();
             const cur = st.filters.asset_type || 'all';
             wTypeSel.innerHTML = '<option value="all">All Asset Types</option>' +
-                types.map(t => `<option value="${esc(t)}">${esc(t.toUpperCase())}</option>`).join('');
+                types.map(t => `<option value="${esc(t)}">${esc(vizTypeLabel(t))}</option>`).join('');
             wTypeSel.value = [...wTypeSel.options].some(o => o.value === cur) ? cur : 'all';
             if (!wTypeSel._bound) {
                 wTypeSel._bound = true;
@@ -4263,15 +4274,15 @@ window.deleteWatchlistRow = async function(symbol) {
 // DOM-free tests can import them.
 
 const LM_STATUS = {
-    ok: { cls: 'text-bg-success', label: 'OK' },
-    differs: { cls: 'text-bg-warning', label: 'Differs' },
-    missing: { cls: 'text-bg-danger', label: 'Not charged' },
-    pending: { cls: 'text-bg-secondary', label: 'Pending' },
+    ok: { tone: 'good', label: 'OK' },
+    differs: { tone: 'warn', label: 'Differs' },
+    missing: { tone: 'bad', label: 'Not charged' },
+    pending: { tone: '', label: 'Pending' },
 };
 
 function loanStatusBadge(status) {
     const m = LM_STATUS[status] || LM_STATUS.pending;
-    return `<span class="badge ${m.cls}">${esc(m.label)}</span>`;
+    return pfmTag(m.label, m.tone);
 }
 window.loanStatusBadge = loanStatusBadge;
 
@@ -4558,7 +4569,7 @@ function loanScheduleRowsHtml(schedule, opts = {}) {
         const extra = r.history_payments_count
             ? `<div class="text-muted small">incl. ${r.history_payments_count} before the recorded balance: ${fmtEurWhole(r.history_principal_paid_eur)} principal, ${fmtEurWhole(r.history_interest_paid_eur)} interest</div>`
             : '';
-        return `<tr class="${hist ? 'table-secondary text-muted' : ''}${now ? ' fw-semibold' : ''}"${extraAttr}${now ? ' aria-current="date"' : ''}><td>${r.year}${hist ? ' <span class="badge text-bg-secondary">history</span>' : ''}${extra}</td><td class="text-end">${fmtEurWhole(r.payments_eur)}</td><td class="text-end">${fmtEurWhole(r.principal_paid_eur)}</td><td class="text-end">${fmtEurWhole(r.interest_paid_eur)}</td><td class="text-end">${fmtEurWhole(r.balance_end_eur)}</td></tr>`;
+        return `<tr class="${hist ? 'table-secondary text-muted' : ''}${now ? ' fw-semibold' : ''}"${extraAttr}${now ? ' aria-current="date"' : ''}><td>${r.year}${hist ? ` ${pfmTag('History')}` : ''}${extra}</td><td class="text-end">${fmtEurWhole(r.payments_eur)}</td><td class="text-end">${fmtEurWhole(r.principal_paid_eur)}</td><td class="text-end">${fmtEurWhole(r.interest_paid_eur)}</td><td class="text-end">${fmtEurWhole(r.balance_end_eur)}</td></tr>`;
     }).join('');
 }
 window.loanScheduleRowsHtml = loanScheduleRowsHtml;
@@ -4585,10 +4596,10 @@ function loanMonthlyHtml(payments, openYear) {
         const body = g.rows.map(r => {
             const isNext = next && r.date === next.date;
             const cls = isNext ? 'table-primary' : (r.history ? 'table-secondary text-muted' : (r.paid ? '' : 'text-muted'));
-            const tag = isNext ? ' <span class="badge text-bg-primary">next</span>' : (r.history ? ' <span class="badge text-bg-secondary">history</span>' : '');
+            const tag = isNext ? ` ${pfmTag('Next')}` : (r.history ? ` ${pfmTag('History')}` : '');
             return `<tr class="${cls}"><td class="text-nowrap">${esc(Fmt.date(r.date))}${tag}</td><td class="text-end">${fmtEurCents(r.payment)}</td><td class="text-end">${fmtEurCents(r.principal)}</td><td class="text-end">${fmtEurCents(r.interest)}</td><td class="text-end">${fmtEurWhole(r.balance)}</td></tr>`;
         }).join('');
-        return `<details class="mb-1"${g.year === open ? ' open' : ''}><summary class="small"><span class="fw-semibold">${esc(g.year)}</span>${hist ? ' <span class="badge text-bg-secondary">history</span>' : ''} <span class="text-muted">· ${g.rows.length} payments · ${fmtEurWhole(sum('principal'))} principal, ${fmtEurWhole(sum('interest'))} interest</span></summary>
+        return `<details class="mb-1"${g.year === open ? ' open' : ''}><summary class="small"><span class="fw-semibold">${esc(g.year)}</span>${hist ? ` ${pfmTag('History')}` : ''} <span class="text-muted">· ${g.rows.length} payments · ${fmtEurWhole(sum('principal'))} principal, ${fmtEurWhole(sum('interest'))} interest</span></summary>
             <div class="table-responsive"><table class="table table-sm mb-2"><thead><tr><th>Date</th><th class="text-end">Payment</th><th class="text-end">Principal</th><th class="text-end">Interest</th><th class="text-end">Balance after</th></tr></thead><tbody>${body}</tbody></table></div></details>`;
     }).join('');
 }

@@ -5,10 +5,10 @@ import { loadAppIntoContext } from "./helpers.mjs";
 
 const win = loadAppIntoContext();
 
-test("capStatusBadge: colour per status, escapes unknown", () => {
-    assert.match(win.capStatusBadge("ok"), /bg-success[^>]*>ok/);
-    assert.match(win.capStatusBadge("near"), /bg-warning[^>]*>near/);
-    assert.match(win.capStatusBadge("breached"), /bg-danger[^>]*>breached/);
+test("capStatusBadge: tag per status, escapes unknown", () => {
+    assert.match(win.capStatusBadge("ok"), /pfm-chip-good[^>]*>OK/);
+    assert.match(win.capStatusBadge("near"), /pfm-chip-warn[^>]*>Near/);
+    assert.match(win.capStatusBadge("breached"), /pfm-chip-bad[^>]*>Breached/);
     assert.match(win.capStatusBadge("<b>"), /&lt;b&gt;/);
 });
 
