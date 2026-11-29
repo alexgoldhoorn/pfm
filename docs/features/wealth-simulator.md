@@ -182,11 +182,22 @@ to be.
   the last-run inputs with the live holdings total as before
   (`loadDashboardForecastFromInputs`). The call site wraps the promise so a
   rejection cannot blank the rest of the dashboard.
+- **Layout and result tiles (2026-11-29).** The chart column (`.fc-results-col`)
+  no longer stretches to the input column's height; from 1200px it is sticky,
+  so the chart and the result tiles stay in view at 1440px and up while the
+  inputs scroll. The results are one `#fcSummaryRow` of six neutral
+  `kpi-card pfm-kpi-compact` tiles: net worth (mean), pessimistic and
+  optimistic net worth (the band's ends, named in words), liquid assets,
+  investment gains, interest paid. `forecastTileTones(finalData, gains)` sets
+  `data-tone` only on a signed figure (gains either way, a net worth only when
+  negative); the old `#fcRangeRow` with yellow/green bordered cards is gone.
+  "Run forecast" is a normal-width primary button. Presentation only: the
+  projection is untouched.
 - Page help: `PAGE_HELP.forecast` (`help_text.js`) has a "Saved scenarios"
   section. Pure helpers are `window.`-exported for the DOM-free tests:
   `forecastParamsFromInputs`, `forecastInputsFromParams`,
   `runProjectionFromParams`, `wealthTrackingBadgeHtml`, `wealthTrackingHtml`,
-  `signedEurWhole`, `scenarioChatMessage`.
+  `signedEurWhole`, `scenarioChatMessage`, `forecastTileTones`.
 
 ## Chat and Action Items
 

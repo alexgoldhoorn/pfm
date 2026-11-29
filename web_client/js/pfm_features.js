@@ -4637,6 +4637,19 @@ function scenarioChatMessage(view) {
 }
 window.scenarioChatMessage = scenarioChatMessage;
 
+// Pure: data-tone for the Wealth Simulator result tiles, keyed by card id.
+// Gains are signed; a net worth only turns red when it is below zero.
+function forecastTileTones(finalData, gains) {
+    const neg = v => (parseFloat(v) < 0 ? 'neg' : '');
+    return {
+        fcSumNetWorthCard: neg(finalData && finalData.netWorth),
+        fcSumLowCard: neg(finalData && finalData.netWorthLow),
+        fcSumHighCard: neg(finalData && finalData.netWorthHigh),
+        fcSumGainsCard: anSignTone(gains),
+    };
+}
+window.forecastTileTones = forecastTileTones;
+
 function setupForecastPage() {
     // DOM refs - asset allocation inputs
     const cashAmountInput   = document.getElementById('fcCashAmount');
@@ -4668,7 +4681,6 @@ function setupForecastPage() {
     const chartSvg         = document.getElementById('fcChartSvg');
     const chartPlaceholder = document.getElementById('fcChartPlaceholder');
     const summaryRow       = document.getElementById('fcSummaryRow');
-    const rangeRow         = document.getElementById('fcRangeRow');
     const totalLiquidBadge = document.getElementById('fcTotalLiquidBadge');
 
     // Saved scenarios
@@ -5105,9 +5117,16 @@ function setupForecastPage() {
         document.getElementById('fcSumGains').textContent      = (gains >= 0 ? '+' : '') + fmtEur(gains);
         document.getElementById('fcSumHigh').textContent       = fmtEur(finalData.netWorthHigh);
         document.getElementById('fcSumLow').textContent        = fmtEur(finalData.netWorthLow);
+        // Tiles stay neutral; only a signed figure takes a tone (gains either
+        // way, a net worth only when it is negative).
+        const tones = forecastTileTones(finalData, gains);
+        Object.entries(tones).forEach(([id, tone]) => {
+            const card = document.getElementById(id);
+            if (!card) return;
+            if (tone) card.dataset.tone = tone; else delete card.dataset.tone;
+        });
 
         summaryRow.style.removeProperty('display');
-        rangeRow.style.removeProperty('display');
     }
 
     // Event listeners

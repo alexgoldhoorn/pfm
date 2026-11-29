@@ -2152,6 +2152,7 @@ def get_correlation(
         return {
             "symbols": [],
             "names": [],
+            "weights": [],
             "matrix": [],
             "days_used": 0,
             "assets_skipped": assets_skipped,
@@ -2166,6 +2167,7 @@ def get_correlation(
         return {
             "symbols": [],
             "names": [],
+            "weights": [],
             "matrix": [],
             "days_used": 0,
             "assets_skipped": assets_skipped,
@@ -2214,14 +2216,26 @@ def get_correlation(
 
     symbols = []
     names = []
+    values_eur = []
     for aid in included_ids:
         asset = assets_by_id.get(aid)
         symbols.append(asset.get("symbol", str(aid)) if asset else str(aid))
         names.append(asset.get("name", "") if asset else "")
+        # Market value in EUR, so the client can keep the largest holdings.
+        latest = db.get_latest_price(aid)
+        price = float(latest["price"]) if latest else 0.0
+        currency = (asset.get("currency") if asset else None) or "EUR"
+        values_eur.append(positions[aid]["quantity"] * price * _fx(currency))
+    total_eur = sum(values_eur)
+    # Share of the included holdings' value, in percent (aligned with symbols).
+    weights = [
+        round(v / total_eur * 100, 2) if total_eur > 0 else 0.0 for v in values_eur
+    ]
 
     return {
         "symbols": symbols,
         "names": names,
+        "weights": weights,
         "matrix": matrix,
         "days_used": len(common_dates) - 1,
         "assets_skipped": assets_skipped,

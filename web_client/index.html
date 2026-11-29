@@ -26,8 +26,6 @@
 
     <!-- Chart.js (UMD build required for non-module scripts) -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-    <!-- chartjs-chart-matrix plugin for correlation heatmap -->
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-matrix@2.0.1/dist/chartjs-chart-matrix.min.js"></script>
 
     <!-- Custom CSS -->
     <link href="css/styles.css?v=1792000009" rel="stylesheet">
@@ -1504,19 +1502,39 @@
 
                     </div><!-- /#anPaneGainLoss -->
                     <div class="tab-pane fade" id="anPaneTax">
-                    <div class="card mb-4">
-                        <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span><i class="bi bi-receipt me-2 text-danger"></i>Tax Estimate (Spanish IRPF)
-                                <i class="bi bi-info-circle text-muted ms-1" style="cursor:help;" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Sums FIFO realised gains + dividends + interest received this year (base del ahorro) and applies the progressive savings-base brackets: 19% up to €6k, 21% €6k–€50k, 23% €50k–€200k, 27% €200k–€300k, 28% above €300k. An estimate — consult a tax adviser."></i>
-                            </span>
-                            <div class="d-flex align-items-center gap-2">
-                                <label class="small text-muted mb-0" for="anTaxYear">Year</label>
-                                <select class="form-select form-select-sm" id="anTaxYear" style="width:auto;"></select>
+                    <!-- Estimate and the year-end optimizer side by side from 1800px;
+                         the per-lot report below takes the full row. -->
+                    <div class="row g-0 column-gap-4 align-items-start pfm-tax-top">
+                        <div class="col-12 pfm-tax-half">
+                            <div class="card mb-4">
+                                <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                    <span><i class="bi bi-receipt me-2 text-secondary"></i>Tax estimate (Spanish IRPF)
+                                        <i class="bi bi-info-circle text-muted ms-1" style="cursor:help;" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Sums FIFO realised gains + dividends + interest received this year (base del ahorro) and applies the progressive savings-base brackets: 19% up to €6k, 21% €6k–€50k, 23% €50k–€200k, 27% €200k–€300k, 28% above €300k. An estimate — consult a tax adviser."></i>
+                                    </span>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <label class="small text-muted mb-0" for="anTaxYear">Year</label>
+                                        <select class="form-select form-select-sm" id="anTaxYear" style="width:auto;"></select>
+                                    </div>
+                                </div>
+                                <div class="card-body" id="anTaxBody">
+                                    <div class="text-center text-muted py-4">
+                                        <div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                        <div class="card-body" id="anTaxBody">
-                            <div class="text-center text-muted py-4">
-                                <div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…
+                        <div class="col-12 pfm-tax-half">
+                            <!-- Year-end tax optimizer -->
+                            <div class="card mb-4" id="anTaxOptimizerCard">
+                                <div class="card-header fw-semibold">
+                                    <i class="bi bi-scissors me-2 text-secondary"></i>Year-end tax optimizer
+                                    <i class="bi bi-info-circle text-muted" style="cursor:help;" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Estimates the tax you could save by harvesting unrealised losses before year-end to offset realised gains and income. Flags positions you bought in the last 60 days (Spain's 2-month rule). Informational, not advice."></i>
+                                </div>
+                                <div class="card-body" id="anTaxOptimizerBody">
+                                    <div class="text-center text-muted py-4">
+                                        <div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1539,25 +1557,12 @@
                         </div>
                     </div>
 
-                    <!-- Year-end tax optimizer -->
-                    <div class="card mb-4">
-                        <div class="card-header fw-semibold">
-                            <i class="bi bi-scissors me-2 text-success"></i>Year-end tax optimizer
-                            <i class="bi bi-info-circle text-muted" style="cursor:help;" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Estimates the tax you could save by harvesting unrealised losses before year-end to offset realised gains and income. Flags positions you bought in the last 60 days (Spain's 2-month rule). Informational, not advice."></i>
-                        </div>
-                        <div class="card-body" id="anTaxOptimizerBody">
-                            <div class="text-center text-muted py-4">
-                                <div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…
-                            </div>
-                        </div>
-                    </div>
-
                     </div><!-- /#anPaneTax -->
                     <div class="tab-pane fade" id="anPaneRisk">
                     <!-- e) Diversification & concentration -->
                     <div class="card mb-4">
                         <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span><i class="bi bi-pie-chart-fill me-2 text-primary"></i>Diversification &amp; Concentration</span>
+                            <span><i class="bi bi-pie-chart-fill me-2 text-secondary"></i>Diversification &amp; concentration</span>
                             <button class="btn btn-sm btn-outline-primary" id="anDiversificationBtn" title="Exposure with funds looked through. Fetches live data for direct holdings — takes ~20-30s">
                                 <i class="bi bi-arrow-clockwise me-1"></i>Load
                             </button>
@@ -1573,7 +1578,7 @@
                     <!-- f) Risk metrics -->
                     <div class="card mb-4">
                         <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span><i class="bi bi-shield-exclamation me-2 text-danger"></i>Risk</span>
+                            <span><i class="bi bi-shield-exclamation me-2 text-secondary"></i>Risk</span>
                             <select class="form-select form-select-sm" id="anRiskWindow" style="width:auto;" aria-label="Risk window" title="Window the risk metrics are measured over">
                                 <option value="1y" selected>Last 12 months</option>
                                 <option value="all">All history</option>
@@ -1589,7 +1594,7 @@
                     <!-- g) Stress test -->
                     <div class="card mb-4">
                         <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span><i class="bi bi-lightning-charge me-2 text-warning"></i>Stress test <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="anShockHelp"></i></span>
+                            <span><i class="bi bi-lightning-charge me-2 text-secondary"></i>Stress test <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="anShockHelp"></i></span>
                             <select class="form-select form-select-sm" id="anShockSelect" style="width:auto;max-width:100%;" aria-label="Stress scenario"></select>
                         </div>
                         <div class="card-body" id="anShockBody">
@@ -1627,7 +1632,7 @@
                     <!-- h) Stress Test -->
                     <div class="card mb-4">
                         <div class="card-header fw-semibold d-flex align-items-center justify-content-between">
-                            <span><i class="bi bi-lightning-charge me-2 text-danger"></i>Stress Testing</span>
+                            <span><i class="bi bi-lightning-charge me-2 text-secondary"></i>Historical stress test</span>
                             <button class="btn btn-sm btn-link p-0 ms-2" onclick="showPageHelp('stressTest')" title="How does this work?"><i class="bi bi-question-circle"></i></button>
                         </div>
                         <div class="card-body" id="anStressBody">
@@ -2548,8 +2553,8 @@
                             <!-- Saved scenarios Card -->
                             <div class="card mb-3" id="fcScenariosCard">
                                 <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-                                    <span data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Save the inputs under a name to come back to them, compare plans on the chart and track whether your real net worth follows the plan. The starred scenario is shown on the Dashboard and watched by Action Items."><i class="bi bi-bookmark-star me-2 text-warning"></i>Saved scenarios</span>
-                                    <span class="badge bg-secondary" id="fcScenariosCount"></span>
+                                    <span data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Save the inputs under a name to come back to them, compare plans on the chart and track whether your real net worth follows the plan. The starred scenario is shown on the Dashboard and watched by Action Items."><i class="bi bi-bookmark-star me-2 text-secondary"></i>Saved scenarios</span>
+                                    <span class="badge rounded-pill pfm-chip" id="fcScenariosCount"></span>
                                 </div>
                                 <div class="card-body">
                                     <div id="fcScenariosList" class="small mb-2">Loading…</div>
@@ -2564,8 +2569,8 @@
                             <!-- Asset Allocation Card -->
                             <div class="card mb-3">
                                 <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-                                    <span><i class="bi bi-pie-chart me-2 text-success"></i>Asset Allocation</span>
-                                    <span class="badge bg-secondary" id="fcTotalLiquidBadge">Total: —</span>
+                                    <span><i class="bi bi-pie-chart me-2 text-secondary"></i>Asset allocation</span>
+                                    <span class="badge pfm-chip pfm-tag" id="fcTotalLiquidBadge">Total: —</span>
                                 </div>
                                 <div class="card-body">
 
@@ -2668,26 +2673,26 @@
                             <!-- Mortgage Card -->
                             <div class="card mb-3">
                                 <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-                                    <span><i class="bi bi-house me-2 text-danger"></i>Mortgage</span>
+                                    <span><i class="bi bi-house me-2 text-secondary"></i>Mortgage</span>
                                     <span class="badge pfm-chip pfm-tag pfm-chip-good" id="fcMortgagePayoffBadge" style="display:none;"></span>
                                 </div>
                                 <div class="card-body">
                                     <div class="mb-3">
-                                        <label for="fcMortgagePrincipal" class="form-label small">Outstanding Balance (EUR)</label>
+                                        <label for="fcMortgagePrincipal" class="form-label small">Outstanding balance (EUR)</label>
                                         <div class="input-group input-group-sm">
                                             <span class="input-group-text"><i class="bi bi-currency-euro"></i></span>
                                             <input type="number" class="form-control" id="fcMortgagePrincipal" value="0" min="0" step="1000">
                                         </div>
                                     </div>
                                     <div class="mb-3">
-                                        <label for="fcMortgageRate" class="form-label small">Interest Rate (%)</label>
+                                        <label for="fcMortgageRate" class="form-label small">Interest rate (%)</label>
                                         <div class="input-group input-group-sm">
                                             <input type="number" class="form-control" id="fcMortgageRate" value="3.5" min="0" max="10" step="0.1">
                                             <span class="input-group-text">%</span>
                                         </div>
                                     </div>
                                     <div class="mb-0">
-                                        <label for="fcMonthlyPayment" class="form-label small">Monthly Payment (EUR)</label>
+                                        <label for="fcMonthlyPayment" class="form-label small">Monthly payment (EUR)</label>
                                         <div class="input-group input-group-sm">
                                             <span class="input-group-text"><i class="bi bi-currency-euro"></i></span>
                                             <input type="number" class="form-control" id="fcMonthlyPayment" value="0" min="0" step="50">
@@ -2700,7 +2705,7 @@
                             <!-- Goals Card -->
                             <div class="card mb-3">
                                 <div class="card-header fw-semibold">
-                                    <i class="bi bi-bullseye me-2 text-primary"></i>Goals
+                                    <i class="bi bi-bullseye me-2 text-secondary"></i>Goals
                                 </div>
                                 <div class="card-body">
                                     <p class="small text-muted mb-2">Overlay one or more goal targets on the chart.</p>
@@ -2717,7 +2722,7 @@
                                     <!-- Years slider -->
                                     <div class="mb-3">
                                         <label for="fcYears" class="form-label d-flex justify-content-between">
-                                            <span>Years to Project</span>
+                                            <span>Years to project</span>
                                             <strong id="fcYearsDisplay">30</strong>
                                         </label>
                                         <input type="range" class="form-range" id="fcYears" min="5" max="40" step="1" value="30">
@@ -2728,7 +2733,7 @@
 
                                     <!-- Confidence interval -->
                                     <div class="mb-3">
-                                        <label class="form-label" for="fcConfidence">Confidence Interval</label>
+                                        <label class="form-label" for="fcConfidence">Confidence interval</label>
                                         <select class="form-select form-select-sm" id="fcConfidence">
                                             <option value="0.674" selected>50% — likely range (25th–75th percentile)</option>
                                             <option value="1.0">68% — 1 Standard Deviation</option>
@@ -2737,8 +2742,8 @@
                                         </select>
                                     </div>
 
-                                    <button class="btn btn-primary w-100" id="fcRunBtn">
-                                        <i class="bi bi-play-fill me-2"></i>Run Forecast
+                                    <button class="btn btn-primary" id="fcRunBtn">
+                                        <i class="bi bi-play-fill me-1"></i>Run forecast
                                     </button>
                                 </div>
                             </div>
@@ -2746,15 +2751,15 @@
                         </div>
 
                         <!-- Chart + Summary -->
-                        <div class="col-12 col-lg-8 d-flex flex-column gap-4">
+                        <div class="col-12 col-lg-8 d-flex flex-column gap-4 fc-results-col">
                             <!-- Chart Card -->
-                            <div class="card flex-grow-1">
+                            <div class="card">
                                 <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                    <span><i class="bi bi-bar-chart-line me-2"></i>Net Worth Projection</span>
-                                    <div class="d-flex gap-3 align-items-center" style="font-size:0.8rem;">
-                                        <span><svg width="18" height="3" aria-hidden="true"><line x1="0" y1="1.5" x2="18" y2="1.5" style="stroke:var(--viz-1)" stroke-width="2.5"/></svg> Net Worth</span>
+                                    <span><i class="bi bi-bar-chart-line me-2 text-secondary"></i>Net worth projection</span>
+                                    <div class="d-flex flex-wrap column-gap-3 row-gap-1 align-items-center" style="font-size:0.8rem;">
+                                        <span><svg width="18" height="3" aria-hidden="true"><line x1="0" y1="1.5" x2="18" y2="1.5" style="stroke:var(--viz-1)" stroke-width="2.5"/></svg> Net worth</span>
                                         <span><svg width="18" height="3" aria-hidden="true"><line x1="0" y1="1.5" x2="18" y2="1.5" style="stroke:var(--viz-8)" stroke-width="2" stroke-dasharray="5 5"/></svg> Mortgage</span>
-                                        <span><svg width="18" height="10" aria-hidden="true"><rect x="0" y="0" width="18" height="10" style="fill:var(--viz-1)" fill-opacity="0.22"/><line x1="0" y1="0.5" x2="18" y2="0.5" style="stroke:var(--viz-1)" stroke-opacity="0.5" stroke-dasharray="4 3"/><line x1="0" y1="9.5" x2="18" y2="9.5" style="stroke:var(--viz-1)" stroke-opacity="0.5" stroke-dasharray="4 3"/></svg> Confidence Band</span>
+                                        <span><svg width="18" height="10" aria-hidden="true"><rect x="0" y="0" width="18" height="10" style="fill:var(--viz-1)" fill-opacity="0.22"/><line x1="0" y1="0.5" x2="18" y2="0.5" style="stroke:var(--viz-1)" stroke-opacity="0.5" stroke-dasharray="4 3"/><line x1="0" y1="9.5" x2="18" y2="9.5" style="stroke:var(--viz-1)" stroke-opacity="0.5" stroke-dasharray="4 3"/></svg> Confidence band</span>
                                         <span id="fcCompareLegend" class="d-none"><svg width="18" height="3"><line x1="0" y1="1.5" x2="18" y2="1.5" style="stroke:var(--viz-6)" stroke-width="2" stroke-dasharray="6 3"/></svg> Compared scenarios</span>
                                     </div>
                                 </div>
@@ -2763,8 +2768,8 @@
                                     <div id="fcChartContainer" style="position:relative; width:100%; min-height:340px;">
                                         <div class="d-flex align-items-center justify-content-center h-100 text-muted" id="fcChartPlaceholder" style="min-height:340px;">
                                             <div class="text-center">
-                                                <i class="bi bi-graph-up-arrow fs-1 d-block mb-2 text-primary opacity-50"></i>
-                                                Configure parameters and click <strong>Run Forecast</strong>
+                                                <i class="bi bi-graph-up-arrow fs-1 d-block mb-2 opacity-50"></i>
+                                                Set the inputs and choose <strong>Run forecast</strong>
                                             </div>
                                         </div>
                                         <svg id="fcChartSvg" width="100%" style="display:none; overflow:visible;"></svg>
@@ -2775,67 +2780,67 @@
                             <!-- Scenario tracking (plan vs actual since the baseline) -->
                             <div class="card d-none" id="fcTrackingCard">
                                 <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                    <span data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Compares how your balance-sheet net worth has changed since the scenario was saved with the change the scenario expected over the same time. On track means the real change lies inside the scenario's confidence band; the verdict needs at least 30 days."><i class="bi bi-crosshair me-2 text-primary"></i>Plan vs actual: <span id="fcTrackingName"></span></span>
+                                    <span data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Compares how your balance-sheet net worth has changed since the scenario was saved with the change the scenario expected over the same time. On track means the real change lies inside the scenario's confidence band; the verdict needs at least 30 days."><i class="bi bi-crosshair me-2 text-secondary"></i>Plan vs actual: <span id="fcTrackingName"></span></span>
                                     <span id="fcTrackingBadge"></span>
                                 </div>
                                 <div class="card-body py-3" id="fcTrackingBody"></div>
                             </div>
 
-                            <!-- Summary Cards Row 1 -->
-                            <div class="row g-3" id="fcSummaryRow" style="display:none !important;">
-                                <div class="col-6 col-md-3">
-                                    <div class="card kpi-card">
-                                        <div class="card-body py-3">
-                                            <div class="small opacity-75 mb-1">Liquid Assets (Mean)</div>
-                                            <div class="fs-5 fw-bold" id="fcSumMean">—</div>
-                                            <div class="small opacity-75" id="fcSumYearLabel">at year N</div>
+                            <!-- Results: the range first (mean, pessimistic, optimistic net
+                                 worth), then what makes it up. Neutral tiles; JS sets
+                                 data-tone only on a signed figure (gains, a negative net worth). -->
+                            <div class="row g-3 row-cols-2 row-cols-md-3" id="fcSummaryRow" style="display:none !important;">
+                                <div class="col">
+                                    <div class="card kpi-card pfm-kpi-compact h-100" id="fcSumNetWorthCard">
+                                        <div class="card-body">
+                                            <div class="kpi-label mb-1">Net worth (mean)</div>
+                                            <div class="kpi-value" id="fcSumNetWorth">—</div>
+                                            <div class="kpi-sub">assets − mortgage</div>
                                         </div>
                                     </div>
                                 </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="card kpi-card">
-                                        <div class="card-body py-3">
-                                            <div class="small opacity-75 mb-1">Net Worth (Mean)</div>
-                                            <div class="fs-5 fw-bold" id="fcSumNetWorth">—</div>
-                                            <div class="small opacity-75">assets − mortgage</div>
+                                <div class="col">
+                                    <div class="card kpi-card pfm-kpi-compact h-100" id="fcSumLowCard">
+                                        <div class="card-body">
+                                            <div class="kpi-label mb-1">Pessimistic net worth</div>
+                                            <div class="kpi-value" id="fcSumLow">—</div>
+                                            <div class="kpi-sub">low end of the range</div>
                                         </div>
                                     </div>
                                 </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="card kpi-card">
-                                        <div class="card-body py-3">
-                                            <div class="small opacity-75 mb-1">Total Interest Paid</div>
-                                            <div class="fs-5 fw-bold" id="fcSumInterest">—</div>
-                                            <div class="small opacity-75">mortgage cost</div>
+                                <div class="col">
+                                    <div class="card kpi-card pfm-kpi-compact h-100" id="fcSumHighCard">
+                                        <div class="card-body">
+                                            <div class="kpi-label mb-1">Optimistic net worth</div>
+                                            <div class="kpi-value" id="fcSumHigh">—</div>
+                                            <div class="kpi-sub">high end of the range</div>
                                         </div>
                                     </div>
                                 </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="card kpi-card">
-                                        <div class="card-body py-3">
-                                            <div class="small opacity-75 mb-1">Investment Gains</div>
-                                            <div class="fs-5 fw-bold" id="fcSumGains">—</div>
-                                            <div class="small opacity-75">liquid − starting capital − contributions</div>
+                                <div class="col">
+                                    <div class="card kpi-card pfm-kpi-compact h-100">
+                                        <div class="card-body">
+                                            <div class="kpi-label mb-1">Liquid assets (mean)</div>
+                                            <div class="kpi-value" id="fcSumMean">—</div>
+                                            <div class="kpi-sub" id="fcSumYearLabel">at year N</div>
                                         </div>
                                     </div>
                                 </div>
-                            </div>
-
-                            <!-- Confidence range cards -->
-                            <div class="row g-3" id="fcRangeRow" style="display:none !important;">
-                                <div class="col-12 col-md-6">
-                                    <div class="card border-warning">
-                                        <div class="card-body py-3">
-                                            <div class="small text-muted mb-1"><i class="bi bi-arrow-down-circle me-1 text-warning"></i>Pessimistic Net Worth</div>
-                                            <div class="fs-5 fw-bold text-warning" id="fcSumLow">—</div>
+                                <div class="col">
+                                    <div class="card kpi-card pfm-kpi-compact h-100" id="fcSumGainsCard">
+                                        <div class="card-body">
+                                            <div class="kpi-label mb-1">Investment gains</div>
+                                            <div class="kpi-value" id="fcSumGains">—</div>
+                                            <div class="kpi-sub">liquid − starting capital − contributions</div>
                                         </div>
                                     </div>
                                 </div>
-                                <div class="col-12 col-md-6">
-                                    <div class="card border-success">
-                                        <div class="card-body py-3">
-                                            <div class="small text-muted mb-1"><i class="bi bi-arrow-up-circle me-1 text-success"></i>Optimistic Net Worth</div>
-                                            <div class="fs-5 fw-bold text-success" id="fcSumHigh">—</div>
+                                <div class="col">
+                                    <div class="card kpi-card pfm-kpi-compact h-100">
+                                        <div class="card-body">
+                                            <div class="kpi-label mb-1">Total interest paid</div>
+                                            <div class="kpi-value" id="fcSumInterest">—</div>
+                                            <div class="kpi-sub">mortgage cost</div>
                                         </div>
                                     </div>
                                 </div>
@@ -2851,11 +2856,11 @@
                                     <div class="card-body">
                                         <h5 class="h6 fw-semibold">Geometric Brownian Motion (GBM)</h5>
                                         <p class="small text-muted mb-2">Each asset class is projected independently using a simplified GBM model. The <em>mean</em> path is deterministic compound interest; the confidence bands scale with time:</p>
-                                        <pre class="bg-light p-3 rounded small mb-3">mean(t)  = S&#x2080; &times; (1 + r)^t
+                                        <pre class="bg-body-tertiary p-3 rounded small mb-3">mean(t)  = S&#x2080; &times; (1 + r)^t
 upper(t) = mean(t) &times; e^(+z &times; &sigma; &times; &radic;t)
 lower(t) = mean(t) &times; e^(&minus;z &times; &sigma; &times; &radic;t)</pre>
-                                        <table class="table table-sm table-bordered small mb-3">
-                                            <thead class="table-light"><tr><th>Asset</th><th>Volatility &sigma;</th></tr></thead>
+                                        <table class="table table-sm table-bordered small mb-3 w-auto">
+                                            <thead><tr><th>Asset</th><th>Volatility &sigma;</th></tr></thead>
                                             <tbody>
                                                 <tr><td>Stocks / ETFs</td><td>16%</td></tr>
                                                 <tr><td>Bonds</td><td>6%</td></tr>
@@ -2864,7 +2869,7 @@ lower(t) = mean(t) &times; e^(&minus;z &times; &sigma; &times; &radic;t)</pre>
                                         </table>
                                         <h6 class="fw-semibold">Mortgage Amortization</h6>
                                         <p class="small text-muted mb-2">The mortgage is reduced month-by-month using standard amortization:</p>
-                                        <pre class="bg-light p-3 rounded small mb-3">Monthly interest  = balance &times; (annual_rate / 12)
+                                        <pre class="bg-body-tertiary p-3 rounded small mb-3">Monthly interest  = balance &times; (annual_rate / 12)
 Principal payment = monthly_payment &minus; monthly_interest</pre>
                                         <p class="small text-muted mb-0"><strong>Net Worth</strong> = total liquid assets (cash + stocks + bonds) &minus; remaining mortgage balance at each year.</p>
                                     </div>
