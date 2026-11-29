@@ -1,0 +1,1032 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T10:20:22Z",
+  "title": "Design System: Portfolio Manager",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Bootstrap Blue",
+        "canonical": "#0d6efd",
+        "tonalRamp": [
+          "oklch(15% 0.092 260)",
+          "oklch(26% 0.137 260)",
+          "oklch(38% 0.176 260)",
+          "oklch(49% 0.211 260)",
+          "oklch(61% 0.211 260)",
+          "oklch(72% 0.176 260)",
+          "oklch(84% 0.137 260)",
+          "oklch(95% 0.092 260)"
+        ]
+      },
+      "link": {
+        "role": "primary",
+        "displayName": "Link Blue",
+        "canonical": "#0b5ed7",
+        "tonalRamp": [
+          "oklch(15% 0.080 260)",
+          "oklch(26% 0.120 260)",
+          "oklch(38% 0.154 260)",
+          "oklch(49% 0.185 260)",
+          "oklch(61% 0.185 260)",
+          "oklch(72% 0.154 260)",
+          "oklch(84% 0.120 260)",
+          "oklch(95% 0.080 260)"
+        ]
+      },
+      "link-dark": {
+        "role": "primary",
+        "displayName": "Link Blue, dark theme",
+        "canonical": "#6ea8fe",
+        "tonalRamp": [
+          "oklch(15% 0.056 258)",
+          "oklch(26% 0.084 258)",
+          "oklch(38% 0.108 258)",
+          "oklch(49% 0.129 258)",
+          "oklch(61% 0.129 258)",
+          "oklch(72% 0.108 258)",
+          "oklch(84% 0.084 258)",
+          "oklch(95% 0.056 258)"
+        ]
+      },
+      "link-hover-dark": {
+        "role": "primary",
+        "displayName": "Link Blue hover, dark theme",
+        "canonical": "#9ec5fe",
+        "tonalRamp": [
+          "oklch(15% 0.037 258)",
+          "oklch(26% 0.055 258)",
+          "oklch(38% 0.070 258)",
+          "oklch(49% 0.084 258)",
+          "oklch(61% 0.084 258)",
+          "oklch(72% 0.070 258)",
+          "oklch(84% 0.055 258)",
+          "oklch(95% 0.037 258)"
+        ]
+      },
+      "shell": {
+        "role": "neutral",
+        "displayName": "Shell",
+        "canonical": "#f8f9fa",
+        "tonalRamp": [
+          "oklch(15% 0.001 248)",
+          "oklch(26% 0.001 248)",
+          "oklch(38% 0.001 248)",
+          "oklch(49% 0.002 248)",
+          "oklch(61% 0.002 248)",
+          "oklch(72% 0.001 248)",
+          "oklch(84% 0.001 248)",
+          "oklch(95% 0.001 248)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(26% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(49% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(72% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Surface, dark theme",
+        "canonical": "#212529",
+        "tonalRamp": [
+          "oklch(15% 0.004 248)",
+          "oklch(26% 0.006 248)",
+          "oklch(38% 0.007 248)",
+          "oklch(49% 0.009 248)",
+          "oklch(61% 0.009 248)",
+          "oklch(72% 0.007 248)",
+          "oklch(84% 0.006 248)",
+          "oklch(95% 0.004 248)"
+        ]
+      },
+      "sidebar-dark": {
+        "role": "neutral",
+        "displayName": "Dark Sidebar",
+        "canonical": "#16191d",
+        "tonalRamp": [
+          "oklch(15% 0.004 256)",
+          "oklch(26% 0.005 256)",
+          "oklch(38% 0.007 256)",
+          "oklch(49% 0.008 256)",
+          "oklch(61% 0.008 256)",
+          "oklch(72% 0.007 256)",
+          "oklch(84% 0.005 256)",
+          "oklch(95% 0.004 256)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#212529",
+        "tonalRamp": [
+          "oklch(15% 0.004 248)",
+          "oklch(26% 0.006 248)",
+          "oklch(38% 0.007 248)",
+          "oklch(49% 0.009 248)",
+          "oklch(61% 0.009 248)",
+          "oklch(72% 0.007 248)",
+          "oklch(84% 0.006 248)",
+          "oklch(95% 0.004 248)"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Ink, dark theme",
+        "canonical": "#e9ecef",
+        "tonalRamp": [
+          "oklch(15% 0.002 248)",
+          "oklch(26% 0.003 248)",
+          "oklch(38% 0.004 248)",
+          "oklch(49% 0.005 248)",
+          "oklch(61% 0.005 248)",
+          "oklch(72% 0.004 248)",
+          "oklch(84% 0.003 248)",
+          "oklch(95% 0.002 248)"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Muted text, dark theme",
+        "canonical": "rgba(173, 181, 189, 0.9)"
+      },
+      "control-text": {
+        "role": "neutral",
+        "displayName": "Control text",
+        "canonical": "#5c636a",
+        "tonalRamp": [
+          "oklch(15% 0.006 248)",
+          "oklch(26% 0.008 248)",
+          "oklch(38% 0.011 248)",
+          "oklch(49% 0.013 248)",
+          "oklch(61% 0.013 248)",
+          "oklch(72% 0.011 248)",
+          "oklch(84% 0.008 248)",
+          "oklch(95% 0.006 248)"
+        ]
+      },
+      "control-text-dark": {
+        "role": "neutral",
+        "displayName": "Control text, dark theme",
+        "canonical": "#adb5bd",
+        "tonalRamp": [
+          "oklch(15% 0.006 248)",
+          "oklch(26% 0.009 248)",
+          "oklch(38% 0.011 248)",
+          "oklch(49% 0.013 248)",
+          "oklch(61% 0.013 248)",
+          "oklch(72% 0.011 248)",
+          "oklch(84% 0.009 248)",
+          "oklch(95% 0.006 248)"
+        ]
+      },
+      "pfm-pos": {
+        "role": "secondary",
+        "displayName": "Gain Green",
+        "canonical": "#146c43",
+        "tonalRamp": [
+          "oklch(15% 0.042 157)",
+          "oklch(26% 0.062 157)",
+          "oklch(38% 0.080 157)",
+          "oklch(49% 0.096 157)",
+          "oklch(61% 0.096 157)",
+          "oklch(72% 0.080 157)",
+          "oklch(84% 0.062 157)",
+          "oklch(95% 0.042 157)"
+        ]
+      },
+      "pfm-neg": {
+        "role": "secondary",
+        "displayName": "Loss Red",
+        "canonical": "#b02a37",
+        "tonalRamp": [
+          "oklch(15% 0.068 21)",
+          "oklch(26% 0.102 21)",
+          "oklch(38% 0.131 21)",
+          "oklch(49% 0.157 21)",
+          "oklch(61% 0.157 21)",
+          "oklch(72% 0.131 21)",
+          "oklch(84% 0.102 21)",
+          "oklch(95% 0.068 21)"
+        ]
+      },
+      "pfm-pos-dark": {
+        "role": "secondary",
+        "displayName": "Gain Green, dark theme",
+        "canonical": "#75b798",
+        "tonalRamp": [
+          "oklch(15% 0.033 163)",
+          "oklch(26% 0.049 163)",
+          "oklch(38% 0.063 163)",
+          "oklch(49% 0.076 163)",
+          "oklch(61% 0.076 163)",
+          "oklch(72% 0.063 163)",
+          "oklch(84% 0.049 163)",
+          "oklch(95% 0.033 163)"
+        ]
+      },
+      "pfm-neg-dark": {
+        "role": "secondary",
+        "displayName": "Loss Red, dark theme",
+        "canonical": "#ea868f",
+        "tonalRamp": [
+          "oklch(15% 0.049 15)",
+          "oklch(26% 0.073 15)",
+          "oklch(38% 0.094 15)",
+          "oklch(49% 0.113 15)",
+          "oklch(61% 0.113 15)",
+          "oklch(72% 0.094 15)",
+          "oklch(84% 0.073 15)",
+          "oklch(95% 0.049 15)"
+        ]
+      },
+      "viz-1": {
+        "role": "tertiary",
+        "displayName": "Viz 1: ETF / default series",
+        "canonical": "#2a78d6",
+        "tonalRamp": [
+          "oklch(15% 0.065 256)",
+          "oklch(26% 0.097 256)",
+          "oklch(38% 0.125 256)",
+          "oklch(49% 0.151 256)",
+          "oklch(61% 0.151 256)",
+          "oklch(72% 0.125 256)",
+          "oklch(84% 0.097 256)",
+          "oklch(95% 0.065 256)"
+        ]
+      },
+      "viz-2": {
+        "role": "tertiary",
+        "displayName": "Viz 2: Stock",
+        "canonical": "#eb6834",
+        "tonalRamp": [
+          "oklch(15% 0.070 41)",
+          "oklch(26% 0.105 41)",
+          "oklch(38% 0.135 41)",
+          "oklch(49% 0.162 41)",
+          "oklch(61% 0.162 41)",
+          "oklch(72% 0.135 41)",
+          "oklch(84% 0.105 41)",
+          "oklch(95% 0.070 41)"
+        ]
+      },
+      "viz-3": {
+        "role": "tertiary",
+        "displayName": "Viz 3: Mutual fund",
+        "canonical": "#1baf7a",
+        "tonalRamp": [
+          "oklch(15% 0.057 162)",
+          "oklch(26% 0.084 162)",
+          "oklch(38% 0.108 162)",
+          "oklch(49% 0.130 162)",
+          "oklch(61% 0.130 162)",
+          "oklch(72% 0.108 162)",
+          "oklch(84% 0.084 162)",
+          "oklch(95% 0.057 162)"
+        ]
+      },
+      "viz-4": {
+        "role": "tertiary",
+        "displayName": "Viz 4: Bond",
+        "canonical": "#eda100",
+        "tonalRamp": [
+          "oklch(15% 0.065 75)",
+          "oklch(26% 0.096 75)",
+          "oklch(38% 0.124 75)",
+          "oklch(49% 0.149 75)",
+          "oklch(61% 0.149 75)",
+          "oklch(72% 0.124 75)",
+          "oklch(84% 0.096 75)",
+          "oklch(95% 0.065 75)"
+        ]
+      },
+      "viz-5": {
+        "role": "tertiary",
+        "displayName": "Viz 5: Commodity",
+        "canonical": "#e87ba4",
+        "tonalRamp": [
+          "oklch(15% 0.057 357)",
+          "oklch(26% 0.085 357)",
+          "oklch(38% 0.109 357)",
+          "oklch(49% 0.131 357)",
+          "oklch(61% 0.131 357)",
+          "oklch(72% 0.109 357)",
+          "oklch(84% 0.085 357)",
+          "oklch(95% 0.057 357)"
+        ]
+      },
+      "viz-6": {
+        "role": "tertiary",
+        "displayName": "Viz 6: Index fund",
+        "canonical": "#008300",
+        "tonalRamp": [
+          "oklch(15% 0.072 142)",
+          "oklch(26% 0.108 142)",
+          "oklch(38% 0.138 142)",
+          "oklch(49% 0.167 142)",
+          "oklch(61% 0.167 142)",
+          "oklch(72% 0.138 142)",
+          "oklch(84% 0.108 142)",
+          "oklch(95% 0.072 142)"
+        ]
+      },
+      "viz-7": {
+        "role": "tertiary",
+        "displayName": "Viz 7: Crypto",
+        "canonical": "#4a3aa7",
+        "tonalRamp": [
+          "oklch(15% 0.067 284)",
+          "oklch(26% 0.100 284)",
+          "oklch(38% 0.129 284)",
+          "oklch(49% 0.155 284)",
+          "oklch(61% 0.155 284)",
+          "oklch(72% 0.129 284)",
+          "oklch(84% 0.100 284)",
+          "oklch(95% 0.067 284)"
+        ]
+      },
+      "viz-8": {
+        "role": "tertiary",
+        "displayName": "Viz 8: P2P",
+        "canonical": "#e34948",
+        "tonalRamp": [
+          "oklch(15% 0.077 25)",
+          "oklch(26% 0.114 25)",
+          "oklch(38% 0.147 25)",
+          "oklch(49% 0.177 25)",
+          "oklch(61% 0.177 25)",
+          "oklch(72% 0.147 25)",
+          "oklch(84% 0.114 25)",
+          "oklch(95% 0.077 25)"
+        ]
+      },
+      "viz-neutral": {
+        "role": "tertiary",
+        "displayName": "Viz neutral: Cash / totals",
+        "canonical": "#8a94a3",
+        "tonalRamp": [
+          "oklch(15% 0.010 258)",
+          "oklch(26% 0.015 258)",
+          "oklch(38% 0.019 258)",
+          "oklch(49% 0.023 258)",
+          "oklch(61% 0.023 258)",
+          "oklch(72% 0.019 258)",
+          "oklch(84% 0.015 258)",
+          "oklch(95% 0.010 258)"
+        ]
+      },
+      "viz-other": {
+        "role": "tertiary",
+        "displayName": "Viz other: Other",
+        "canonical": "#b8bec7",
+        "tonalRamp": [
+          "oklch(15% 0.006 258)",
+          "oklch(26% 0.009 258)",
+          "oklch(38% 0.011 258)",
+          "oklch(49% 0.013 258)",
+          "oklch(61% 0.013 258)",
+          "oklch(72% 0.011 258)",
+          "oklch(84% 0.009 258)",
+          "oklch(95% 0.006 258)"
+        ]
+      },
+      "viz-cost": {
+        "role": "tertiary",
+        "displayName": "Viz cost: Cost basis line",
+        "canonical": "#8a94a3",
+        "tonalRamp": [
+          "oklch(15% 0.010 258)",
+          "oklch(26% 0.015 258)",
+          "oklch(38% 0.019 258)",
+          "oklch(49% 0.023 258)",
+          "oklch(61% 0.023 258)",
+          "oklch(72% 0.019 258)",
+          "oklch(84% 0.015 258)",
+          "oklch(95% 0.010 258)"
+        ]
+      },
+      "viz-good": {
+        "role": "tertiary",
+        "displayName": "Viz good: Rating good",
+        "canonical": "#15803d",
+        "tonalRamp": [
+          "oklch(15% 0.055 150)",
+          "oklch(26% 0.082 150)",
+          "oklch(38% 0.106 150)",
+          "oklch(49% 0.127 150)",
+          "oklch(61% 0.127 150)",
+          "oklch(72% 0.106 150)",
+          "oklch(84% 0.082 150)",
+          "oklch(95% 0.055 150)"
+        ]
+      },
+      "viz-bad": {
+        "role": "tertiary",
+        "displayName": "Viz bad: Rating bad",
+        "canonical": "#dc2626",
+        "tonalRamp": [
+          "oklch(15% 0.087 27)",
+          "oklch(26% 0.129 27)",
+          "oklch(38% 0.166 27)",
+          "oklch(49% 0.199 27)",
+          "oklch(61% 0.199 27)",
+          "oklch(72% 0.166 27)",
+          "oklch(84% 0.129 27)",
+          "oklch(95% 0.087 27)"
+        ]
+      },
+      "viz-ok": {
+        "role": "tertiary",
+        "displayName": "Viz ok: Rating ok",
+        "canonical": "#b45309",
+        "tonalRamp": [
+          "oklch(15% 0.059 49)",
+          "oklch(26% 0.087 49)",
+          "oklch(38% 0.112 49)",
+          "oklch(49% 0.135 49)",
+          "oklch(61% 0.135 49)",
+          "oklch(72% 0.112 49)",
+          "oklch(84% 0.087 49)",
+          "oklch(95% 0.059 49)"
+        ]
+      },
+      "viz-1-dark": {
+        "role": "tertiary",
+        "displayName": "Viz 1: ETF / default series, dark theme",
+        "canonical": "#3987e5",
+        "tonalRamp": [
+          "oklch(15% 0.065 255)",
+          "oklch(26% 0.097 255)",
+          "oklch(38% 0.124 255)",
+          "oklch(49% 0.149 255)",
+          "oklch(61% 0.149 255)",
+          "oklch(72% 0.124 255)",
+          "oklch(84% 0.097 255)",
+          "oklch(95% 0.065 255)"
+        ]
+      },
+      "viz-2-dark": {
+        "role": "tertiary",
+        "displayName": "Viz 2: Stock, dark theme",
+        "canonical": "#d95926",
+        "tonalRamp": [
+          "oklch(15% 0.069 40)",
+          "oklch(26% 0.103 40)",
+          "oklch(38% 0.133 40)",
+          "oklch(49% 0.160 40)",
+          "oklch(61% 0.160 40)",
+          "oklch(72% 0.133 40)",
+          "oklch(84% 0.103 40)",
+          "oklch(95% 0.069 40)"
+        ]
+      },
+      "viz-3-dark": {
+        "role": "tertiary",
+        "displayName": "Viz 3: Mutual fund, dark theme",
+        "canonical": "#199e70",
+        "tonalRamp": [
+          "oklch(15% 0.052 163)",
+          "oklch(26% 0.077 163)",
+          "oklch(38% 0.099 163)",
+          "oklch(49% 0.119 163)",
+          "oklch(61% 0.119 163)",
+          "oklch(72% 0.099 163)",
+          "oklch(84% 0.077 163)",
+          "oklch(95% 0.052 163)"
+        ]
+      },
+      "viz-4-dark": {
+        "role": "tertiary",
+        "displayName": "Viz 4: Bond, dark theme",
+        "canonical": "#c98500",
+        "tonalRamp": [
+          "oklch(15% 0.057 73)",
+          "oklch(26% 0.085 73)",
+          "oklch(38% 0.110 73)",
+          "oklch(49% 0.132 73)",
+          "oklch(61% 0.132 73)",
+          "oklch(72% 0.110 73)",
+          "oklch(84% 0.085 73)",
+          "oklch(95% 0.057 73)"
+        ]
+      },
+      "viz-5-dark": {
+        "role": "tertiary",
+        "displayName": "Viz 5: Commodity, dark theme",
+        "canonical": "#d55181",
+        "tonalRamp": [
+          "oklch(15% 0.069 1)",
+          "oklch(26% 0.103 1)",
+          "oklch(38% 0.132 1)",
+          "oklch(49% 0.159 1)",
+          "oklch(61% 0.159 1)",
+          "oklch(72% 0.132 1)",
+          "oklch(84% 0.103 1)",
+          "oklch(95% 0.069 1)"
+        ]
+      },
+      "viz-6-dark": {
+        "role": "tertiary",
+        "displayName": "Viz 6: Index fund, dark theme",
+        "canonical": "#008300",
+        "tonalRamp": [
+          "oklch(15% 0.072 142)",
+          "oklch(26% 0.108 142)",
+          "oklch(38% 0.138 142)",
+          "oklch(49% 0.167 142)",
+          "oklch(61% 0.167 142)",
+          "oklch(72% 0.138 142)",
+          "oklch(84% 0.108 142)",
+          "oklch(95% 0.072 142)"
+        ]
+      },
+      "viz-7-dark": {
+        "role": "tertiary",
+        "displayName": "Viz 7: Crypto, dark theme",
+        "canonical": "#9085e9",
+        "tonalRamp": [
+          "oklch(15% 0.058 287)",
+          "oklch(26% 0.087 287)",
+          "oklch(38% 0.112 287)",
+          "oklch(49% 0.134 287)",
+          "oklch(61% 0.134 287)",
+          "oklch(72% 0.112 287)",
+          "oklch(84% 0.087 287)",
+          "oklch(95% 0.058 287)"
+        ]
+      },
+      "viz-8-dark": {
+        "role": "tertiary",
+        "displayName": "Viz 8: P2P, dark theme",
+        "canonical": "#e66767",
+        "tonalRamp": [
+          "oklch(15% 0.064 22)",
+          "oklch(26% 0.095 22)",
+          "oklch(38% 0.122 22)",
+          "oklch(49% 0.147 22)",
+          "oklch(61% 0.147 22)",
+          "oklch(72% 0.122 22)",
+          "oklch(84% 0.095 22)",
+          "oklch(95% 0.064 22)"
+        ]
+      },
+      "viz-neutral-dark": {
+        "role": "tertiary",
+        "displayName": "Viz neutral: Cash / totals, dark theme",
+        "canonical": "#7d8793",
+        "tonalRamp": [
+          "oklch(15% 0.009 253)",
+          "oklch(26% 0.013 253)",
+          "oklch(38% 0.017 253)",
+          "oklch(49% 0.020 253)",
+          "oklch(61% 0.020 253)",
+          "oklch(72% 0.017 253)",
+          "oklch(84% 0.013 253)",
+          "oklch(95% 0.009 253)"
+        ]
+      },
+      "viz-other-dark": {
+        "role": "tertiary",
+        "displayName": "Viz other: Other, dark theme",
+        "canonical": "#5b636e",
+        "tonalRamp": [
+          "oklch(15% 0.008 256)",
+          "oklch(26% 0.012 256)",
+          "oklch(38% 0.016 256)",
+          "oklch(49% 0.019 256)",
+          "oklch(61% 0.019 256)",
+          "oklch(72% 0.016 256)",
+          "oklch(84% 0.012 256)",
+          "oklch(95% 0.008 256)"
+        ]
+      },
+      "viz-cost-dark": {
+        "role": "tertiary",
+        "displayName": "Viz cost: Cost basis line, dark theme",
+        "canonical": "#9aa4b1",
+        "tonalRamp": [
+          "oklch(15% 0.009 255)",
+          "oklch(26% 0.013 255)",
+          "oklch(38% 0.017 255)",
+          "oklch(49% 0.020 255)",
+          "oklch(61% 0.020 255)",
+          "oklch(72% 0.017 255)",
+          "oklch(84% 0.013 255)",
+          "oklch(95% 0.009 255)"
+        ]
+      },
+      "viz-good-dark": {
+        "role": "tertiary",
+        "displayName": "Viz good: Rating good, dark theme",
+        "canonical": "#22c55e",
+        "tonalRamp": [
+          "oklch(15% 0.077 150)",
+          "oklch(26% 0.115 150)",
+          "oklch(38% 0.148 150)",
+          "oklch(49% 0.178 150)",
+          "oklch(61% 0.178 150)",
+          "oklch(72% 0.148 150)",
+          "oklch(84% 0.115 150)",
+          "oklch(95% 0.077 150)"
+        ]
+      },
+      "viz-bad-dark": {
+        "role": "tertiary",
+        "displayName": "Viz bad: Rating bad, dark theme",
+        "canonical": "#f87171",
+        "tonalRamp": [
+          "oklch(15% 0.067 22)",
+          "oklch(26% 0.099 22)",
+          "oklch(38% 0.128 22)",
+          "oklch(49% 0.154 22)",
+          "oklch(61% 0.154 22)",
+          "oklch(72% 0.128 22)",
+          "oklch(84% 0.099 22)",
+          "oklch(95% 0.067 22)"
+        ]
+      },
+      "viz-ok-dark": {
+        "role": "tertiary",
+        "displayName": "Viz ok: Rating ok, dark theme",
+        "canonical": "#fbbf24",
+        "tonalRamp": [
+          "oklch(15% 0.066 84)",
+          "oklch(26% 0.098 84)",
+          "oklch(38% 0.127 84)",
+          "oklch(49% 0.152 84)",
+          "oklch(61% 0.152 84)",
+          "oklch(72% 0.127 84)",
+          "oklch(84% 0.098 84)",
+          "oklch(95% 0.066 84)"
+        ]
+      },
+      "success": {
+        "role": "neutral",
+        "displayName": "Bootstrap success",
+        "canonical": "#198754",
+        "tonalRamp": [
+          "oklch(15% 0.050 157)",
+          "oklch(26% 0.074 157)",
+          "oklch(38% 0.095 157)",
+          "oklch(49% 0.114 157)",
+          "oklch(61% 0.114 157)",
+          "oklch(72% 0.095 157)",
+          "oklch(84% 0.074 157)",
+          "oklch(95% 0.050 157)"
+        ]
+      },
+      "info": {
+        "role": "neutral",
+        "displayName": "Bootstrap info",
+        "canonical": "#0dcaf0",
+        "tonalRamp": [
+          "oklch(15% 0.056 218)",
+          "oklch(26% 0.083 218)",
+          "oklch(38% 0.106 218)",
+          "oklch(49% 0.128 218)",
+          "oklch(61% 0.128 218)",
+          "oklch(72% 0.106 218)",
+          "oklch(84% 0.083 218)",
+          "oklch(95% 0.056 218)"
+        ]
+      },
+      "warning": {
+        "role": "neutral",
+        "displayName": "Bootstrap warning",
+        "canonical": "#ffc107",
+        "tonalRamp": [
+          "oklch(15% 0.069 85)",
+          "oklch(26% 0.103 85)",
+          "oklch(38% 0.133 85)",
+          "oklch(49% 0.159 85)",
+          "oklch(61% 0.159 85)",
+          "oklch(72% 0.133 85)",
+          "oklch(84% 0.103 85)",
+          "oklch(95% 0.069 85)"
+        ]
+      },
+      "danger": {
+        "role": "neutral",
+        "displayName": "Bootstrap danger",
+        "canonical": "#dc3545",
+        "tonalRamp": [
+          "oklch(15% 0.081 21)",
+          "oklch(26% 0.121 21)",
+          "oklch(38% 0.156 21)",
+          "oklch(49% 0.187 21)",
+          "oklch(61% 0.187 21)",
+          "oklch(72% 0.156 21)",
+          "oklch(84% 0.121 21)",
+          "oklch(95% 0.081 21)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The value in the lead KPI tile only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Every other KPI value."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "The value in a rated metric tile."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Tables, forms, prose. Size and line height are Bootstrap defaults."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase muted label above a KPI value."
+      },
+      "label-section": {
+        "displayName": "Section label",
+        "purpose": "Small headings between Dashboard sections."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Metric sublines, rating words, status tags."
+      },
+      "chart-tip": {
+        "displayName": "Chart tooltip",
+        "purpose": "The shared floating chart tooltip."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-rest",
+        "value": "0 0.125rem 0.25rem rgba(0, 0, 0, 0.075)",
+        "purpose": "Every ordinary card; separates the card from the shell."
+      },
+      {
+        "name": "bubble",
+        "value": "0 1px 1px rgba(0, 0, 0, 0.04)",
+        "purpose": "Chat bubbles."
+      },
+      {
+        "name": "floating",
+        "value": "0 6px 18px rgba(0, 0, 0, 0.18)",
+        "purpose": "The chart tooltip."
+      },
+      {
+        "name": "toast",
+        "value": "0 0.5rem 1rem rgba(0, 0, 0, 0.15)",
+        "purpose": "Notifications."
+      },
+      {
+        "name": "input-focus",
+        "value": "0 0 0 0.2rem rgba(13, 110, 253, 0.25)",
+        "purpose": "Form control focus glow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "hover-fill",
+        "value": "background 0.12s ease",
+        "purpose": "Sidebar link hover; legend and donut dimming use opacity .12s ease."
+      },
+      {
+        "name": "chevron",
+        "value": "transform 0.15s ease",
+        "purpose": "Section and disclosure chevrons."
+      },
+      {
+        "name": "card",
+        "value": "box-shadow 0.15s ease-in-out",
+        "purpose": "Declared on cards; no hover state uses it."
+      },
+      {
+        "name": "page-fade",
+        "value": "fadeIn 0.3s ease-in-out",
+        "purpose": "A page fading in when shown."
+      },
+      {
+        "name": "chart-animation",
+        "value": "false",
+        "purpose": "Chart.js animation is off globally."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "575.98px"
+      },
+      {
+        "name": "tabs-scroll",
+        "value": "767.98px"
+      },
+      {
+        "name": "sidebar",
+        "value": "991.98px"
+      },
+      {
+        "name": "wide",
+        "value": "1800px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "KPI tile",
+      "kind": "card",
+      "refersTo": "kpi-card",
+      "description": "Neutral headline-number tile; data-tone colours the value only.",
+      "html": "<div class=\"ds-kpi\" data-tone=\"pos\"><div class=\"ds-kpi-label\">Return</div><div class=\"ds-kpi-value\">+4.2%</div><div class=\"ds-kpi-sub\">Time-weighted, YTD</div></div>",
+      "css": ".ds-kpi { background: var(--bs-body-bg); color: var(--bs-body-color); border: 1px solid var(--bs-border-color-translucent); box-shadow: none; border-radius: var(--bs-border-radius); padding: 1rem; font-variant-numeric: tabular-nums; } .ds-kpi-label { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--bs-secondary-color); } .ds-kpi-value { font-size: clamp(1.3rem, 1.05rem + 0.55vw, 2.1rem); font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; white-space: nowrap; } .ds-kpi[data-tone=\"pos\"] .ds-kpi-value { color: var(--pfm-pos); } .ds-kpi[data-tone=\"neg\"] .ds-kpi-value { color: var(--pfm-neg); } .ds-kpi-sub { font-size: .8rem; line-height: 1.35; color: var(--bs-secondary-color); }"
+    },
+    {
+      "name": "Lead KPI tile",
+      "kind": "card",
+      "refersTo": "kpi-card-lead",
+      "description": "The one number to read first: larger value, primary-tinted border.",
+      "html": "<div class=\"ds-kpi-lead\"><div class=\"ds-kpi-lead-label\">Total value</div><div class=\"ds-kpi-lead-value\">€ 0,000</div><div class=\"ds-kpi-lead-sub\">Positions and cash</div></div>",
+      "css": ".ds-kpi-lead { background: var(--bs-body-bg); color: var(--bs-body-color); border: 1px solid var(--bs-primary-border-subtle); box-shadow: none; border-radius: var(--bs-border-radius); padding: 1rem; font-variant-numeric: tabular-nums; } .ds-kpi-lead-label { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--bs-secondary-color); } .ds-kpi-lead-value { font-size: clamp(1.55rem, 1.3rem + 0.75vw, 2.6rem); font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; white-space: nowrap; } .ds-kpi-lead-sub { font-size: .8rem; line-height: 1.35; color: var(--bs-secondary-color); }"
+    },
+    {
+      "name": "Rated metric tile",
+      "kind": "custom",
+      "refersTo": "metric-tile",
+      "description": "A figure with a verdict; the rating word carries it, colour only on the word.",
+      "html": "<div class=\"ds-metric ds-metric-good\"><div class=\"ds-metric-label\">Sharpe</div><div class=\"ds-metric-value\">1.20</div><div class=\"ds-metric-rating\">Good</div><div class=\"ds-metric-sub\">Trailing year</div></div>",
+      "css": ".ds-metric { padding: .65rem .8rem; border-radius: .5rem; border: 1px solid var(--bs-border-color); font-variant-numeric: tabular-nums; } .ds-metric-label { font-size: .75rem; color: var(--bs-secondary-color); text-transform: uppercase; letter-spacing: .04em; } .ds-metric-value { font-size: 1.3rem; font-weight: 700; line-height: 1.2; white-space: nowrap; } .ds-metric-rating { font-size: .75rem; font-weight: 600; } .ds-metric-rating::before { content: \"\\25CF\"; margin-right: .3em; } .ds-metric-good .ds-metric-rating { color: var(--viz-good); } .ds-metric-sub { font-size: .75rem; color: var(--bs-secondary-color); }"
+    },
+    {
+      "name": "Chips and tags",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Quiet tinted pills; neutral by default, good / warn / bad variants, always with a word.",
+      "html": "<span class=\"ds-chip\">On track</span> <span class=\"ds-chip ds-chip-good\">2 buy</span> <span class=\"ds-chip ds-chip-warn\">At risk</span> <span class=\"ds-chip ds-chip-bad\">Over</span>",
+      "css": ".ds-chip { display: inline-block; font-size: .75rem; font-weight: 600; line-height: 1.2; padding: var(--bs-badge-padding-y, .35em) var(--bs-badge-padding-x, .65em); border-radius: var(--bs-border-radius); background: var(--bs-secondary-bg); color: var(--bs-body-color); border: 1px solid var(--bs-border-color); } .ds-chip-good { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); border-color: var(--bs-success-border-subtle); } .ds-chip-warn { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); border-color: var(--bs-warning-border-subtle); } .ds-chip-bad { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); border-color: var(--bs-danger-border-subtle); }"
+    },
+    {
+      "name": "Attention strip",
+      "kind": "custom",
+      "refersTo": "attention-strip",
+      "description": "One slim line of grouped counts under the Dashboard KPI tiles.",
+      "html": "<div class=\"ds-attn\"><button class=\"ds-attn-toggle\" type=\"button\">Price signals</button><span class=\"ds-attn-sep\"></span><button class=\"ds-attn-toggle\" type=\"button\">3 to-dos</button></div>",
+      "css": ".ds-attn { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; padding: .45rem .75rem; border-radius: .5rem; font-size: .85rem; border: 1px solid var(--bs-border-color); background: var(--bs-tertiary-bg); font-variant-numeric: tabular-nums; } .ds-attn-toggle { background: none; border: 0; padding: 0; color: inherit; display: inline-flex; align-items: center; gap: .35rem; min-height: 24px; } .ds-attn-toggle:hover { text-decoration: underline; } .ds-attn-toggle:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; box-shadow: none; } .ds-attn-sep { width: 1px; align-self: stretch; background: var(--bs-border-color); }"
+    },
+    {
+      "name": "Sidebar link",
+      "kind": "nav",
+      "refersTo": "sidebar-link",
+      "description": "Neutral nav link; the current page is a primary-tinted pill.",
+      "html": "<nav class=\"ds-side\"><a class=\"ds-side-link ds-side-link-active\" href=\"#\">Dashboard</a><a class=\"ds-side-link\" href=\"#\">Assets</a><a class=\"ds-side-link\" href=\"#\">Spending</a></nav>",
+      "css": ".ds-side { width: 220px; background: var(--bs-body-bg); border-right: 1px solid var(--bs-border-color); padding: .5rem 0; } .ds-side-link { display: block; color: var(--bs-body-color); text-decoration: none; padding: .5rem .75rem; margin: .0625rem .5rem; border-radius: .375rem; font-size: .92rem; transition: background .12s ease; } .ds-side-link:hover { background: var(--bs-tertiary-bg); } .ds-side-link-active { background: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); font-weight: 600; } .ds-side-link:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; box-shadow: none; }"
+    },
+    {
+      "name": "Value legend",
+      "kind": "custom",
+      "refersTo": "legend",
+      "description": "Donut legend rows: swatch, label, value, percentage; colour follows the asset type.",
+      "html": "<div class=\"ds-legend\"><div class=\"ds-legend-row\" tabindex=\"0\"><span class=\"ds-swatch\" style=\"background:var(--viz-1)\"></span><span>ETF</span><span class=\"ds-legend-value\">€ 0,000</span><span class=\"ds-legend-pct\">60%</span></div><div class=\"ds-legend-row\" tabindex=\"0\"><span class=\"ds-swatch\" style=\"background:var(--viz-2)\"></span><span>Stock</span><span class=\"ds-legend-value\">€ 0,000</span><span class=\"ds-legend-pct\">30%</span></div><div class=\"ds-legend-row\" tabindex=\"0\"><span class=\"ds-swatch\" style=\"background:var(--viz-neutral)\"></span><span>Cash</span><span class=\"ds-legend-value\">€ 0,000</span><span class=\"ds-legend-pct\">10%</span></div></div>",
+      "css": ".ds-legend { min-width: 190px; font-size: .85rem; font-variant-numeric: tabular-nums; } .ds-legend-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 3.4rem; gap: .5rem; align-items: center; padding: 3px 4px; border-radius: 4px; transition: opacity .12s ease; } .ds-legend-row:hover { background: var(--bs-tertiary-bg); } .ds-legend-row:focus-visible { outline: 2px solid var(--viz-1); outline-offset: 1px; } .ds-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; } .ds-legend-value { text-align: right; } .ds-legend-pct { text-align: right; color: var(--bs-secondary-color); }"
+    },
+    {
+      "name": "Budget bar",
+      "kind": "custom",
+      "refersTo": "budget-bar",
+      "description": "Neutral fill up to plan; a coloured segment only past it.",
+      "html": "<div class=\"ds-bgbar\"><span class=\"ds-bgbar-within\" style=\"width:80%\"></span><span class=\"ds-bgbar-over\" style=\"width:20%\"></span></div>",
+      "css": ".ds-bgbar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--bs-secondary-bg); } .ds-bgbar-within { background: var(--viz-neutral); } .ds-bgbar-over { background: var(--pfm-neg); border-left: 1px solid var(--bs-body-bg); }"
+    },
+    {
+      "name": "Chart tooltip",
+      "kind": "custom",
+      "refersTo": "chart-tooltip",
+      "description": "The one shared floating tooltip for every chart.",
+      "html": "<div class=\"ds-tip\"><div class=\"ds-tip-title\">October</div><div class=\"ds-tip-row\"><span class=\"ds-tip-swatch\" style=\"background:var(--viz-1)\"></span><span class=\"ds-tip-label\">Value</span><span class=\"ds-tip-value\">€ 0,000</span></div><div class=\"ds-tip-row\"><span class=\"ds-tip-swatch\" style=\"background:var(--viz-cost)\"></span><span class=\"ds-tip-label\">Cost basis</span><span class=\"ds-tip-value\">€ 0,000</span></div></div>",
+      "css": ".ds-tip { display: inline-block; min-width: 150px; max-width: 280px; padding: 8px 10px; border-radius: 6px; font-size: 12px; line-height: 1.35; background: var(--bs-body-bg); color: var(--bs-body-color); border: 1px solid var(--bs-border-color); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); font-variant-numeric: tabular-nums; } .ds-tip-title { font-weight: 600; margin-bottom: 4px; } .ds-tip-row { display: grid; grid-template-columns: 10px 1fr auto; gap: 6px; align-items: center; } .ds-tip-swatch { width: 10px; height: 10px; border-radius: 2px; } .ds-tip-label { color: var(--bs-secondary-color); } .ds-tip-value { font-weight: 600; text-align: right; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Ledger",
+    "overview": "A single-owner tool for tracking investments across brokers, bank spending, budgets, loans and net worth. The interface is a calm working surface: a neutral sidebar, neutral cards and neutral KPI tiles, with dense tables and charts doing the work. Colour appears only where it says something: a gain or a loss, a rating, a status, a chart series. A page with nothing wrong on it is almost entirely grey, body text and one blue for links and the main action.\n\nDensity is high and intentional: small buttons, small tables and compact cards are the default, because most pages are scanned for a figure, not read. The same page has to work on a phone at 390px (tables turn into card rows) and on a 2560px monitor (the Dashboard becomes a two-column grid, charts keep their shape, prose stops at 80 characters). Light and dark themes are both first class and are switched with `data-bs-theme` on `<html>`, never with a media query.\n\nThe current look is the result of two design-critique rounds (2026-11-28 and 2026-11-29) that removed decoration: coloured KPI cards, coloured side borders, a blue sidebar, hover lifts on cards and Chart.js entrance animation are all gone and should not come back.",
+    "keyCharacteristics": [
+      "Neutral by default; colour only for meaning, and never as the only carrier of it.",
+      "Numbers first: tabular figures everywhere values are compared, one money formatter.",
+      "Flat surfaces separated by hairline borders and one faint card shadow.",
+      "Dense controls, with a 24px floor on every tap target.",
+      "One layout from 390px to 2560px, with explicit rules at each end.",
+      "Light and dark as equals, each with its own validated colour steps."
+    ],
+    "rules": [
+      {
+        "name": "The Neutral By Default Rule",
+        "body": "A card, tile, row or nav item has no colour of its own. Colour is added for one of four reasons only: a signed figure, a rating or status, a chart series, or the single primary action. If you cannot name which of the four applies, the element stays neutral.",
+        "section": "colors"
+      },
+      {
+        "name": "The Never Colour Alone Rule",
+        "body": "Every coloured state also carries a word, a sign or an icon: a rating tile carries its rating word, a pace tag names the pace, a loss has a minus. The dot before a rating word is decoration; the word is the verdict.",
+        "section": "colors"
+      },
+      {
+        "name": "The Colour Follows The Entity Rule",
+        "body": "An asset type keeps its chart colour everywhere (ETF is always slot 1, cash is always the neutral grey), whatever its rank or share this month. Never assign series colours by sort order. A donut folds its tail into \"Other\" instead of generating a ninth colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The 4.5 To 1 Rule",
+        "body": "Text and control labels are at least 4.5:1 in both themes; a control outline may be 3:1. In the dark theme coloured text uses Bootstrap's text-emphasis tints, never the brand colour on the dark surface. A new coloured text class needs a dark-theme value before it ships. White text on the info cyan is not allowed: `.badge.bg-info` gets black text.",
+        "section": "colors"
+      },
+      {
+        "name": "The Red Is For Problems Rule",
+        "body": "On Budget and Spending, red means past plan or a real problem, amber means a pace heading past its limit, and green is used only where it adds information (income, money in). An ordinary expense keeps the body colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "Tables, legends, chart tooltips, KPI values and sublines, the attention strip, metric tiles and result stats all use `font-variant-numeric: tabular-nums`. Any new place where figures are compared gets the `.font-tabular` class.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Lead Number Rule",
+        "body": "A row of KPI tiles has at most one lead tile. The larger size is a reading order, not an emphasis style to reuse.",
+        "section": "typography"
+      },
+      {
+        "name": "The Uppercase Is For Labels Rule",
+        "body": "Uppercase with tracking is used for tiny labels above a value or a group. Never for values, buttons, tags or enum names.",
+        "section": "typography"
+      },
+      {
+        "name": "The 390 Rule",
+        "body": "Every new page is checked at 390px for horizontal overflow. A wide table becomes card rows; it does not scroll sideways. Unbreakable bank text in a cell gets `text-break`.",
+        "section": "layout"
+      },
+      {
+        "name": "The Show More, Don't Stretch Rule",
+        "body": "On a wide screen the page shows more side by side; it never just makes one thing wider. Prose stops at 80 characters, tables size to their content, and a half-width Dashboard block left alone on its row is widened so the grid has no holes.",
+        "section": "layout"
+      },
+      {
+        "name": "The Charts Keep Their Shape Rule",
+        "body": "A chart is never given a fixed pixel height. A Chart.js canvas sits in the chart wrapper (width divided by an aspect ratio of 3 by default, never shorter than 200px or the per-chart minimum, never taller than 420px). A hand-drawn SVG chart asks `chartHeightFor()` for its height (defaults: ratio 3, between 180 and 420) and draws at its measured width.",
+        "section": "layout"
+      },
+      {
+        "name": "The No Lift Rule",
+        "body": "Cards are containers, not buttons: no hover shadow, no hover movement. Only something that actually floats (tooltip, toast, modal) casts a real shadow.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Motion Is Feedback Rule",
+        "body": "Motion is limited to short state transitions (0.12s to 0.15s on hover fills, chevrons and donut dimming) and a 0.3s fade-in when a page is shown. Chart.js animation is switched off globally. Under `prefers-reduced-motion` the hover and chevron transitions and smooth page scrolling stop.",
+        "section": "elevation"
+      },
+      {
+        "name": "The No Side Stripe Rule",
+        "body": "No coloured `border-left` accent on a card, tile, alert or list row. State is shown with a word, a tag or a swatch dot.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do leave a new card, tile or row neutral, and add colour only for a signed figure, a rating or status, a chart series, or the one primary action.",
+      "Do set `data-tone` on a KPI tile from JavaScript and let the value alone take Gain Green (`--pfm-pos`) or Loss Red (`--pfm-neg`).",
+      "Do take chart colours from the `--viz-*` tokens, by entity, through `vizTypeColor()`; resolve them with `cssVar()` for canvas charts and with `style=\"fill:var(--viz-1)\"` for SVG.",
+      "Do put a Chart.js canvas in the chart wrapper and size an SVG chart with `chartHeightFor()`.",
+      "Do give figures that are compared tabular numerals.",
+      "Do make a wide table a card table on phones, and check the page at 390px.",
+      "Do give every dark-theme coloured text a text-emphasis tint and check it at 4.5:1.",
+      "Do give icon-only buttons a `title`, and every control a 24px target.",
+      "Do ask with the shared confirm dialog and report with a toast or the result dialog.",
+      "Do show loading, empty, missing and error states inside the card they belong to.",
+      "Do name the method next to every return figure: \"IRR … a year\" for a money-weighted lifetime figure, \"Time-weighted, YTD\" for a windowed one. \"Return\" alone is not a label.",
+      "Do say what a figure is based on when two numbers could disagree (\"Live\", the snapshot date, \"compared through\").",
+      "Do format money only with `Fmt.money(value, currency)`, numbers with `Fmt.num()`, dates with `Fmt.date()`; they follow the owner's locale, decimal and date-format settings. Sentences written by the server go through `serverTextHtml()`.",
+      "Do write labels in plain words: \"Mutual fund\", \"Index fund\", \"Large charge\", \"Possible duplicate\", \"Paid another way\". (Capitalisation of status tags is not yet consistent: some are lower case, such as \"yearly\", \"carry over\" and \"not budgeted\".)",
+      "Do say in a confirmation what the action changes, and label the button with the action."
+    ],
+    "donts": [
+      "Don't give a card or KPI tile a coloured background (`bg-primary`, `bg-success` and the like).",
+      "Don't add a coloured `border-left` accent to a card, tile, alert or list row.",
+      "Don't show a raw enum or code as a label (`mutual_fund`, `uncategorized`, `cash_ledger`, uppercase type badges). Use `vizTypeLabel()` and the other label helpers.",
+      "Don't colour chart series by rank, and don't generate a ninth colour.",
+      "Don't hard-code hex colours for chart marks, axes or legends.",
+      "Don't put gain/loss coloured text inside an already coloured surface.",
+      "Don't give a chart wrapper a fixed pixel height, and don't turn Chart.js animation back on.",
+      "Don't add hover lift or shadow changes to cards.",
+      "Don't use native `alert()` or `confirm()`.",
+      "Don't show 0 for a figure that is not available, or green for a delta that is unknown.",
+      "Don't let colour be the only carrier of a verdict.",
+      "Don't use the brand colour for text on the dark surface.",
+      "Don't build money strings by hand (a currency sign plus a number).",
+      "Don't put a formatted amount in an HTML attribute; the privacy wrapper is markup.",
+      "Don't write \"Are you sure?\" as the whole question."
+    ]
+  }
+}
