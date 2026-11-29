@@ -292,7 +292,9 @@ def check_stale_research(db: Any, today: date | None = None) -> list[dict]:
             "category": "errors",
             "severity": "low",
             "title": (
-                f"{len(stale_symbols)} holding(s) without a research review "
+                f"{len(stale_symbols)} "
+                f"{'holding' if len(stale_symbols) == 1 else 'holdings'} "
+                "without a research review "
                 f"in {STALE_RESEARCH_DAYS}+ days"
             ),
             "detail": ", ".join(stale_labels[i] for i in order),

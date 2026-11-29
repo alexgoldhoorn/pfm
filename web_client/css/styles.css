@@ -2093,3 +2093,12 @@ div.small[data-bs-toggle="tooltip"][tabindex]:is(:hover, :focus-visible) {
 .pfm-metric-label[tabindex] { padding-block: 3px; margin-block: -3px; }
 /* Attribution: the "priced" marker when most rows are valued at cost. */
 .pfm-attr-priced { font-size: 0.75rem; margin-left: 0.25rem; }
+
+   UX round 6, hierarchy + copy (2026-11-29)
+   ========================================================================== */
+/* Net Worth: a stale balance-sheet line is not tinted; the "Show them" link
+   under the KPI row focuses the first one, so mark where focus landed. */
+#nwBalanceSheetBody tr.nw-stale-line:focus { outline: 2px solid var(--pfm-focus); outline-offset: -2px; }
+/* Info icons used as focusable tooltip triggers: a 24px hit area. */
+#nwStaleNote .bi-info-circle[tabindex],
+#anPaneTax h2 .bi-info-circle[tabindex] { display: inline-block; min-width: 24px; min-height: 24px; line-height: 24px; text-align: center; }

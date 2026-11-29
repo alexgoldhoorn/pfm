@@ -128,7 +128,7 @@ test("Analytics Risk, Tax and Stress and the Wealth Simulator notes use h2 style
     }
     const html = read("index.html");
     assert.match(html, /<h2 class="h6 fw-semibold">Geometric Brownian Motion \(GBM\)<\/h2>/);
-    assert.match(html, /<h2 class="h6 fw-semibold">Mortgage Amortization<\/h2>/);
+    assert.match(html, /<h2 class="h6 fw-semibold">Mortgage amortization<\/h2>/);
 });
 
 // ── Wide layout hooks ───────────────────────────────────────────────────────

@@ -43,12 +43,17 @@ test("renders group subtotals and totals footer", () => {
     assert.match(foot, /Net worth/);
 });
 
-test("stale line gets table-warning and its note", () => {
+test("stale line is not tinted: icon, note and a marker class for the jump link", () => {
     const s = sheet();
     s.groups[0].lines[0] = line({ stale: true, note: "Last updated 120 days ago" });
     const rows = win.renderBalanceSheetRows(s);
-    assert.match(rows, /table-warning/);
+    assert.doesNotMatch(rows, /table-warning/);
+    assert.match(rows, /<tr class="nw-stale-line"/);
+    assert.match(rows, /bi-exclamation-triangle/);
+    assert.match(rows, /as of /);
     assert.match(rows, /title="Last updated 120 days ago"/);
+    // a fresh line has no class at all
+    assert.doesNotMatch(win.renderBalanceSheetRows(sheet()), /nw-stale-line/);
 });
 
 test("bank line without amount shows n/a not 0", () => {

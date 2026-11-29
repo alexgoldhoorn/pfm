@@ -547,6 +547,20 @@ function sentenceCase(s) {
 }
 window.sentenceCase = sentenceCase;
 
+// Plurals (UX round 6): the word for a count, never a "(s)" suffix. `many` is for
+// irregular plurals ('entry' -> 'entries'); otherwise an "s" is added. Only
+// exactly 1 (or -1) is singular, so 0 and 1.5 read "rows". Pure.
+function pluralWord(n, one, many) {
+    return Math.abs(Number(n)) === 1 ? one : (many || `${one}s`);
+}
+window.pluralWord = pluralWord;
+
+// Pure: the count and its word, "1 row" / "3 rows".
+function pluralize(n, one, many) {
+    return `${n} ${pluralWord(n, one, many)}`;
+}
+window.pluralize = pluralize;
+
 // Tone words accepted by pfmTag: the chip's own (good/bad/warn) and
 // Bootstrap's (success/danger/warning). Anything else is a neutral chip.
 const PFM_TAG_TONE = {
@@ -1119,7 +1133,7 @@ async function loadDashboardAlerts() {
             const priceDateTxt = a.price_date ? ` <small class="text-muted">[${Fmt.date(a.price_date)}]</small>` : '';
             (a.triggers || []).forEach(t => {
                 const buy = t.type === 'BUY';
-                const li = `<li class="mb-1">${pfmTag(buy ? 'Buy' : 'Sell', buy ? 'good' : 'bad')} ${assetIdentityHtml(a.name, a.symbol)} at ${Fmt.money(t.price, cur, 2)} ${buy ? '≤ buy-below' : '≥ sell-above'} ${Fmt.money(t.threshold, cur, 2)}${posInfo}${priceDateTxt}${researchLink(a.symbol, a.name)}</li>`;
+                const li = `<li class="mb-1">${pfmTag(buy ? 'Buy' : 'Sell')} ${assetIdentityHtml(a.name, a.symbol)} at ${Fmt.money(t.price, cur, 2)} ${buy ? '≤ buy-below' : '≥ sell-above'} ${Fmt.money(t.threshold, cur, 2)}${posInfo}${priceDateTxt}${researchLink(a.symbol, a.name)}</li>`;
                 (buy ? buyItems : sellItems).push(li);
             });
         });
@@ -1150,18 +1164,21 @@ async function loadDashboardAlerts() {
                     </div>
                 </div>`;
         };
+        // Buy and Sell chips are neutral (UX round 6, DESIGN.md "The chip
+        // rule"): a price reaching a target is a fact, not good or bad news;
+        // the word and the count carry it. Only stale prices are a caution.
         const chip = (n, label, cls) => n ? `<span class="badge ${cls}">${n} ${label}</span>` : '';
         dashAttentionSet('dashAlerts', {
             summaryHtml: `<span>Price signals</span>`
-                + chip(buyItems.length, 'buy', 'pfm-chip pfm-chip-good')
-                + chip(sellItems.length, 'sell', 'pfm-chip pfm-chip-bad')
+                + chip(buyItems.length, 'buy', 'pfm-chip')
+                + chip(sellItems.length, 'sell', 'pfm-chip')
                 + chip(watchItems.length, 'watch', 'pfm-chip')
                 + (dataItem ? '<span class="badge pfm-chip pfm-chip-warn">stale prices</span>' : ''),
             detailHtml: `
                 <div class="fw-semibold mb-1">Price signals</div>
                 ${dataItem ? `<ul class="list-unstyled mb-1 small">${dataItem}</ul>` : ''}
-                ${section('Buy', 'Buy', 'good', buyItems)}
-                ${section('Sell', 'Sell', 'bad', sellItems)}
+                ${section('Buy', 'Buy', '', buyItems)}
+                ${section('Sell', 'Sell', '', sellItems)}
                 ${section('Watch', 'Watch', '', watchItems)}
                 <div class="small text-muted mt-2">Targets come from your research notes — review them on the <a href="#" data-page="research">Research</a> page.</div>`,
             onDismiss: () => localStorage.setItem('pfmAlertsDismissed', sig),
@@ -1521,7 +1538,7 @@ window.migrateLocalDismissals = migrateLocalDismissals;
 
 // ── Chat hand-offs: the opening message of an "Ask AI" thread ───────────────
 const ACTIONITEM_CATEGORY_NAMES = {
-    import: 'Broker Imports', data_quality: 'Data Quality', errors: 'Errors',
+    import: 'Broker Imports', data_quality: 'Data quality', errors: 'Errors',
     goals: 'Goals', watchlist: 'Price Alerts', networth: 'Net Worth',
     spending: 'Spending', budget: 'Budget', exposure: 'Fund Exposure',
     retirement: 'Retirement', allocate: 'Allocation', forecast: 'Wealth Plan',
@@ -1709,7 +1726,7 @@ function renderDiagOverview() {
     if (!box) return;
     const { chips, badges } = diagOverviewModel(_diagState);
     box.innerHTML = chips.map(c => `
-        <button type="button" class="btn btn-sm btn-light border d-inline-flex align-items-center gap-2 py-1" data-diag-open-tab="${esc(c.tab)}" title="Open the ${esc(c.tab === 'dq' ? 'Data Quality' : c.tab === 'logs' ? 'Logs' : 'Price Health')} tab">
+        <button type="button" class="btn btn-sm btn-light border d-inline-flex align-items-center gap-2 py-1" data-diag-open-tab="${esc(c.tab)}" title="Open the ${esc(c.tab === 'dq' ? 'Data quality' : c.tab === 'logs' ? 'Logs' : 'Price health')} tab">
             <span class="pfm-swatch" style="background:${_diagTone(c.tone)};border-radius:50%;" aria-hidden="true"></span>
             <span class="text-muted">${esc(c.label)}</span>
             <span class="fw-semibold">${esc(c.value)}</span>
@@ -4789,7 +4806,7 @@ function _dupControl(transactions, bookings, deposits) {
     if (total === 0) return '';
     return `
         <div class="alert alert-warning py-2 small d-flex flex-wrap align-items-center gap-2 mb-2">
-            <span><i class="bi bi-exclamation-triangle me-1"></i><strong>${total}</strong> row(s) already exist (marked <span class="badge pfm-chip pfm-tag pfm-chip-warn">Duplicate</span> below). Duplicates are unchecked by default.</span>
+            <span><i class="bi bi-exclamation-triangle me-1"></i><strong>${total}</strong> ${pluralWord(total, 'row')} already ${pluralWord(total, 'exists', 'exist')} (marked <span class="badge pfm-chip pfm-tag pfm-chip-warn">Duplicate</span> below). Duplicates are unchecked by default.</span>
             <label class="ms-auto mb-0 d-flex align-items-center">On duplicates:
                 <select id="ioDupAction" class="form-select form-select-sm d-inline-block w-auto ms-1" onchange="_applyDupCheckboxes(this.value)">
                     <option value="skip">Skip them</option>
@@ -4904,7 +4921,7 @@ function _buildPreviewTable(transactions, bookings, deposits) {
         return dupControl + '<div class="alert alert-warning">No importable data found in this file.</div>';
     }
     const bkNote = bookings.length > 0
-        ? ` ${pfmTag(`${bookings.length} cash booking(s) auto-saved`, '', '', 'bi-bank')}`
+        ? ` ${pfmTag(`${bookings.length} cash ${pluralWord(bookings.length, 'booking')} auto-saved`, '', '', 'bi-bank')}`
         : '';
     const types = [...new Set(transactions.map(t => t.tx_type))];
     const hasDeposits = bookings.length > 0;
@@ -4921,7 +4938,7 @@ function _buildPreviewTable(transactions, bookings, deposits) {
         </div>` : '';
 
     let html = dupControl + `
-        <p class="text-muted small mb-2">Found <strong>${transactions.length}</strong> transaction(s)${bookings.length > 0 ? ` + <strong>${bookings.length}</strong> cash booking(s)` : ''}${deposits.length > 0 ? ` + <strong>${deposits.length}</strong> fixed deposit(s)` : ''}. Uncheck rows to skip.
+        <p class="text-muted small mb-2">Found <strong>${transactions.length}</strong> ${pluralWord(transactions.length, 'transaction')}${bookings.length > 0 ? ` + <strong>${bookings.length}</strong> cash ${pluralWord(bookings.length, 'booking')}` : ''}${deposits.length > 0 ? ` + <strong>${deposits.length}</strong> fixed ${pluralWord(deposits.length, 'deposit')}` : ''}. Uncheck rows to skip.
         ${hasBroker ? ` ${pfmTag('Portfolios auto-assigned')}` : ''}${bkNote}</p>
         ${filterBtns}`;
     if (transactions.length > 0 || bookings.length > 0) {
@@ -5012,7 +5029,7 @@ function setupFileImportModal() {
         backBtn.style.display = '';
         let html = _buildPreviewTable(transactions, bookings, deposits);
         if (skippedCount > 0) {
-            html += `<p class="text-muted small mt-2"><i class="bi bi-info-circle me-1"></i>${skippedCount} row(s) skipped (non-trade entries, incomplete data, etc.)</p>`;
+            html += `<p class="text-muted small mt-2"><i class="bi bi-info-circle me-1"></i>${skippedCount} ${pluralWord(skippedCount, 'row')} skipped (non-trade entries, incomplete data, etc.)</p>`;
         }
         results.innerHTML = html;
         _wireImportSymbolSearch(results);
@@ -5048,7 +5065,7 @@ function setupFileImportModal() {
             notify('Error parsing file: ' + err.message);
         } finally {
             parseBtn.disabled = false;
-            parseBtn.innerHTML = '<i class="bi bi-search me-2"></i>Parse File';
+            parseBtn.innerHTML = '<i class="bi bi-search me-2"></i>Parse file';
         }
     });
 
@@ -5070,13 +5087,13 @@ function setupFileImportModal() {
         try {
             const result = await window.apiClient.saveImportedTransactions(selected, selectedBookings, null, _dupAction(), selectedDeps);
             saveBtn.disabled = false;
-            saveBtn.innerHTML = '<i class="bi bi-check-lg me-2"></i>Save Selected';
+            saveBtn.innerHTML = '<i class="bi bi-check-lg me-2"></i>Save selected';
             showImportResult(result, { afterModal: modal, actions: [_VIEW_TX_ACTION] });
             bootstrap.Modal.getInstance(modal).hide();
             window.pageManager.loadTransactionsPage();
         } catch (err) {
             saveBtn.disabled = false;
-            saveBtn.innerHTML = '<i class="bi bi-check-lg me-2"></i>Save Selected';
+            saveBtn.innerHTML = '<i class="bi bi-check-lg me-2"></i>Save selected';
             notify('Error saving: ' + err.message);
         }
     });
@@ -5150,7 +5167,7 @@ function setupLlmImportModal() {
         `).join('');
 
         results.innerHTML = `
-            <p class="text-muted small mb-2">Found <strong>${transactions.length}</strong> transaction(s). Uncheck any you don't want to import.</p>
+            <p class="text-muted small mb-2">Found <strong>${transactions.length}</strong> ${pluralWord(transactions.length, 'transaction')}. Uncheck any you don't want to import.</p>
             <div class="table-responsive">
                 <table class="table table-sm table-hover">
                     <thead><tr><th></th><th>Date</th><th>Asset</th><th>Type</th><th class="text-end">Qty</th><th class="text-end">Price</th><th>Currency</th><th class="text-end">Fees</th></tr></thead>
@@ -5183,7 +5200,7 @@ function setupLlmImportModal() {
             notify('Error extracting transactions: ' + err.message);
         } finally {
             extractBtn.disabled = false;
-            extractBtn.innerHTML = '<i class="bi bi-magic me-2"></i>Extract Transactions';
+            extractBtn.innerHTML = '<i class="bi bi-magic me-2"></i>Extract transactions';
         }
     });
 
@@ -5214,13 +5231,13 @@ function setupLlmImportModal() {
             const portfolioId = portfolioSelect && portfolioSelect.value ? parseInt(portfolioSelect.value) : null;
             const result = await window.apiClient.saveImportedTransactions(normalized, [], portfolioId);
             saveBtn.disabled = false;
-            saveBtn.innerHTML = '<i class="bi bi-check-lg me-2"></i>Save All';
+            saveBtn.innerHTML = '<i class="bi bi-check-lg me-2"></i>Save all';
             showImportResult(result, { afterModal: modal, actions: [_VIEW_TX_ACTION] });
             bootstrap.Modal.getInstance(modal).hide();
             window.pageManager.loadTransactionsPage();
         } catch (err) {
             saveBtn.disabled = false;
-            saveBtn.innerHTML = '<i class="bi bi-check-lg me-2"></i>Save All';
+            saveBtn.innerHTML = '<i class="bi bi-check-lg me-2"></i>Save all';
             notify('Error saving: ' + err.message);
         }
     });
@@ -5546,7 +5563,7 @@ function spendingImportResultModel(r) {
         });
     }
     let note = null;
-    if (res.uncategorized) note = `${res.uncategorized} row(s) matched no rule. Use "Select all uncategorized" → "Suggest categories (AI)" on the Spending page to file them.`;
+    if (res.uncategorized) note = `${res.uncategorized} ${pluralWord(res.uncategorized, 'row')} matched no rule. Use "Select all uncategorized" → "Suggest categories (AI)" on the Spending page to file them.`;
     else if (!written && res.duplicates_skipped) note = 'Everything in this statement was already imported.';
     return { title, level, chips, facts, lists: [{ title: 'Errors', items: errors, level: 'danger', open: true }], note };
 }

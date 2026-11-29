@@ -146,7 +146,7 @@ test("spendingImportResultModel reports balance and work left", () => {
     const facts = Object.fromEntries(m.facts.map((f) => [f.label, f.value]));
     assert.equal(facts.Account, "Example Bank");
     assert.ok(facts.Balance.includes("3,200") || facts.Balance.includes("3.200"));
-    assert.ok(m.note.includes("7 row(s)"));
+    assert.ok(m.note.includes("7 rows"));
 });
 
 test("importResultText is readable in chat", () => {

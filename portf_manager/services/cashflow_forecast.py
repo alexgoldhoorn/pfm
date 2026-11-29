@@ -404,8 +404,10 @@ def _planned_entries(
         )
     if overdue:
         warnings.append(
-            f"{overdue} planned item(s) are dated before the data-through date "
-            "and are not projected: mark them done or move their date."
+            f"{overdue} planned {'item is' if overdue == 1 else 'items are'} "
+            "dated before the data-through date and not projected: mark "
+            f"{'it' if overdue == 1 else 'them'} done or move "
+            f"{'its' if overdue == 1 else 'their'} date."
         )
     return projected, listing
 

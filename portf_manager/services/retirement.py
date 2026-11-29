@@ -618,7 +618,8 @@ def readiness(
     if not incomes:
         warnings.append("No state pension entered: the projection assumes none.")
     if stale_lines:
-        msg = f"{counted} stale line(s) counted at their stale value"
+        noun = "line" if counted == 1 else "lines"
+        msg = f"{counted} stale {noun} counted at their stale value"
         if left_out:
             msg += f"; {left_out} left out of the total"
         warnings.append(msg + ".")

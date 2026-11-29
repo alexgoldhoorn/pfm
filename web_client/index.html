@@ -352,7 +352,7 @@
                             <div class="card kpi-card h-100">
                                 <div class="card-body py-3">
                                     <div class="d-flex justify-content-between align-items-start">
-                                        <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Cash: idle cash across everything — uninvested cash in your brokerage/investment accounts (deposits, withdrawals, sells, dividends, interest not yet reinvested) plus your bank account balances (see the Bank Accounts card below for the per-account breakdown).">Cash</div>
+                                        <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Cash: idle cash across everything — uninvested cash in your brokerage/investment accounts (deposits, withdrawals, sells, dividends, interest not yet reinvested) plus your bank account balances (see the Bank accounts card below for the per-account breakdown).">Cash</div>
                                         <i class="bi bi-piggy-bank fs-5 opacity-50"></i>
                                     </div>
                                     <div class="kpi-value pfm-amt" id="dashCash">—</div>
@@ -879,7 +879,7 @@
                             <p class="text-muted small mb-0">Current positions with cost basis, live price and P&amp;L, plus the full catalogue of tracked securities and funds. Prices update daily from Yahoo Finance; values in EUR.</p>
                         </div>
                         <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addAssetModal">
-                            <i class="bi bi-plus-lg me-1"></i>Add Asset
+                            <i class="bi bi-plus-lg me-1"></i>Add asset
                         </button>
                     </div>
 
@@ -1005,7 +1005,7 @@
                                 <div class="row g-4">
                                     <!-- Target allocation form -->
                                     <div class="col-12 col-lg-5">
-                                        <h2 class="h6 fw-semibold mb-2"><i class="bi bi-bullseye me-2"></i>Target Allocation</h2>
+                                        <h2 class="h6 fw-semibold mb-2"><i class="bi bi-bullseye me-2"></i>Target allocation</h2>
                                         <p class="text-muted small mb-2">Set a target percentage for each asset type. Targets should sum to 100%.</p>
                                         <form id="rebalanceTargetsForm">
                                             <div id="rebalanceTargetsRows">
@@ -1014,7 +1014,7 @@
                                             <div class="d-flex justify-content-between align-items-center mt-2">
                                                 <span class="small">Total: <strong id="rebalanceTargetsTotal">0%</strong></span>
                                                 <button type="submit" class="btn btn-sm btn-primary" id="rebalanceSaveBtn">
-                                                    <i class="bi bi-check-lg me-1"></i>Save Targets
+                                                    <i class="bi bi-check-lg me-1"></i>Save targets
                                                 </button>
                                             </div>
                                         </form>
@@ -1074,7 +1074,7 @@
                                 <div class="row g-4 mt-1">
                                     <div class="col-12">
                                         <hr class="mt-0">
-                                        <h2 class="h6 fw-semibold mb-2"><i class="bi bi-signpost-split me-2"></i>Trade Plan</h2>
+                                        <h2 class="h6 fw-semibold mb-2"><i class="bi bi-signpost-split me-2"></i>Trade plan</h2>
                                         <p class="text-muted small mb-3">
                                             Planning output only. Review before placing orders.
                                             Tax fields are estimates based on current data and latest prices.
@@ -1441,10 +1441,10 @@
                         </div>
                     </div>
 
-                    <!-- b) Net worth over time -->
+                    <!-- b) Portfolio value over time (invested positions only, no cash) -->
                     <div class="card mb-4">
                         <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span><i class="bi bi-graph-up me-2 text-primary"></i>Net Worth Over Time</span>
+                            <span><i class="bi bi-graph-up me-2 text-primary"></i>Portfolio value over time</span>
                             <div class="d-flex gap-3 align-items-center" style="font-size:0.8rem;">
                                 <span><svg width="18" height="3" aria-hidden="true"><line x1="0" y1="1.5" x2="18" y2="1.5" style="stroke:var(--viz-1)" stroke-width="2.5"/></svg> Value</span>
                                 <span><svg width="18" height="3" aria-hidden="true"><line x1="0" y1="1.5" x2="18" y2="1.5" style="stroke:var(--viz-cost)" stroke-width="2" stroke-dasharray="5 4"/></svg> Invested</span>
@@ -1467,7 +1467,7 @@
                     <!-- c) Dividend income -->
                     <div class="card mb-4">
                         <div class="card-header fw-semibold">
-                            <i class="bi bi-cash-coin me-2 text-success"></i>Dividend Income
+                            <i class="bi bi-cash-coin me-2 text-success"></i>Dividend income
                         </div>
                         <div class="card-body" id="anDividendsBody">
                             <div class="text-center text-muted py-4">
@@ -1493,19 +1493,29 @@
 
                     </div><!-- /#anPaneGainLoss -->
                     <div class="tab-pane fade" id="anPaneTax">
+                    <!-- One KPI row for the tax year (UX round 6): realised gains,
+                         income, savings base and the IRPF estimate appear here
+                         once; the cards below refer to it in words and show only
+                         their own figures. Filled by loadAnalyticsTax(). -->
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                        <h2 class="h6 fw-semibold mb-0">Spanish IRPF, savings base
+                            <i class="bi bi-info-circle text-muted ms-1" tabindex="0" role="img" aria-label="How the estimate works" style="cursor:help;" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Sums FIFO realised gains + dividends + interest received this year (base del ahorro) and applies the progressive savings-base brackets: 19% up to €6k, 21% €6k–€50k, 23% €50k–€200k, 27% €200k–€300k, 28% above €300k. An estimate — consult a tax adviser."></i>
+                        </h2>
+                        <div class="d-flex align-items-center gap-2">
+                            <label class="small text-muted mb-0" for="anTaxYear">Tax year</label>
+                            <select class="form-select form-select-sm" id="anTaxYear" style="width:auto;"></select>
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-4 row-cols-2 row-cols-md-3 row-cols-xl-6 pfm-tax-kpis" id="anTaxKpis">
+                        <div class="col-12 w-100 text-center text-muted py-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>
+                    </div>
                     <!-- Estimate and the year-end optimizer side by side from 1800px;
                          the per-lot report below takes the full row. -->
                     <div class="row g-0 column-gap-4 align-items-start pfm-tax-top">
                         <div class="col-12 pfm-tax-half">
                             <div class="card mb-4">
-                                <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                    <span><i class="bi bi-receipt me-2 text-secondary"></i>Tax estimate (Spanish IRPF)
-                                        <i class="bi bi-info-circle text-muted ms-1" style="cursor:help;" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Sums FIFO realised gains + dividends + interest received this year (base del ahorro) and applies the progressive savings-base brackets: 19% up to €6k, 21% €6k–€50k, 23% €50k–€200k, 27% €200k–€300k, 28% above €300k. An estimate — consult a tax adviser."></i>
-                                    </span>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <label class="small text-muted mb-0" for="anTaxYear">Year</label>
-                                        <select class="form-select form-select-sm" id="anTaxYear" style="width:auto;"></select>
-                                    </div>
+                                <div class="card-header fw-semibold">
+                                    <i class="bi bi-receipt me-2 text-secondary"></i>Realised gains by holding
                                 </div>
                                 <div class="card-body" id="anTaxBody">
                                     <div class="text-center text-muted py-4">
@@ -1635,7 +1645,7 @@
                     </div><!-- /#anPaneStress -->
                     <div class="tab-pane fade" id="anPanePortfolios">
                     <div class="card mb-4">
-                        <div class="card-header fw-semibold"><i class="bi bi-briefcase me-2 text-primary"></i>Portfolio Comparison</div>
+                        <div class="card-header fw-semibold"><i class="bi bi-briefcase me-2 text-primary"></i>Portfolio comparison</div>
                         <div class="card-body" id="anPortfoliosBody">
                             <div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>
                         </div>
@@ -1744,7 +1754,7 @@
                     <!-- Add goal -->
                     <div class="card mb-4">
                         <div class="card-header fw-semibold">
-                            <i class="bi bi-plus-lg me-2"></i>Add Goal
+                            <i class="bi bi-plus-lg me-2"></i>Add goal
                         </div>
                         <div class="card-body">
                             <form id="addGoalForm" class="row g-2 align-items-end">
@@ -2191,7 +2201,7 @@
                             <p class="text-muted small mb-0">One entry per broker or account. Imports create entries automatically; the dates show the range of transactions already imported.</p>
                         </div>
                         <button class="btn btn-primary btn-sm" id="addPortfolioBtn">
-                            <i class="bi bi-plus-lg me-1"></i>Add Broker
+                            <i class="bi bi-plus-lg me-1"></i>Add broker
                         </button>
                     </div>
                     <div class="card">
@@ -2291,7 +2301,7 @@
                                     </div>
                                     <!-- Recommendations -->
                                     <div>
-                                        <h2 class="h6 text-muted text-uppercase small mb-1">Top Recommendations</h2>
+                                        <h2 class="h6 text-muted text-uppercase small mb-1">Top recommendations</h2>
                                         <ol id="phRecommendations" class="ps-3 mb-0"></ol>
                                     </div>
                                 </div>
@@ -2858,7 +2868,7 @@ lower(t) = mean(t) &times; e^(&minus;z &times; &sigma; &times; &radic;t)</pre>
                                                 <tr><td>Cash</td><td>1%</td></tr>
                                             </tbody>
                                         </table>
-                                        <h2 class="h6 fw-semibold">Mortgage Amortization</h2>
+                                        <h2 class="h6 fw-semibold">Mortgage amortization</h2>
                                         <p class="small text-muted mb-2">The mortgage is reduced month-by-month using standard amortization:</p>
                                         <pre class="bg-body-tertiary p-3 rounded small mb-3">Monthly interest  = balance &times; (annual_rate / 12)
 Principal payment = monthly_payment &minus; monthly_interest</pre>
@@ -2943,10 +2953,10 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             <i class="bi bi-arrow-left me-1"></i>Back
                                         </button>
                                         <button class="btn btn-sm btn-primary" id="ioFileParseBtn">
-                                            <i class="bi bi-search me-1"></i>Parse File
+                                            <i class="bi bi-search me-1"></i>Parse file
                                         </button>
                                         <button class="btn btn-sm btn-primary" id="ioFileSaveBtn" style="display:none;">
-                                            <i class="bi bi-check-lg me-1"></i>Save Selected
+                                            <i class="bi bi-check-lg me-1"></i>Save selected
                                         </button>
                                     </div>
                                 </div>
@@ -2981,7 +2991,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             <i class="bi bi-magic me-1"></i>Extract
                                         </button>
                                         <button class="btn btn-sm btn-primary" id="ioTextSaveBtn" style="display:none;">
-                                            <i class="bi bi-check-lg me-1"></i>Save Selected
+                                            <i class="bi bi-check-lg me-1"></i>Save selected
                                         </button>
                                     </div>
                                 </div>
@@ -2992,7 +3002,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <div class="col-12 col-lg-6">
                             <div class="card h-100">
                                 <div class="card-header fw-semibold">
-                                    <i class="bi bi-wallet2 me-2"></i>Import Bank Statement (Spending)
+                                    <i class="bi bi-wallet2 me-2"></i>Import bank statement (Spending)
                                 </div>
                                 <div class="card-body d-flex flex-column">
                                     <p class="text-muted small mb-2">Categorized day-to-day spending, tracked separately from investment transactions. See the <strong>Spending</strong> page for the full view.</p>
@@ -3059,7 +3069,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <div class="col-12">
                             <div class="card">
                                 <div class="card-header fw-semibold">
-                                    <i class="bi bi-cloud-upload me-2"></i>Platform Export
+                                    <i class="bi bi-cloud-upload me-2"></i>Platform export
                                 </div>
                                 <div class="card-body">
                                     <p class="text-muted small mb-3">Export your portfolio for Yahoo Finance or Simply Wall St. Download the file and upload it to that platform&rsquo;s portfolio tracker.</p>
@@ -3109,7 +3119,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <div class="col-12">
                             <div class="card">
                                 <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-                                    <span><i class="bi bi-bank me-2"></i>Cash Transactions (Deposits &amp; Withdrawals)</span>
+                                    <span><i class="bi bi-bank me-2"></i>Cash transactions (deposits &amp; withdrawals)</span>
                                     <button class="btn btn-sm btn-outline-secondary" id="ioRefreshBookingsBtn" title="Refresh">
                                         <i class="bi bi-arrow-clockwise"></i>
                                     </button>
@@ -3165,7 +3175,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 <div class="col-12">
                                     <div class="card">
                                         <div class="card-header fw-semibold">
-                                            <i class="bi bi-file-earmark-spreadsheet me-2 text-success"></i>Google Sheets — PDT Sync
+                                            <i class="bi bi-file-earmark-spreadsheet me-2 text-success"></i>Google Sheets — PDT sync
                                         </div>
                                         <div class="card-body">
                                             <p class="text-muted small mb-3">
@@ -3194,7 +3204,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                                     <i class="bi bi-cloud-arrow-up me-2"></i>Push to Sheet
                                                 </button>
                                                 <button class="btn btn-sm btn-outline-secondary" id="syncBackupBtn" title="Overwrites Backup — Transactions/Dividends/Bookings tabs in this sheet">
-                                                    <i class="bi bi-copy me-2"></i>Backup Tabs
+                                                    <i class="bi bi-copy me-2"></i>Backup tabs
                                                 </button>
                                                 <button class="btn btn-sm btn-outline-secondary" id="syncDownloadBtn" title="Download a snapshot of the sheet as Excel">
                                                     <i class="bi bi-file-earmark-arrow-down me-2"></i>Download as Excel
@@ -3517,7 +3527,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                     <option value="365">Last 365 days</option>
                                 </select>
                             </div>
-                            <button class="btn btn-sm btn-outline-secondary" id="spRescanTransfers" title="Re-scan for transfers"><i class="bi bi-arrow-repeat"></i> Re-scan transfers</button>
+                            <button class="btn btn-sm btn-outline-secondary" id="spRescanTransfers" title="Rescan for transfers"><i class="bi bi-arrow-repeat"></i> Rescan transfers</button>
                             <button class="btn btn-sm btn-outline-secondary" id="spRescanCategories" title="Re-apply category rules to uncategorized rows"><i class="bi bi-tags"></i> Rescan categories</button>
                             <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#spImportModal"><i class="bi bi-upload me-1"></i>Import statement</button>
                         </div>
@@ -3933,7 +3943,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     <div class="modal-dialog modal-lg modal-dialog-scrollable">
                         <div class="modal-content">
                             <div class="modal-header">
-                                <h5 class="modal-title">Import Bank Statement</h5>
+                                <h5 class="modal-title">Import bank statement</h5>
                                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                             </div>
                             <div class="modal-body">
@@ -3986,12 +3996,12 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     <ul class="nav nav-tabs mb-3" id="diagTabs">
                         <li class="nav-item">
                             <button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#diagPriceHealth" id="diagTabPrice">
-                                <i class="bi bi-clock-history me-1"></i>Price Health <span class="badge rounded-pill ms-1" id="diagTabPriceBadge" style="display:none;"></span>
+                                <i class="bi bi-clock-history me-1"></i>Price health <span class="badge rounded-pill ms-1" id="diagTabPriceBadge" style="display:none;"></span>
                             </button>
                         </li>
                         <li class="nav-item">
                             <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#diagDataQuality" id="diagTabDQ">
-                                <i class="bi bi-shield-check me-1"></i>Data Quality <span class="badge rounded-pill ms-1" id="diagTabDQBadge" style="display:none;"></span>
+                                <i class="bi bi-shield-check me-1"></i>Data quality <span class="badge rounded-pill ms-1" id="diagTabDQBadge" style="display:none;"></span>
                             </button>
                         </li>
                         <li class="nav-item">
@@ -4062,7 +4072,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                                 <th class="text-end">Total Accounted</th>
                                                 <th class="text-end">Net Bookings</th>
                                             </tr></thead>
-                                            <tbody id="dqReconBody"><tr><td colspan="5" class="text-muted small p-3">Load the Data Quality tab to run checks.</td></tr></tbody>
+                                            <tbody id="dqReconBody"><tr><td colspan="5" class="text-muted small p-3">Load the Data quality tab to run checks.</td></tr></tbody>
                                         </table>
                                     </div>
                                 </div>
@@ -4072,12 +4082,12 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             <div class="card mb-3">
                                 <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
                                     <span>
-                                        <i class="bi bi-files me-2"></i>Possible Duplicate Transactions
+                                        <i class="bi bi-files me-2"></i>Possible duplicate transactions
                                         <span class="ms-1 text-muted" style="cursor:help" title="LIKELY = same date + qty within ±1% + price within ±1%. POSSIBLE = dates within ±3 days + qty within ±5% + price within ±5%. Grouped by portfolio / asset / transaction type."><i class="bi bi-info-circle"></i></span>
                                     </span>
                                     <button class="btn btn-sm btn-outline-secondary" id="dqRerunDups" title="Re-run"><i class="bi bi-arrow-clockwise"></i></button>
                                 </div>
-                                <div id="dqDupsBody"><div class="text-muted small p-3">Load the Data Quality tab to run checks.</div></div>
+                                <div id="dqDupsBody"><div class="text-muted small p-3">Load the Data quality tab to run checks.</div></div>
                                 <div class="card-footer py-1 border-top-0" id="dqDupsFooter" style="min-height:0"></div>
                             </div>
 
@@ -4085,7 +4095,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             <div class="card mb-3">
                                 <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
                                     <span>
-                                        <i class="bi bi-exclamation-circle me-2"></i>Suspicious Patterns
+                                        <i class="bi bi-exclamation-circle me-2"></i>Suspicious patterns
                                         <span class="ms-1 text-muted" style="cursor:help" title="Checks: zero_price (buy/sell at 0), zero_qty (buy/sell qty = 0), negative_position (sell exceeds held qty), dividend_before_buy (dividend recorded before any buy), price_outlier (price >5× or <0.2× median, requires ≥3 data points)."><i class="bi bi-info-circle"></i></span>
                                     </span>
                                     <button class="btn btn-sm btn-outline-secondary" id="dqRerunSusp" title="Re-run"><i class="bi bi-arrow-clockwise"></i></button>
@@ -4096,7 +4106,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             <thead><tr>
                                                 <th>Severity</th><th>Asset</th><th>Date</th><th>Type</th><th>Issue</th><th>Actions</th>
                                             </tr></thead>
-                                            <tbody id="dqSuspBody"><tr><td colspan="6" class="text-muted small p-3">Load the Data Quality tab to run checks.</td></tr></tbody>
+                                            <tbody id="dqSuspBody"><tr><td colspan="6" class="text-muted small p-3">Load the Data quality tab to run checks.</td></tr></tbody>
                                         </table>
                                     </div>
                                 </div>
@@ -4150,6 +4160,17 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     <!-- Overview reads the balance sheet; Manage holds the checklist and every add/edit form. -->
                     <div class="tab-content">
                     <div class="tab-pane fade show active" id="nwPaneOverview" role="tabpanel">
+
+                    <!-- Headline figures (UX round 6): the balance-sheet totals as
+                         KPI tiles, net worth leading; filled by nwKpiRowHtml(). -->
+                    <div class="row g-3 mb-3 row-cols-2 row-cols-lg-4 nw-kpis" id="nwKpis">
+                        <div class="col"><div class="card kpi-card kpi-card-lead h-100"><div class="card-body py-3"><div class="kpi-label mb-1">Net worth</div><div class="kpi-value">—</div></div></div></div>
+                        <div class="col"><div class="card kpi-card h-100"><div class="card-body py-3"><div class="kpi-label mb-1">Assets</div><div class="kpi-value">—</div></div></div></div>
+                        <div class="col"><div class="card kpi-card h-100"><div class="card-body py-3"><div class="kpi-label mb-1">Liabilities</div><div class="kpi-value">—</div></div></div></div>
+                        <div class="col"><div class="card kpi-card h-100"><div class="card-body py-3"><div class="kpi-label mb-1">Financial assets</div><div class="kpi-value">—</div></div></div></div>
+                    </div>
+                    <!-- One quiet line when balance-sheet lines are stale (nwStaleNoteHtml). -->
+                    <p class="small text-muted mt-n1 mb-3 d-none" id="nwStaleNote"></p>
 
                     <!-- Balance sheet -->
                     <div class="card mb-4" id="nwBalanceSheet">
@@ -4382,7 +4403,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <div class="col-12 mt-2" id="nwBankAccountsWrap" style="display:none;">
                             <div class="card">
                                 <div class="card-header fw-semibold d-flex align-items-center justify-content-between">
-                                    <span><i class="bi bi-wallet2 me-2"></i>Bank Accounts
+                                    <span><i class="bi bi-wallet2 me-2"></i>Bank accounts
                                         <span class="ms-1 text-muted" style="cursor:help" title="Balances derived automatically from the most recent imported bank statement for each account tracked on the Spending page — not manually entered. Import a newer statement to refresh."><i class="bi bi-info-circle"></i></span>
                                     </span>
                                 </div>
@@ -4398,7 +4419,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <div class="col-12 mt-2">
                             <div class="card">
                                 <div class="card-header fw-semibold d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                    <span><i class="bi bi-bank me-2"></i>Fixed Deposits
+                                    <span><i class="bi bi-bank me-2"></i>Fixed deposits
                                         <span class="ms-1 text-muted" style="cursor:help" title="Track fixed-term deposits. When the maturity date arrives and you mark it matured, an interest transaction is automatically posted to a synthetic DEPOSITS cash asset. Active deposit principals are included in your Net Worth total."><i class="bi bi-info-circle"></i></span>
                                     </span>
                                     <button type="button" class="btn btn-sm btn-outline-secondary" id="depToggle" data-bs-toggle="collapse" data-bs-target="#depFormWrap" aria-expanded="false" aria-controls="depFormWrap"><i class="bi bi-plus-lg me-1"></i>Add deposit</button>
@@ -4411,7 +4432,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             <th class="text-end">Principal</th>
                                             <th class="text-end">Rate</th>
                                             <th>Maturity</th>
-                                            <th class="text-end">Projected Interest</th>
+                                            <th class="text-end">Projected interest</th>
                                             <th>Status</th>
                                             <th class="pe-3"><span class="visually-hidden">Actions</span></th>
                                         </tr></thead>
@@ -4469,7 +4490,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <div class="col-12 mt-2">
                             <div class="card">
                                 <div class="card-header fw-semibold d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                    <span><i class="bi bi-arrow-left-right me-2"></i>Monthly Cash Flow
+                                    <span><i class="bi bi-arrow-left-right me-2"></i>Monthly cash flow
                                         <span class="ms-1 text-muted" style="cursor:help" title="Rough monthly income and recurring expenses. Update when your situation changes. Used by Goals and Forecast projections."><i class="bi bi-info-circle"></i></span>
                                     </span>
                                     <button type="button" class="btn btn-sm btn-outline-secondary" id="cfToggle" data-bs-toggle="collapse" data-bs-target="#cfFormWrap" aria-expanded="false" aria-controls="cfFormWrap"><i class="bi bi-plus-lg me-1"></i>Add income or expense</button>
@@ -5129,7 +5150,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title"><i class="bi bi-plus-lg me-2"></i>Add New Asset</h5>
+                    <h5 class="modal-title"><i class="bi bi-plus-lg me-2"></i>Add new asset</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
@@ -5174,7 +5195,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" form="addAssetForm" class="btn btn-primary">Add Asset</button>
+                    <button type="submit" form="addAssetForm" class="btn btn-primary">Add asset</button>
                 </div>
             </div>
         </div>
@@ -5185,7 +5206,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title"><i class="bi bi-plus-lg me-2"></i>Add New Transaction</h5>
+                    <h5 class="modal-title"><i class="bi bi-plus-lg me-2"></i>Add new transaction</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
@@ -5250,7 +5271,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title"><i class="bi bi-cash-coin me-2"></i>Add Cash Movement</h5>
+                    <h5 class="modal-title"><i class="bi bi-cash-coin me-2"></i>Add cash movement</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
@@ -5320,7 +5341,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title"><i class="bi bi-file-earmark-arrow-up me-2"></i>Import from File</h5>
+                    <h5 class="modal-title"><i class="bi bi-file-earmark-arrow-up me-2"></i>Import from file</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
@@ -5356,10 +5377,10 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <i class="bi bi-arrow-left me-1"></i>Back
                     </button>
                     <button type="button" class="btn btn-primary" id="fileImportParseBtn">
-                        <i class="bi bi-search me-2"></i>Parse File
+                        <i class="bi bi-search me-2"></i>Parse file
                     </button>
                     <button type="button" class="btn btn-primary" id="fileImportSaveBtn" style="display:none;">
-                        <i class="bi bi-check-lg me-2"></i>Save Selected
+                        <i class="bi bi-check-lg me-2"></i>Save selected
                     </button>
                 </div>
             </div>
@@ -5371,7 +5392,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title"><i class="bi bi-magic me-2"></i>Import Transactions from Text</h5>
+                    <h5 class="modal-title"><i class="bi bi-magic me-2"></i>Import transactions from text</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
@@ -5400,10 +5421,10 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <i class="bi bi-arrow-left me-1"></i>Back
                     </button>
                     <button type="button" class="btn btn-primary" id="llmImportExtractBtn">
-                        <i class="bi bi-magic me-2"></i>Extract Transactions
+                        <i class="bi bi-magic me-2"></i>Extract transactions
                     </button>
                     <button type="button" class="btn btn-primary" id="llmImportSaveBtn" style="display:none;">
-                        <i class="bi bi-check-lg me-2"></i>Save Selected
+                        <i class="bi bi-check-lg me-2"></i>Save selected
                     </button>
                 </div>
             </div>
@@ -5461,7 +5482,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title">Edit Transaction</h5>
+                    <h5 class="modal-title">Edit transaction</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
@@ -5742,7 +5763,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="portfolioModalTitle">Add Broker</h5>
+                    <h5 class="modal-title" id="portfolioModalTitle">Add broker</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
@@ -5877,7 +5898,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         <p class="text-muted text-center py-4 mb-0"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</p>
                     </div>
                     <hr>
-                    <h6 class="fw-semibold mb-2"><i class="bi bi-bullseye me-2"></i>Price Targets</h6>
+                    <h6 class="fw-semibold mb-2"><i class="bi bi-bullseye me-2"></i>Price targets</h6>
                     <form id="researchTargetsForm" class="row g-2 align-items-end">
                         <div class="col-6 col-sm-4">
                             <label class="form-label small mb-1" for="researchBuyBelow">Buy below</label>
@@ -5889,7 +5910,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                         </div>
                         <div class="col-12 col-sm-4">
                             <button type="submit" class="btn btn-sm btn-primary w-100">
-                                <i class="bi bi-check-lg me-1"></i>Save Targets
+                                <i class="bi bi-check-lg me-1"></i>Save targets
                             </button>
                         </div>
                     </form>
@@ -5904,7 +5925,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title"><i class="bi bi-check-circle me-2"></i>Mark Deposit as Matured</h5>
+                    <h5 class="modal-title"><i class="bi bi-check-circle me-2"></i>Mark deposit as matured</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
@@ -5936,7 +5957,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title"><i class="bi bi-magic me-2"></i>Net Worth Setup</h5>
+                    <h5 class="modal-title"><i class="bi bi-magic me-2"></i>Net worth setup</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
@@ -5974,7 +5995,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title"><i class="bi bi-bullseye me-2"></i>Edit Goal</h5>
+                    <h5 class="modal-title"><i class="bi bi-bullseye me-2"></i>Edit goal</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
@@ -6091,7 +6112,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
       <div class="modal-dialog">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title"><i class="bi bi-file-earmark-pdf me-2"></i>Portfolio Report (PDF)</h5>
+            <h5 class="modal-title"><i class="bi bi-file-earmark-pdf me-2"></i>Portfolio report (PDF)</h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
           </div>
           <div class="modal-body">

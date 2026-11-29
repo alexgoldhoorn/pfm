@@ -117,7 +117,11 @@ function computeNetWorthChecklist(items, cashflowItems, deposits, bankAccounts) 
 
     const hasMortgage = items.some(it => it.is_liability && it.category === 'mortgage');
     const hasProperty = items.some(it => !it.is_liability && it.category === 'property');
-    const hasBankAccount = items.some(it => !it.is_liability && NW_BANK_CATS.has(it.category));
+    // Done by a manual savings/current/cash item OR a bank account with an
+    // imported balance: the page lists imported accounts (Bank accounts card,
+    // balance sheet), so the checklist must not call them missing.
+    const hasBankAccount = items.some(it => !it.is_liability && NW_BANK_CATS.has(it.category))
+        || bankAccounts.some(a => a.balance !== null && a.balance !== undefined);
     const hasLoanLiability = items.some(it => it.is_liability && it.category !== 'mortgage');
     const hasIncome = cashflowItems.some(it => CF_INCOME_CATS.has(it.category));
     const hasMortgagePayment = cashflowItems.some(it => it.category === 'mortgage');
@@ -133,7 +137,7 @@ function computeNetWorthChecklist(items, cashflowItems, deposits, bankAccounts) 
     }
     checklist.push({
         key: 'bank_accounts', label: 'Bank / cash accounts', done: hasBankAccount,
-        hint: 'Add a savings, current account or cash balance.',
+        hint: 'Import a bank statement with a balance on the Spending page, or add a savings, current account or cash balance.',
     });
     checklist.push({
         key: 'monthly_income', label: 'Monthly income', done: hasIncome,
@@ -148,7 +152,7 @@ function computeNetWorthChecklist(items, cashflowItems, deposits, bankAccounts) 
     if (hasLoanLiability) {
         checklist.push({
             key: 'loan_payment', label: 'Loan payment', done: hasLoanPayment,
-            hint: 'Record the monthly payment for your loan(s) — personal loan, car loan, credit card, etc.',
+            hint: 'Record the monthly payment for each loan — personal loan, car loan, credit card, etc.',
         });
     }
     checklist.push({
@@ -184,6 +188,14 @@ function computeNetWorthChecklist(items, cashflowItems, deposits, bankAccounts) 
 }
 window.computeNetWorthChecklist = computeNetWorthChecklist;
 
+// Pure: what the Manage tab's count badge means ('' for none), for its
+// title and aria-label: "3 setup items to look at".
+function nwManageBadgeLabel(n) {
+    const k = Number(n) || 0;
+    return k > 0 ? `${pluralize(k, 'setup item')} to look at` : '';
+}
+window.nwManageBadgeLabel = nwManageBadgeLabel;
+
 function _renderChecklist(nwData, cfData, bankAccounts) {
     const wrap = document.getElementById('nwChecklistWrap');
     const card = document.getElementById('nwChecklistCard');
@@ -197,9 +209,12 @@ function _renderChecklist(nwData, cfData, bankAccounts) {
         + missingBalanceAccounts.length + (duplicateWarning ? 1 : 0);
     const badge = document.getElementById('nwManageBadge');
     if (badge) {
+        const what = nwManageBadgeLabel(open);
         badge.textContent = open ? String(open) : '';
         badge.style.display = open ? '' : 'none';
-        badge.title = open ? `${open} setup item${open === 1 ? '' : 's'} to look at` : '';
+        badge.title = what;
+        if (what) badge.setAttribute('aria-label', what);
+        else badge.removeAttribute('aria-label');
     }
     if (!checklist.length && !attention.length && !missingBalanceAccounts.length && !duplicateWarning) {
         wrap.style.display = 'none';
@@ -318,7 +333,7 @@ window.loadDashboardBankAccounts = loadDashboardBankAccounts;
 
 // Dashboard-only: compact sparkline of ACTUAL portfolio value/cost history —
 // same GET /api/v1/analytics/networth-history snapshots the Analytics page's
-// full "Net Worth Over Time" chart uses (value of invested positions only;
+// full "Portfolio value over time" chart uses (value of invested positions only;
 // cash isn't tracked historically, hence "Portfolio Value" not "Net Worth"
 // in this card's title). Complements the Wealth Simulator card's *projected
 // future* with the actual past. Independent, non-blocking.
@@ -664,8 +679,10 @@ function renderBalanceSheetRows(sheet) {
             const notIn = l.in_total === false ? ' <small class="text-muted">not in total</small>' : '';
             const titleAttr = l.stale && l.note ? ` title="${escapeForAttr(l.note)}"` : '';
             // Phone card: name with source and date under it, EUR right, then
-            // the edit control; source and as-of columns show from md.
-            return `<tr class="${l.stale ? 'table-warning' : ''}"${titleAttr}>
+            // the edit control; source and as-of columns show from md. A
+            // stale line is not tinted (UX round 6): the warning icon and its
+            // date say it, and the note under the KPI row links to the first.
+            return `<tr${l.stale ? ' class="nw-stale-line"' : ''}${titleAttr}>
                 <td class="ps-3 pfm-m-c1">${esc(l.label)}${notIn}<div class="d-md-none small text-muted">${esc(src)}${asOf ? ' · ' + warn + asOf : ''}</div></td>
                 <td class="d-none d-md-table-cell">${pfmTag(src)}</td>
                 <td class="d-none d-md-table-cell small">${warn}${asOf}</td>
@@ -687,10 +704,50 @@ function renderBalanceSheetTotals(t) {
     return row('Total assets', t.assets_eur)
         + row('Total liabilities', -(t.liabilities_eur || 0))
         + row('<strong>Net worth</strong>', t.net_worth_eur, 'table-primary fw-bold')
-        + row(help('nw_financial_assets', 'Financial assets (excl. property)'), t.financial_assets_eur)
-        + (t.stale_lines ? `<tr class="pfm-m-sum"><td class="ps-3 small pfm-m-full" colspan="5">${help('nw_stale', `<i class="bi bi-exclamation-triangle text-warning me-1"></i>${Number(t.stale_lines)} stale line(s)`)}</td></tr>` : '');
+        + row(help('nw_financial_assets', 'Financial assets (excl. property)'), t.financial_assets_eur);
 }
 window.renderBalanceSheetTotals = renderBalanceSheetTotals;
+
+// What each Net Worth KPI tile includes, word for word in its tooltip.
+const NW_KPI_HELP = {
+    net_worth: 'Net worth: total assets minus total liabilities, the same figure as the Net worth row at the foot of the balance sheet. Every line counted in the total, in EUR at live prices and FX rates; lines marked "not in total" are left out.',
+    assets: 'Assets: the sum of the Cash, Fixed deposits, Investments, Property and Other assets groups of the balance sheet. Cash is broker cash, imported bank balances and cash typed by hand; Investments are your positions, account API values, pensions and external investments.',
+    liabilities: 'Liabilities: the sum of the Liabilities group of the balance sheet: loan balances from their schedules plus debts typed by hand (mortgage, loans, credit cards). Shown with a minus because it is subtracted from your assets.',
+};
+
+// Pure: the Net Worth Overview KPI row (four .kpi-card tiles) from the
+// balance-sheet totals the page already loads; no figure is computed here.
+// Net worth leads, with its basis ("Live, <date>") as the sub-line.
+function nwKpiRowHtml(totals, asOf) {
+    const t = totals || {};
+    const help = window.METRIC_HELP || {};
+    const tile = (label, tip, value, sub, lead) => `<div class="col"><div class="card kpi-card${lead ? ' kpi-card-lead' : ''} h-100"><div class="card-body py-3">
+            <div class="kpi-label mb-1" tabindex="0" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="${escapeForAttr(tip)}">${esc(label)}</div>
+            <div class="kpi-value pfm-amt">${value}</div>
+            <div class="kpi-sub">${esc(sub)}</div>
+        </div></div></div>`;
+    const money = v => Fmt.money(v || 0, 'EUR', 0);
+    const liab = Number(t.liabilities_eur) || 0;
+    return tile('Net worth', NW_KPI_HELP.net_worth, money(t.net_worth_eur), nwBasisLabel('live', asOf), true)
+        + tile('Assets', NW_KPI_HELP.assets, money(t.assets_eur), 'What you own')
+        + tile('Liabilities', NW_KPI_HELP.liabilities, liab ? `−${money(liab)}` : money(0), 'What you owe')
+        + tile('Financial assets', help.nw_financial_assets || '', money(t.financial_assets_eur), 'Cash, deposits and investments');
+}
+window.nwKpiRowHtml = nwKpiRowHtml;
+
+// Pure: the one quiet line under the KPI row when balance-sheet lines are
+// stale ('' when none). The freshness limits are per source (METRIC_HELP
+// nw_stale, from portf_manager/services/balance_sheet.py MAX_AGE_*); the
+// link scrolls to the first stale line.
+function nwStaleNoteHtml(count) {
+    const n = Number(count) || 0;
+    if (n <= 0) return '';
+    const tip = (window.METRIC_HELP || {}).nw_stale || '';
+    return `<i class="bi bi-exclamation-triangle text-warning me-1" aria-hidden="true"></i>${esc(pluralize(n, 'line'))} ${n === 1 ? 'is' : 'are'} older than ${n === 1 ? 'its' : 'their'} freshness limit
+        <i class="bi bi-info-circle text-muted" tabindex="0" role="img" aria-label="Freshness limits" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="${escapeForAttr(tip)}"></i>
+        · <a href="#nwBalanceSheet" class="nw-stale-jump">Show ${n === 1 ? 'it' : 'them'}</a>`;
+}
+window.nwStaleNoteHtml = nwStaleNoteHtml;
 
 // Which kind of figure a net-worth total is: worked out now from live
 // prices and balances ('live'), or a stored daily snapshot ('snapshot').
@@ -713,9 +770,29 @@ async function _loadBalanceSheet() {
         if (foot) foot.innerHTML = renderBalanceSheetTotals(sheet.totals);
         const asOf = document.getElementById('nwSheetAsOf');
         if (asOf) asOf.textContent = nwBasisLabel('live', sheet.as_of);
+        const kpis = document.getElementById('nwKpis');
+        if (kpis) kpis.innerHTML = nwKpiRowHtml(sheet.totals, sheet.as_of);
+        const note = document.getElementById('nwStaleNote');
+        if (note) {
+            note.innerHTML = nwStaleNoteHtml((sheet.totals || {}).stale_lines);
+            note.classList.toggle('d-none', !note.innerHTML);
+            const jump = note.querySelector('.nw-stale-jump');
+            if (jump) {
+                jump.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    const first = body.querySelector('tr.nw-stale-line') || document.getElementById('nwBalanceSheet');
+                    if (!first) return;
+                    first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    first.setAttribute('tabindex', '-1');
+                    first.focus({ preventScroll: true });
+                });
+            }
+        }
         initTooltips();
     } catch (err) {
         body.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-3">${esc(err.message)}</td></tr>`;
+        const kpis = document.getElementById('nwKpis');
+        if (kpis) kpis.innerHTML = '';
     }
 }
 
@@ -1314,7 +1391,7 @@ window.refreshValuations = async function () {
         const res = await window.apiClient.refreshValuations();
         const failed = (res || []).filter(r => !r.ok);
         if (failed.length) notify('Refreshed with errors: ' + failed.map(r => `portfolio ${r.portfolio_id}: ${r.error}`).join('; '));
-        else notify(`Refreshed ${(res || []).length} account(s).`, 'success');
+        else notify(`Refreshed ${(res || []).length} ${pluralWord((res || []).length, 'account')}.`, 'success');
     } catch (err) { notify('Error: ' + err.message); }
     loadNetworthPage();
 };
@@ -1566,7 +1643,7 @@ function _wireDepositForm() {
                 }));
                 const dupCount = deps.filter(d => d.is_duplicate).length;
                 const dupNote = dupCount > 0
-                    ? `<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-exclamation-triangle me-1"></i><strong>${dupCount}</strong> deposit(s) already exist (unchecked below). Check to import anyway.</div>`
+                    ? `<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-exclamation-triangle me-1"></i><strong>${dupCount}</strong> ${pluralWord(dupCount, 'deposit')} already ${pluralWord(dupCount, 'exists', 'exist')} (unchecked below). Check to import anyway.</div>`
                     : '';
                 preview.innerHTML = dupNote + `
                     <div class="table-responsive"><table class="table table-sm table-bordered mt-2 mb-2">
@@ -1609,7 +1686,7 @@ function _wireDepositForm() {
                         }
                         preview.innerHTML = '';
                         document.getElementById('depLlmText').value = '';
-                        statusEl.textContent = `${checkedIdxs.length} deposit(s) saved.`;
+                        statusEl.textContent = `${checkedIdxs.length} ${pluralWord(checkedIdxs.length, 'deposit')} saved.`;
                         loadNetworthPage();
                     } catch (err) { saveStatus.textContent = 'Error: ' + err.message; }
                 });
@@ -1822,7 +1899,7 @@ window.openNwWizard = async function (startKey) {
         window.apiClient.getNetworth().catch(() => ({ items: [], deposits: [] })),
         window.apiClient.getCashflow().catch(() => ({ items: [] })),
     ]);
-    const { checklist } = computeNetWorthChecklist(d.items, cf.items || [], d.deposits);
+    const { checklist } = computeNetWorthChecklist(d.items, cf.items || [], d.deposits, d.bank_accounts || []);
     _nwWizardSteps = checklist;
     _nwWizardIdx = startKey ? Math.max(0, checklist.findIndex(c => c.key === startKey)) : 0;
     _nwWizardRenderStep();
@@ -2435,7 +2512,7 @@ window.loadAttributionCard = loadAttributionCard;
     });
 })();
 
-// b) Net worth over time section (SVG line chart)
+// b) Portfolio value over time section (SVG line chart)
 // Wire the "Backfill history" button once (reconstruct daily snapshots).
 function _wireBackfillButton() {
     const btn = document.getElementById('anBackfillBtn');
@@ -2698,11 +2775,11 @@ async function loadAnalyticsDividends() {
             </div>
             <div class="row g-4">
                 <div class="col-12 col-lg-7">
-                    <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">Monthly Income (last 12 months)</h2>
+                    <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">Monthly income (last 12 months)</h2>
                     ${barChart}
                 </div>
                 <div class="col-12 col-lg-5">
-                    <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">Top Payers</h2>
+                    <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">Top payers</h2>
                     <div class="table-responsive">
                         <table class="table table-sm table-hover mb-0">
                             <thead>
@@ -2841,6 +2918,27 @@ function taxHarvestPointerHtml(candidates) {
 }
 window.taxHarvestPointerHtml = taxHarvestPointerHtml;
 
+// Pure: the Tax tab's one KPI row for the year (UX round 6), from
+// GET /analytics/tax-estimate. The optimizer and the detailed report no
+// longer repeat these figures; they refer to "the top of the tab".
+function taxYearKpiTiles(d, year) {
+    d = d || {};
+    const help = window.METRIC_HELP || {};
+    const unreal = parseFloat(d.unrealised_gain_eur || 0);
+    return [
+        anKpiTile({ label: `Realised gains ${year}`, value: anFmtEur2(d.realised_gain_eur), tone: anSignTone(d.realised_gain_eur),
+            help: `Net realised capital gains and losses on shares sold in ${year}, computed FIFO (first-in, first-out) across all brokers. Negative when losses outweigh gains.` }),
+        anKpiTile({ label: `Dividend income ${year}`, value: anFmtEur2(d.dividend_income_eur),
+            help: `Cash dividends received in ${year}, gross (before withholding at source).` }),
+        (d.interest_income_eur || 0) ? anKpiTile({ label: `Interest income ${year}`, value: anFmtEur2(d.interest_income_eur),
+            help: `P2P / savings interest received in ${year} (e.g. Mintos). Taxed in the savings base like dividends.` }) : '',
+        anKpiTile({ label: 'Savings base', value: anFmtEur2(d.savings_base_eur), help: help.savingsBase || '' }),
+        anKpiTile({ label: 'Estimated IRPF tax', value: anFmtEur2(d.estimated_tax_eur), help: help.taxEstimate || '' }),
+        anKpiTile({ label: 'Unrealised gain / loss', value: anFmtEur2(unreal), tone: anSignTone(unreal), help: help.unrealisedGain || '' }),
+    ].filter(Boolean);
+}
+window.taxYearKpiTiles = taxYearKpiTiles;
+
 // d) Tax estimate section
 async function loadAnalyticsTax() {
     const body = document.getElementById('anTaxBody');
@@ -2858,9 +2956,10 @@ async function loadAnalyticsTax() {
     }
     const year = yearSelect ? yearSelect.value : new Date().getFullYear();
     body.innerHTML = '<div class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…</div>';
+    const kpiRow = document.getElementById('anTaxKpis');
+    if (kpiRow) kpiRow.innerHTML = '<div class="col-12 w-100 text-center text-muted py-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
     try {
         const d = await window.apiClient.getTaxEstimate(year);
-        const unreal = parseFloat(d.unrealised_gain_eur || 0);
         // Realised gains/losses per symbol (sorted most-negative first by the API)
         const realised = d.realised_by_symbol || [];
         const realisedRows = realised.length
@@ -2874,24 +2973,13 @@ async function loadAnalyticsTax() {
                 </tr>`;
             }).join('')
             : `<tr><td colspan="2" class="text-center text-muted small">No sales realised in ${esc(String(year))}.</td></tr>`;
-        const tiles = [
-            anKpiTile({ label: `Realised gains ${year}`, value: anFmtEur2(d.realised_gain_eur), tone: anSignTone(d.realised_gain_eur),
-                help: `Net realised capital gains and losses on shares sold in ${year}, computed FIFO (first-in, first-out) across all brokers. Negative when losses outweigh gains.` }),
-            anKpiTile({ label: `Dividend income ${year}`, value: anFmtEur2(d.dividend_income_eur), help: `Cash dividends received in ${year}.` }),
-            (d.interest_income_eur || 0) ? anKpiTile({ label: `Interest income ${year}`, value: anFmtEur2(d.interest_income_eur),
-                help: `P2P / savings interest received in ${year} (e.g. Mintos). Taxed in the savings base like dividends.` }) : '',
-            anKpiTile({ label: 'Savings base', value: anFmtEur2(d.savings_base_eur), help: METRIC_HELP.savingsBase }),
-            anKpiTile({ label: 'Estimated IRPF tax', value: anFmtEur2(d.estimated_tax_eur), help: METRIC_HELP.taxEstimate }),
-            anKpiTile({ label: 'Unrealised gain / loss', value: anFmtEur2(unreal), tone: anSignTone(unreal), help: METRIC_HELP.unrealisedGain }),
-        ].filter(Boolean);
+        const kpis = document.getElementById('anTaxKpis');
+        const tilesHtml = taxYearKpiTiles(d, year).map(t => `<div class="col">${t}</div>`).join('');
+        if (kpis) kpis.innerHTML = tilesHtml;
         body.innerHTML = `
-            <div class="row g-3 mb-3 row-cols-2 row-cols-md-3">
-                ${tiles.map(t => `<div class="col">${t}</div>`).join('')}
-            </div>
-            <h2 class="h6 fw-semibold mb-2">
-                Realised gains / losses ${esc(String(year))}
-                <i class="bi bi-info-circle text-muted ms-1" style="cursor:help;" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.realisedGain)}"></i>
-            </h2>
+            ${kpis ? '' : `<div class="row g-3 mb-3 row-cols-2 row-cols-md-3">${tilesHtml}</div>`}
+            <p class="small text-muted mb-2">The realised gains at the top of the tab for ${esc(String(year))}, holding by holding. With dividends and interest they make the savings base.
+                <i class="bi bi-info-circle text-muted ms-1" tabindex="0" role="img" aria-label="Realised gain" style="cursor:help;" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.realisedGain)}"></i></p>
             <div class="table-responsive">
                 <table class="table table-sm table-hover mb-3 w-auto pfm-tax-table">
                     <thead>
@@ -2920,6 +3008,7 @@ async function loadAnalyticsTax() {
         initTooltips();
     } catch (err) {
         body.innerHTML = `<div class="text-danger small">Error loading tax estimate: ${esc(err.message)}</div>`;
+        if (kpiRow) kpiRow.innerHTML = `<div class="col-12 w-100 text-danger small">Error loading the tax year figures: ${esc(err.message)}</div>`;
     }
 }
 
@@ -3084,11 +3173,11 @@ async function loadAnalyticsTaxReport() {
         }).join('') : `<tr><td colspan="${colCount}" class="text-center text-muted small">No sales realised in ${year}.</td></tr>`;
 
         body.innerHTML = `
+            <p class="small text-muted mb-2">Every sale lot behind the realised gains at the top of the tab, for your IRPF filing. The CSV and PDF also carry the totals and the gross dividends.</p>
             <div class="row g-3 mb-3 row-cols-2 row-cols-md-4">
-                <div class="col">${anKpiTile({ label: `Realised gain ${year}`, value: anFmtEur2(d.realised_gain_total), tone: anSignTone(d.realised_gain_total) })}</div>
                 <div class="col">${anKpiTile({ label: 'Lots sold', value: esc(String(d.lot_count ?? 0)) })}</div>
-                <div class="col">${anKpiTile({ label: 'Dividends (gross, EUR)', value: anFmtEur2(d.dividends_gross_eur) })}</div>
-                <div class="col">${anKpiTile({ label: 'Withholding paid (EUR)', value: anFmtEur2((d.dividend_withholding_eur || 0) + (d.interest_withholding_eur || 0)) })}</div>
+                <div class="col">${anKpiTile({ label: 'Withholding paid (EUR)', value: anFmtEur2((d.dividend_withholding_eur || 0) + (d.interest_withholding_eur || 0)),
+                    help: 'Tax already withheld at source on dividends and interest this year, in EUR.' })}</div>
             </div>
             <div class="table-responsive"><table class="table table-sm table-hover mb-2 pfm-tax-table pfm-cardtable pfm-m-c2-end" style="--pfm-m-cols: minmax(0, 1fr) auto;">
                 <thead><tr><th>Holding</th><th>Sold</th><th class="text-end">Qty</th>${hasNonEur ? '<th>CCY</th>' : ''}<th class="text-end">Proceeds</th><th class="text-end">Cost basis</th><th class="text-end">Gain/Loss (EUR)</th><th class="text-end">Held</th></tr></thead>
@@ -3288,9 +3377,8 @@ async function loadTaxOptimizer() {
         const rows = cands.length ? cands.map(c => taxCandidateRowHtml(c, blockedMap)).join('')
             : '<tr><td colspan="5" class="text-center text-muted small">No positions at a loss to harvest.</td></tr>';
         body.innerHTML = `
-            <div class="row g-3 mb-3 row-cols-2 row-cols-md-4">
-                <div class="col">${anKpiTile({ label: `Realised gains ${year}`, value: anFmtEur2(d.realised_gain_eur), tone: anSignTone(d.realised_gain_eur) })}</div>
-                <div class="col">${anKpiTile({ label: 'Income (div + interest)', value: anFmtEur2(d.income_eur) })}</div>
+            <p class="small text-muted mb-2">Starts from the realised gains, dividends and interest at the top of the tab.</p>
+            <div class="row g-3 mb-3 row-cols-2">
                 <div class="col">${anKpiTile({ label: 'Harvestable losses', value: anFmtEur2(d.harvestable_loss_eur), tone: anSignTone(d.harvestable_loss_eur) ? 'neg' : '',
                     help: 'Sum of losses you can still harvest this year (excludes positions bought in the last 60 days).' })}</div>
                 <div class="col">${anKpiTile({ label: 'Est. tax saved', value: anFmtEur2(saved), tone: saved > 0.005 ? 'pos' : '',
@@ -4393,7 +4481,7 @@ async function loadAnalyticsFees() {
                     </div>
                 </div>
             </div>
-            <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">Fees by Broker</h2>
+            <h2 class="h6 fw-semibold small text-muted text-uppercase mb-2">Fees by broker</h2>
             <div class="table-responsive">
                 <table class="table table-sm table-hover mb-0">
                     <thead>
@@ -4877,6 +4965,22 @@ function loanWhatIfHtml(res) {
 }
 window.loanWhatIfHtml = loanWhatIfHtml;
 
+/**
+ * A loan's remaining term in words from its months left: "8 months",
+ * "1 year", "23 years 4 months"; "Paid off" at 0, "—" when unknown. Pure.
+ */
+function loanTimeLeftText(monthsLeft) {
+    if (monthsLeft === null || monthsLeft === undefined || monthsLeft === '') return '—';
+    const m = Math.max(0, Math.round(Number(monthsLeft)));
+    if (!isFinite(m)) return '—';
+    if (m === 0) return 'Paid off';
+    const years = Math.floor(m / 12);
+    const months = m % 12;
+    if (!years) return pluralize(months, 'month');
+    return months ? `${pluralize(years, 'year')} ${pluralize(months, 'month')}` : pluralize(years, 'year');
+}
+window.loanTimeLeftText = loanTimeLeftText;
+
 /** Summary cards: [{label, value, sub, help}]. */
 function loanCards(overview) {
     const s = overview.summary, eq = overview.equity || {};
@@ -4894,8 +4998,9 @@ function loanCards(overview) {
           sub: s.rate_as_of ? `as of ${Fmt.date(s.rate_as_of)}` : 'since the start' },
         { label: 'Monthly payment', value: fmtEurCents(s.monthly_payment_eur),
           sub: `this year so far: ${fmtEurWhole(s.principal_paid_this_year_eur)} principal, ${fmtEurWhole(s.interest_paid_this_year_eur)} interest` },
-        { label: 'Ends', value: Fmt.date(s.end_date),
-          sub: `${fmtEurWhole(s.interest_remaining_eur)} interest to pay`, help: 'loanInterestLeft' },
+        // The headline is the time left; the end date is the sub-line.
+        { label: 'Time left', value: loanTimeLeftText(s.months_left),
+          sub: `ends ${Fmt.date(s.end_date)}, ${fmtEurWhole(s.interest_remaining_eur)} interest to pay`, help: 'loanInterestLeft' },
     );
     const paid = s.paid_to_date;
     if (paid && paid.complete) {

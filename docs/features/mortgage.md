@@ -41,6 +41,13 @@ With `invest_return_pct`, the same money (the lump sum, plus the extra monthly a
 
 On a phone (below 576px) every table on the page is a `.pfm-cardtable` (UX round 5): the yearly table and *Monthly payments* show year/date left with principal and balance under it, the payment and interest right; *Rate history* shows the date and note left, rate and "Balance then" right and the edit/delete buttons in their own column (the note no longer squeezes them); *Payments vs bank* and the before-anchor table show month and status left, scheduled, bank and difference right with labels (`loanReconRowHtml`, shared by both). Every column stays visible; nothing scrolls sideways.
 
+## Time left tile (UX round 6)
+
+The summary tile that showed the end date as its headline is now **Time
+left**: `loanTimeLeftText(months_left)` ("23 years 4 months", "8 months",
+"Paid off") with "ends <date>, €x interest to pay" as the sub-line (help
+`loanInterestLeft`). Pure and tested; `loanCards` builds it.
+
 ## Budget link
 
 A budget debt line can point at a loan: see `budgeting.md` (schema v44, `budget_lines.link_type`).
