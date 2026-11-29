@@ -181,3 +181,29 @@ test("dashMoversModel: empty when nothing moved", () => {
     assert.deepEqual(m.up[0], { symbol: "AAA", name: "Example Corp", pct: 2.5, eur: 40, priceDate: "2030-05-09" });
     assert.equal(plain(w.dashMoversModel(null)).empty, true);
 });
+
+test("dashGridFullIds: wide blocks take the row, half blocks pair up in order", () => {
+    const e = (id, wide = false) => ({ id, wide });
+    assert.deepEqual(plain(w.dashGridFullIds([e("a", true), e("b"), e("c"), e("d"), e("e")])), ["a"]);
+    assert.deepEqual(plain(w.dashGridFullIds([e("a", true), e("b"), e("c"), e("d")])), ["a", "d"]);
+    assert.deepEqual(plain(w.dashGridFullIds([e("b"), e("c"), e("d"), e("e")])), []);
+});
+
+test("dashGridFullIds: a half block alone before a wide one widens, so the grid has no hole", () => {
+    const e = (id, wide = false) => ({ id, wide });
+    assert.deepEqual(plain(w.dashGridFullIds([e("a"), e("b"), e("c"), e("inv", true), e("d"), e("f")])), ["c", "inv"]);
+    assert.deepEqual(plain(w.dashGridFullIds([e("only")])), ["only"]);
+    assert.deepEqual(plain(w.dashGridFullIds([])), []);
+    assert.deepEqual(plain(w.dashGridFullIds(null)), []);
+});
+
+test("chartHeightFor: width / ratio, held between min and max", () => {
+    assert.equal(w.chartHeightFor(340, { min: 230, max: 340, ratio: 3.2 }), 230);
+    assert.equal(w.chartHeightFor(960, { min: 230, max: 340, ratio: 3.2 }), 300);
+    assert.equal(w.chartHeightFor(2260, { min: 230, max: 340, ratio: 3.2 }), 340);
+    // Unmeasured (hidden) container: the minimum, never NaN.
+    assert.equal(w.chartHeightFor(0, { min: 190 }), 190);
+    assert.equal(w.chartHeightFor(undefined, { min: 190 }), 190);
+    // max below min is ignored.
+    assert.equal(w.chartHeightFor(3000, { min: 300, max: 100 }), 300);
+});

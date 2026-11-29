@@ -1309,3 +1309,169 @@ button[onclick^="showPageHelp"] { min-width: 24px; min-height: 24px; }
 @media (min-width: 576px) {
     #assetsTable td:first-child { min-width: 15rem; }
 }
+
+/* ==========================================================================
+   Large screens (2026-11-29). The wide view shows more instead of stretching.
+   ========================================================================== */
+
+/* Large screens: Dashboard grid. From 1800px the blocks sit two to a row;
+   .dash-span-full (set by _dashApplyGrid from DASH_WIDE_BLOCKS, and on a half
+   block left alone on its row) takes the whole row. Order is the user's saved
+   order, never reflowed. Edit mode stays a single-column list. */
+#dashBlocks:not(.dash-editing) > .dash-block.dash-block-empty { display: none; }
+@media (min-width: 1800px) {
+    #dashBlocks:not(.dash-editing) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 1.5rem;
+        align-items: start;
+    }
+    #dashBlocks:not(.dash-editing) > .dash-span-full,
+    #dashBlocks:not(.dash-editing) > .dash-fold { grid-column: 1 / -1; }
+}
+
+/* Large screens: charts keep a readable shape. A .pfm-chart wrapper (Chart.js
+   canvas with maintainAspectRatio: false) is width / --pfm-chart-ar tall,
+   held between --pfm-chart-min (the old fixed height, so phones are
+   unchanged) and --pfm-chart-max. SVG charts use chartHeightFor() instead. */
+.pfm-chart {
+    position: relative;
+    width: 100%;
+    aspect-ratio: var(--pfm-chart-ar, 3);
+    min-height: var(--pfm-chart-min, 200px);
+    max-height: var(--pfm-chart-max, 420px);
+}
+
+/* Large screens: KPI values scale with the viewport, from the phone sizes
+   (1.3rem / 1.55rem lead) to a value that reads across a 440px tile. */
+.kpi-value { font-size: clamp(1.3rem, 1.05rem + 0.55vw, 2.1rem); }
+.kpi-card-lead .kpi-value { font-size: clamp(1.55rem, 1.3rem + 0.75vw, 2.6rem); }
+
+/* Large screens: reading measure. Prose and notes stop at ~80 characters
+   however wide the page; right- and centre-aligned ones keep their side. */
+.page-content p,
+.page-content div.small.text-muted,
+.page-content .form-text { max-width: 80ch; }
+.page-content p.text-end,
+.page-content div.small.text-muted.text-end { margin-left: auto; }
+.page-content p.text-center,
+.page-content div.small.text-muted.text-center { margin-left: auto; margin-right: auto; }
+.dash-fold div.small.text-muted { margin-left: auto; margin-right: auto; }
+
+/* Large screens: tables on the list pages size to their content (at least
+   64rem) instead of spreading five columns over 2300px, so a figure stays
+   next to its label. Dashboard tables live in the grid instead. */
+@media (min-width: 1800px) {
+    :is(#actionitemsPage, #networthPage, #budgetPage, #spendingPage, #analyticsPage, #loansPage, #assetsPage) .table {
+        width: auto;
+        min-width: min(100%, 64rem);
+        max-width: 100%;
+    }
+    /* Action Items: two cards a row; an opened group takes the full row. */
+    .ai-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .5rem 1rem;
+        align-items: start;
+    }
+    .ai-list > .card { margin-bottom: 0 !important; }
+    .ai-list > .ai-group:has(> .border-top) { grid-column: 1 / -1; }
+    /* Analytics, what drove the return: the four lists side by side.
+       Loans: the balance and paid-per-year charts side by side. */
+    .pfm-wide-quarter { flex: 0 0 auto; width: 25%; }
+    .pfm-wide-half { flex: 0 0 auto; width: 50%; }
+    /* Net Worth overview: balance sheet and history side by side; the
+       retirement card below takes the full row. */
+    #nwPaneOverview.active {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 1.5rem;
+        align-items: start;
+    }
+    #nwPaneOverview.active > :not(#nwBalanceSheet):not(#nwHistory) { grid-column: 1 / -1; }
+}
+
+/* ==========================================================================
+   Contrast (2026-11-29): text and control labels at least 4.5:1.
+   ========================================================================== */
+
+/* Contrast, light: Bootstrap's #0d6efd / #6c757d are 4.3-4.4:1 on the #f8f9fa
+   shell and card headers; one step darker passes on both. */
+:root, [data-bs-theme="light"] {
+    --bs-link-color: #0b5ed7;
+    --bs-link-color-rgb: 11, 94, 215;
+}
+[data-bs-theme="light"] .btn-outline-primary,
+:root:not([data-bs-theme="dark"]) .btn-outline-primary { --bs-btn-color: #0b5ed7; }
+[data-bs-theme="light"] .btn-outline-secondary,
+:root:not([data-bs-theme="dark"]) .btn-outline-secondary { --bs-btn-color: #5c636a; }
+/* White on the info cyan is 2.0:1; dark text on it is 10.7:1. */
+.badge.bg-info:not([class*="text-"]) { color: #000; }
+/* Gain/loss text was 4.3:1 on the shell and card headers; use the same
+   darker pair as the KPI tiles (--pfm-pos / --pfm-neg). */
+:root:not([data-bs-theme="dark"]) .text-success { color: var(--pfm-pos) !important; }
+:root:not([data-bs-theme="dark"]) .text-danger { color: var(--pfm-neg) !important; }
+/* Tile labels: Bootstrap's .opacity-75 is !important, so the neutral-tile
+   reset above lost and the Assets summary labels stayed 3.7:1. */
+.kpi-card .opacity-75 { opacity: 1 !important; }
+
+/* Contrast, dark: the light-theme brand colours are 2.9-3.4:1 on #212529 and
+   #2b3035. Use Bootstrap's dark text-emphasis tints for text; borders keep
+   the brand colour (3:1 is enough for a control outline). */
+[data-bs-theme="dark"] {
+    /* Bootstrap 5.3.0 muted grey (alpha .75) is 4.3:1 on cards and 3.9:1 on
+       tinted warning rows; .9 is 5.5:1 and 4.9:1. */
+    --bs-secondary-color: rgba(173, 181, 189, 0.9);
+    --bs-link-color: #6ea8fe;
+    --bs-link-color-rgb: 110, 168, 254;
+    --bs-link-hover-color: #9ec5fe;
+    --bs-link-hover-color-rgb: 158, 197, 254;
+}
+[data-bs-theme="dark"] .btn-outline-primary { --bs-btn-color: #6ea8fe; }
+[data-bs-theme="dark"] .btn-outline-secondary { --bs-btn-color: #adb5bd; }
+[data-bs-theme="dark"] .btn-outline-success { --bs-btn-color: #75b798; }
+[data-bs-theme="dark"] .btn-outline-danger { --bs-btn-color: #ea868f; }
+[data-bs-theme="dark"] .text-primary { color: #6ea8fe !important; }
+[data-bs-theme="dark"] .text-success { color: #75b798 !important; }
+[data-bs-theme="dark"] .text-danger { color: #ea868f !important; }
+[data-bs-theme="dark"] .text-secondary { color: #adb5bd !important; }
+
+/* ==========================================================================
+   Targets and focus (2026-11-29): at least 24x24 CSS px (WCAG 2.5.8).
+   ========================================================================== */
+
+/* Targets: Dashboard Return period select was 63x17 with no focus ring. */
+#dashReturnPeriod { min-height: 24px; padding-top: 2px; padding-bottom: 2px; border-radius: .25rem; cursor: pointer; }
+#dashReturnPeriod:focus-visible,
+#dashReturnPeriod:focus { outline: 2px solid var(--bs-primary); outline-offset: 1px; box-shadow: none; }
+/* Targets: in-row icon links and borderless icon buttons (Assets, Spending). */
+.pfm-icon-link,
+.table .btn.btn-link.p-0 {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 24px; min-height: 24px; vertical-align: middle;
+}
+/* Targets: a row checkbox wrapped in a label gets a 24px hit area; the box
+   itself keeps its size. */
+.pfm-check-hit {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 24px; min-height: 24px; margin: 0; cursor: pointer;
+}
+.pfm-check-hit > .form-check-input { margin: 0; }
+.dash-range .btn { min-height: 24px; }
+.pfm-attn-toggle { min-height: 24px; }
+#loansPage summary.small { min-height: 24px; padding-top: 2px; padding-bottom: 2px; }
+/* Targets: the Dashboard section-label "details" links (14px), Analytics
+   "Why these numbers can disagree" and other blue summaries (21px), and the
+   Net Worth header link (21px). */
+.dash-section-label a,
+.page-content a.small.align-self-center { display: inline-flex; align-items: center; min-height: 24px; }
+summary.text-primary { padding-top: 2px; padding-bottom: 2px; }
+/* Contrast, dark: the primary/secondary/light contextual rows (Net worth
+   total, Loans history years) kept their light fills like the others did. */
+[data-bs-theme="dark"] .table-primary { --bs-table-bg: rgba(13, 110, 253, 0.18); --bs-table-hover-bg: rgba(13, 110, 253, 0.24); }
+[data-bs-theme="dark"] .table-secondary,
+[data-bs-theme="dark"] .table-light { --bs-table-bg: rgba(255, 255, 255, 0.07); --bs-table-hover-bg: rgba(255, 255, 255, 0.11); }
+[data-bs-theme="dark"] .table-primary, [data-bs-theme="dark"] .table-secondary, [data-bs-theme="dark"] .table-light {
+    --bs-table-color: var(--bs-body-color); --bs-table-hover-color: var(--bs-body-color);
+    --bs-table-border-color: var(--bs-border-color);
+}
