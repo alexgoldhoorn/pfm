@@ -524,6 +524,19 @@ window.PAGE_HELP = {
         <li>Questions about the app itself ("how do I import from Coinbase?") or a term ("what is capex?") are answered from this Help and its glossary (tool <em>get_app_help</em>). The box at the bottom of the Help page opens such a thread here.</li>
       </ul>`
   },
+  shortcuts: {
+    title: "Keyboard shortcuts and search",
+    body: `
+      <p>Every page and common action is a few keys away. Press <kbd>?</kbd> anywhere for this list.</p>
+      <ul class="mb-2">
+        <li><strong>Ctrl K</strong> (<strong>⌘K</strong> on a Mac), <kbd>/</kbd>, or <strong>Search</strong> at the top of the sidebar (the magnifier on a phone) opens the <strong>command palette</strong>. Type part of a page, action or asset name: a word start, the initials (<em>nw</em> for Net Worth) or a few letters in order all match. <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Enter</kbd> opens, <kbd>Esc</kbd> closes. With an empty search the items you used last come first.</li>
+        <li>Choosing an <strong>asset</strong> opens it in the Research workbench. <strong>Ask AI</strong> (at the bottom when you typed three letters or more) starts a new chat thread with what you typed as the question.</li>
+        <li>Actions: refresh this page, refresh prices, new transaction, add asset, settings, privacy blur, dark mode, this list.</li>
+        <li><kbd>G</kbd> then a letter goes to a page: <kbd>D</kbd> Dashboard, <kbd>A</kbd> Action Items, <kbd>S</kbd> Spending, <kbd>T</kbd> Transactions, <kbd>I</kbd> Assets, <kbd>K</kbd> Brokers, <kbd>Y</kbd> Analytics, <kbd>R</kbd> Research, <kbd>J</kbd> Decisions, <kbd>E</kbd> Reports, <kbd>V</kbd> Watchlist, <kbd>B</kbd> Budget, <kbd>O</kbd> Goals, <kbd>W</kbd> Wealth Simulator, <kbd>N</kbd> Net Worth, <kbd>L</kbd> Loans &amp; Mortgage, <kbd>C</kbd> AI Chat, <kbd>M</kbd> Import / Export, <kbd>X</kbd> Diagnostics, <kbd>H</kbd> Help &amp; Guide.</li>
+        <li><kbd>R</kbd> refreshes the current page's data; <kbd>.</kbd> turns the privacy blur on or off.</li>
+      </ul>
+      <p class="text-muted small mb-0">Single keys only work when you are not typing in a field and no dialog is open, so they never get in the way of typing. Browser shortcuts are left alone.</p>`
+  },
 };
 
 // Glossary of financial terms and abbreviations used across the app, grouped

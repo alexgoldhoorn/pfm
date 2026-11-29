@@ -621,6 +621,50 @@ The wide view (1920 and 2560 px) shows more instead of stretching. Below
   'spWhereArea')`) on the right. *Where it went* is `.pfm-wide-only` (hidden below
   1800px); below that the side column stacks above the table as before.
 
+## Command palette and shortcuts (2026-11-29)
+
+Global keyboard access, all in the "Command palette and keyboard shortcuts"
+section at the end of `pfm_features.js` (CSS: the commented block at the end
+of `styles.css`).
+
+- **Palette:** Ctrl+K / Cmd+K, `/`, the sidebar **Search** button
+  (`#pfmCmdkBtn`) or the phone topbar magnifier (`#pfmCmdkBtnMobile`); any
+  element with `data-cmdk-open` opens it, `data-cmdk-hint` shows "Ctrl K" or
+  "⌘K". It is a plain fixed overlay (`#pfmCmdk`, `role="dialog"
+  aria-modal="true"`), not a Bootstrap modal: it opens instantly and works with
+  Bootstrap stubbed in the e2e test. The search field is a combobox
+  (`aria-controls` the listbox, `aria-activedescendant` the active option), a
+  polite status announces the result count, Tab stays in the field, Esc or a
+  click outside closes and focus returns to the opener (to `#mainContent` after
+  navigating). Items: every page (sidebar group as secondary text, `g` keys
+  shown), the actions in `PFM_ACTIONS` (refresh page, refresh prices, new
+  transaction, add asset, settings, privacy blur, dark mode, shortcuts list),
+  assets from `GET /assets/` (fetched once, 5 s after the app shows or on first
+  open; choosing one opens it in the Research workbench, same sequence as an
+  Action Item's `data-symbol` link) and, from three typed letters, "Ask AI"
+  (opens a chat thread with the text as the question, one LLM call). An empty
+  query lists the last 8 used items first (`localStorage.pfmPaletteRecent`,
+  try/catch); assets only show on an empty query when recently used.
+- **Matching** (`pfmMatchScore`, `pfmItemScore`, `pfmPaletteRank`): whole-title
+  prefix > word prefix > initials (`nw` → Net Worth) > substring > letters in
+  order (three letters or more). Each query word must match the title or the
+  item's group/symbol/keywords (worth 0.7). Ties go to recent items.
+- **Shortcuts** (`pfmShortcutMap`, `pfmShortcutStep`): `g` then a letter (1.5 s)
+  goes to a page: d Dashboard, a Action Items, s Spending, t Transactions,
+  i Assets, k Brokers, y Analytics, r Research, j Decisions, e Reports,
+  v Watchlist, b Budget, o Goals, w Wealth Simulator, n Net Worth, l Loans,
+  c AI Chat, m Import / Export, x Diagnostics, h Help. Resources, What's New
+  and About are palette only. Single keys: `?` shortcut list (`#pfmKeysHelp`),
+  `r` refresh (clicks the page's own refresh button from
+  `PFM_REFRESH_BUTTONS`, otherwise re-runs `showPage`), `.` privacy blur
+  (saved in `PREFS.privacy`), `/` palette. Single keys never fire with
+  Ctrl/Alt/Meta held, while typing (`pfmIsTypingTarget`: text inputs, textarea,
+  select, contenteditable) or while a Bootstrap modal/offcanvas or our overlay
+  is open. Ctrl/Cmd+K is the only combination taken over.
+- **Help:** `PAGE_HELP.shortcuts` in `help_text.js` lists the same map; a JS
+  test (`command_palette.test.mjs`) fails when a `g` key is missing there, when
+  a sidebar page is missing from `PFM_PAGES`, or when two pages share a letter.
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this
@@ -675,5 +719,9 @@ Full reference (dashboard layout, chart helpers, page-by-page wiring):
   statement is a `POST /share-target` answered by `sw.js`, never the backend, and
   imported through the `import-file` endpoints (never a second import path).
   `SHARE_CACHE`/`SHARE_KEY` must be identical in `sw.js` and `pfm_features.js`.
+- A new sidebar page gets a row in `PFM_PAGES` (pfm_features.js, command
+  palette and `g` shortcuts; letters unique) and, if it has a `g` letter, a
+  line in `PAGE_HELP.shortcuts`. New single-key shortcuts must not fire while
+  typing or with a dialog open, and never take a browser/OS combination.
 - Web files are baked into the image, not live-mounted — redeploy after every
   edit (see the restart table).
