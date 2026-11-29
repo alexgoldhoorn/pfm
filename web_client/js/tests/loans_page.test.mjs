@@ -331,8 +331,8 @@ test("yearly table with currentYear hides far rows and bolds this year", () => {
         ({ year, history: year < 2024, payments_eur: 1, principal_paid_eur: 1, interest_paid_eur: 0, balance_end_eur: 0 }));
     const html = win.loanScheduleRowsHtml(rows, { currentYear: 2026 });
     assert.equal((html.match(/data-lm-extra/g) || []).length, 3);
-    assert.match(html, /fw-semibold" aria-current="date"><td>2026/);
+    assert.match(html, /fw-semibold" aria-current="date"><td[^>]*>2026/);
     // history styling kept on a hidden history row
-    assert.match(html, /table-secondary text-muted" hidden data-lm-extra="1"><td>2022/);
+    assert.match(html, /table-secondary text-muted" hidden data-lm-extra="1"><td[^>]*>2022/);
     assert.doesNotMatch(win.loanScheduleRowsHtml(rows), /hidden/);
 });

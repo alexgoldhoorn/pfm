@@ -139,6 +139,53 @@ The open checklist count shows on the Manage tab (`#nwManageBadge`, set in
 scrolling to the editor; do the same for any new Overview → Manage jump. The
 "since the first snapshot" window label states its length in days.
 
+## Manage tab: lists first, forms on demand (UX round 5, 2026-11-29)
+
+The Manage tab used to open seven filled primary buttons and eight forms at
+once. Now, under the setup checklist, every card shows its list first and keeps
+its form behind a small outline toggle in the card header (a Bootstrap
+`.collapse`; every form, input and handler id is unchanged):
+
+| Card | Toggle | Collapse |
+|---|---|---|
+| Assets & liabilities (now full width; the form used to sit on the left) | `#nwAddToggle` "Add asset or liability" | `#nwAddWrap` |
+| Loans | `#nwLoanToggle` "Add loan" | `#nwLoanFormWrap` |
+| Account valuations | `#nwValToggle` "Add account" | `#nwValFormWrap` |
+| Fixed deposits (form and the AI paste panel) | `#depToggle` "Add deposit" | `#depFormWrap` |
+| Monthly cash flow | `#cfToggle` "Add income or expense" | `#cfFormWrap` |
+| Retirement plan | `#nwPlanToggle` "Edit plan" (a one-line summary, `rtPlanSummary`, stays visible in `#nwPlanSummary`) | `#nwPlanWrap` |
+| Retirement incomes | `#nwIncToggle` "Add income" | `#nwIncomeWrap` |
+
+Opening a form from code goes through `nwOpenDisclosure(collapseId, then)`
+(`pfm_analytics.js`), which shows the collapse and runs `then` once it is
+visible: `editLoan` (fills the form, opens it, scrolls, focuses the name),
+`_fillIncomeForm` (row edit and the quick-add suggestions) and
+`nwShowRetirementEdit` (opens the plan form before focusing a field) use it.
+The click-to-edit amount in the items table (`editManualAssetAmount`, also
+reached from the balance-sheet pencil) is inline and needs no form; its
+trigger is now a real button. The setup wizard is its own modal and is
+unchanged. One filled primary is visible per open form.
+
+Colours follow Red Is For Problems: debts in the items table and expenses in
+the cash-flow table are body colour with a minus, incomes have a plus; the
+cash-flow tiles (income, mortgage, loan, other expenses and the "Actual" row)
+are neutral, only Net / month carries a tone. Category tags are neutral; the
+`rest` category reads "Other expenses" (was "Rest"). The plan's "spending
+categories left out of the target" is a fieldset of checkboxes
+(`rtExcludedCategoriesHtml`, two columns from 576px, capped height) instead of
+a raw multi-select; `_collectPlanChanges` reads the checked boxes.
+
+Every Manage table is a `.pfm-cardtable` below 576px: name and descriptors
+left, the headline figure right (`pfm-m-r1`), row actions in their own column
+(`pfm-m-c3 pfm-m-span2`), other figures with a `data-m-label`. The row
+renderers `nwItemRowHtml` and `cfItemRowHtml` are pure and tested
+(`ux5_manage.test.mjs`).
+
+**What changed** on the Overview shows a tile only for windows the history
+covers; the others are named in one muted line (`nwChangeLaterNote`, e.g.
+"Last month and last 3 months appear once the history covers them.") instead
+of empty "History is shorter than this" panels.
+
 ## Loans & Mortgage page (2026-11-15)
 
 A read-only page per loan (overview, equity, payments vs bank, what-if) now sits on top of the loans described above, and `PUT /networth/loans/{id}` takes a partial body. Reference: `mortgage.md`.
@@ -159,4 +206,4 @@ looks as before. The renderers stay pure (`renderBalanceSheetRows`,
 
 _Area: Net worth, balance sheet, loans, retirement, brokers/portfolios, goals, sync. Kept here from the CLAUDE.md feature table._
 
-Goal figures (status, projection, pace) come only from `services/goals.py` — the router, the `get_goals` chat tool and the Action Items check share it; `PUT /goals/{id}` treats a missing `start_networth_eur`/`notes` as "leave unchanged". `net_worth_eur(db)` is the one total (Goals uses it) and is `build_balance_sheet(db)["totals"]["net_worth_eur"]`. A fresh account valuation (≤ 7 days) replaces the portfolio's positions and cash lines. Ledger cash excludes buys/sells of `asset_type='cash'` assets (their interest/dividends count, net of `tax`); a negative ledger line is shown but not counted. Bank balances come from the latest `spending_transactions.balance`; an account with none is excluded, not zero. `account_type` is create-only. `cash_eur`/`cost_eur` use transaction-date FX from the row's own `t.currency` (not the asset's — EUR buys of USD-based ETFs), `value_eur` the live rate; a ~1–2% gap vs the broker's own EUR figure is expected FX noise. Net-worth history is not backfilled (it starts at the first snapshot); the five stored components must sum to the balance-sheet total to the cent, and the snapshot hook after a price run must never fail the run. Balance-sheet rows carry the `pfm-m-*` cell classes the phone card layout needs: a new column needs a `pfm-m-*` class (or `pfm-m-hide`), and a new header/total row the `pfm-m-sum` class, or the 390px card breaks. Cash is `--viz-neutral` in the retirement chart (`vizTypeColor('cash')`) and in the history Components view (Other assets is `--viz-other`); change the legend swatch in `index.html` with the series.
+Goal figures (status, projection, pace) come only from `services/goals.py` — the router, the `get_goals` chat tool and the Action Items check share it; `PUT /goals/{id}` treats a missing `start_networth_eur`/`notes` as "leave unchanged". `net_worth_eur(db)` is the one total (Goals uses it) and is `build_balance_sheet(db)["totals"]["net_worth_eur"]`. A fresh account valuation (≤ 7 days) replaces the portfolio's positions and cash lines. Ledger cash excludes buys/sells of `asset_type='cash'` assets (their interest/dividends count, net of `tax`); a negative ledger line is shown but not counted. Bank balances come from the latest `spending_transactions.balance`; an account with none is excluded, not zero. `account_type` is create-only. `cash_eur`/`cost_eur` use transaction-date FX from the row's own `t.currency` (not the asset's — EUR buys of USD-based ETFs), `value_eur` the live rate; a ~1–2% gap vs the broker's own EUR figure is expected FX noise. Net-worth history is not backfilled (it starts at the first snapshot); the five stored components must sum to the balance-sheet total to the cent, and the snapshot hook after a price run must never fail the run. Balance-sheet rows carry the `pfm-m-*` cell classes the phone card layout needs: a new column needs a `pfm-m-*` class (or `pfm-m-hide`), and a new header/total row the `pfm-m-sum` class, or the 390px card breaks. The same holds for the Manage tables (`nwItemRowHtml`, `cfItemRowHtml`, loans, valuations, bank accounts, deposits, incomes). Manage forms sit in collapsed `.collapse` wrappers: code that fills or focuses a form must open it with `nwOpenDisclosure()` first, or the focus goes nowhere. Cash is `--viz-neutral` in the retirement chart (`vizTypeColor('cash')`) and in the history Components view (Other assets is `--viz-other`); change the legend swatch in `index.html` with the series.

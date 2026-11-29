@@ -1297,6 +1297,96 @@ document.addEventListener('shown.bs.tab', (e) => {
 });
 
 // ---------------------------------------------------------------------------
+// Scrolling tab strips: below 768px a .nav-tabs bar scrolls sideways on one
+// line (Analytics has nine tabs). The active tab is scrolled into view when
+// it is shown (click, deep link, Back / Forward) and when its page opens; an
+// edge fade (data-fade, CSS) says more tabs are off-screen. Bootstrap's Tab
+// sets the tablist / tab / tabpanel roles once an instance exists, so every
+// strip gets its instances when first seen.
+// ---------------------------------------------------------------------------
+
+/**
+ * Where to scroll a strip so the tab sits fully inside it with `pad` px to
+ * spare (clear of the fade), or null when it already does. `tabLeft` is
+ * measured from the start of the strip's scrolled content. Pure.
+ */
+function tabStripScrollTarget(m) {
+    const pad = m.pad == null ? 36 : m.pad;
+    const max = Math.max(0, m.scrollWidth - m.clientWidth);
+    if (max <= 0) return null;
+    let t = null;
+    if (m.tabLeft - pad < m.scrollLeft) t = m.tabLeft - pad;
+    else if (m.tabLeft + m.tabWidth + pad > m.scrollLeft + m.clientWidth) t = m.tabLeft + m.tabWidth + pad - m.clientWidth;
+    if (t === null) return null;
+    t = Math.min(max, Math.max(0, Math.round(t)));
+    return Math.abs(t - m.scrollLeft) < 1 ? null : t;
+}
+window.tabStripScrollTarget = tabStripScrollTarget;
+
+/** Which edges of a strip hide tabs: 'start', 'end', 'both' or ''. Pure. */
+function tabStripFade(scrollLeft, clientWidth, scrollWidth) {
+    const start = scrollLeft > 1;
+    const end = scrollLeft + clientWidth < scrollWidth - 1;
+    return start && end ? 'both' : start ? 'start' : end ? 'end' : '';
+}
+window.tabStripFade = tabStripFade;
+
+function _pfmTabStripFadeSync(strip) {
+    const f = tabStripFade(strip.scrollLeft, strip.clientWidth, strip.scrollWidth);
+    if ((strip.dataset.fade || '') !== f) strip.dataset.fade = f;
+}
+
+// Bring the active tab of one strip into view; skipped while it is hidden.
+function pfmSyncTabStrip(strip, smooth) {
+    if (!strip || !strip.getBoundingClientRect || !strip.offsetParent) return;
+    if (!strip.dataset.stripWired) {
+        strip.dataset.stripWired = '1';
+        strip.addEventListener('scroll', () => _pfmTabStripFadeSync(strip), { passive: true });
+        if (window.bootstrap && bootstrap.Tab && bootstrap.Tab.getOrCreateInstance) {
+            strip.querySelectorAll('[data-bs-toggle="tab"]').forEach(b => {
+                try { bootstrap.Tab.getOrCreateInstance(b); } catch (e) { /* not a tab */ }
+            });
+        }
+    }
+    const active = strip.querySelector('.nav-link.active');
+    if (active) {
+        const sr = strip.getBoundingClientRect();
+        const ar = active.getBoundingClientRect();
+        const t = tabStripScrollTarget({
+            scrollLeft: strip.scrollLeft, clientWidth: strip.clientWidth, scrollWidth: strip.scrollWidth,
+            tabLeft: ar.left - sr.left + strip.scrollLeft, tabWidth: ar.width,
+        });
+        if (t !== null) {
+            if (typeof strip.scrollTo === 'function') strip.scrollTo({ left: t, behavior: smooth ? pfmScrollBehavior() : 'auto' });
+            else strip.scrollLeft = t;
+        }
+    }
+    _pfmTabStripFadeSync(strip);
+}
+window.pfmSyncTabStrip = pfmSyncTabStrip;
+
+// Every visible strip inside `root` (a page; the document by default).
+function pfmSyncTabStrips(root) {
+    const scope = root || document;
+    if (!scope.querySelectorAll) return;
+    scope.querySelectorAll('.nav-tabs').forEach(strip => pfmSyncTabStrip(strip, false));
+}
+window.pfmSyncTabStrips = pfmSyncTabStrips;
+
+if (typeof document.addEventListener === 'function') document.addEventListener('shown.bs.tab', (e) => {
+    const strip = e.target && e.target.closest && e.target.closest('.nav-tabs');
+    if (strip) pfmSyncTabStrip(strip, true);
+});
+// A strip that changes size (the window resized, or it was hidden when its
+// tab was shown, e.g. Budget's tabs before the budget loads) syncs again.
+if (typeof ResizeObserver === 'function' && document.querySelectorAll) {
+    const ro = new ResizeObserver(entries => entries.forEach(en => {
+        if (en.contentRect && en.contentRect.width > 0) pfmSyncTabStrip(en.target, false);
+    }));
+    document.querySelectorAll('.nav-tabs').forEach(strip => ro.observe(strip));
+}
+
+// ---------------------------------------------------------------------------
 // Navigation Manager
 // ---------------------------------------------------------------------------
 function createNavigationManager() {
@@ -1320,6 +1410,8 @@ function createNavigationManager() {
                 this.currentPage = pageName;
                 pfmRecordPage(pageName, opts && opts.history, opts && opts.tab);
                 this.loadPageData(pageName);
+                // A tab left active on the last visit may sit off-screen.
+                pfmSyncTabStrips(targetPage);
             }
 
             // Clear active state on all nav links (sidebar + offcanvas) and set
@@ -14196,6 +14288,18 @@ function nwChangeWindows(history) {
 }
 window.nwChangeWindows = nwChangeWindows;
 
+/**
+ * One line naming the "What changed" windows the history is still too short
+ * for ("Last month and last 3 months appear once …"); '' when all fit. Pure.
+ */
+function nwChangeLaterNote(windows) {
+    const later = (windows || []).filter(w => !w.available).map((w, i) => i ? w.label.charAt(0).toLowerCase() + w.label.slice(1) : w.label);
+    if (!later.length) return '';
+    const names = later.length === 1 ? later[0] : `${later.slice(0, -1).join(', ')} and ${later[later.length - 1]}`;
+    return `${names} ${later.length === 1 ? 'appears' : 'appear'} once the history covers ${later.length === 1 ? 'it' : 'them'}.`;
+}
+window.nwChangeLaterNote = nwChangeLaterNote;
+
 const NW_CHANGE_PARTS = [
     ['saved_eur', 'Saved'],
     ['market_eur', 'Market moves'],
@@ -14279,9 +14383,6 @@ function _renderNwHistChart() {
 
 function _nwChangeTileHtml(win, change, error) {
     const head = `<div class="fw-semibold small">${esc(win.label)}</div>`;
-    if (!win.available) {
-        return `<div class="col-12 col-md-4"><div class="card h-100"><div class="card-body py-2">${head}<div class="small text-muted">History is shorter than this.</div></div></div></div>`;
-    }
     if (error) {
         return `<div class="col-12 col-md-4"><div class="card h-100"><div class="card-body py-2">${head}<div class="small text-muted">What changed is ${CC_NA}: ${esc(error)}</div></div></div></div>`;
     }
@@ -14350,10 +14451,14 @@ async function loadNetworthHistory() {
         row.innerHTML = `<div class="col-12"><div class="small text-muted">${esc(m.count === 1 ? `History starts ${Fmt.date(m.first)}: what changed needs two snapshots.` : 'What changed needs two snapshots.')}</div></div>`;
         return;
     }
-    const results = await Promise.all(windows.map(w => w.available
-        ? window.apiClient.getNetworthSnapshotChange(w.start, w.end).then(c => ({ c }), e => ({ e: e.message }))
-        : Promise.resolve({})));
-    row.innerHTML = windows.map((w, i) => _nwChangeTileHtml(w, results[i].c, results[i].e)).join('');
+    // Only the windows the history covers get a tile; the rest are named in
+    // one line instead of empty panels.
+    const shown = windows.filter(w => w.available);
+    const results = await Promise.all(shown.map(w =>
+        window.apiClient.getNetworthSnapshotChange(w.start, w.end).then(c => ({ c }), e => ({ e: e.message }))));
+    const later = nwChangeLaterNote(windows);
+    row.innerHTML = shown.map((w, i) => _nwChangeTileHtml(w, results[i].c, results[i].e)).join('')
+        + (later ? `<div class="col-12"><div class="small text-muted">${esc(later)}</div></div>` : '');
 }
 window.loadNetworthHistory = loadNetworthHistory;
 

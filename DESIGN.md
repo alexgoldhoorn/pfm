@@ -756,7 +756,10 @@ columns span the row.
   mobile drawer. Log out is not red.
 - **Tabs:** stock Bootstrap tabs inside a page (Analytics, Import / Export and
   others). On a phone the bar scrolls on one line with the
-  scrollbar hidden.
+  scrollbar hidden; the active tab is scrolled into view when it is shown
+  (click, deep link, Back / Forward, returning to the page) and the edge
+  that hides more tabs fades out (`pfmSyncTabStrip`, `data-fade`). Every
+  strip is a proper tablist (Bootstrap's Tab sets the roles).
 - **Sign-in:** the only pills (password, create account, API key).
 
 ### Modals, dialogs and toasts
@@ -778,6 +781,12 @@ columns span the row.
 Stock Bootstrap, almost always the small size. Labels are semibold. On focus
 the border takes the focus colour and the shared outline ring shows (the old
 soft glow was under 3:1 against the page).
+
+**The List First Rule.** A card that lists records and also adds them shows
+the list first; its add form waits behind a small outline "Add …" toggle in
+the card header (a Bootstrap collapse, opened from code with
+`nwOpenDisclosure()` when a row's Edit fills it). Only an open form shows its
+one filled primary. Net Worth › Manage is the reference.
 
 ### Chat
 
