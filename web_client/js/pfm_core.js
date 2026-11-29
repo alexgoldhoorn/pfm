@@ -1891,7 +1891,7 @@ function _dqActionButtons(id, status, ack, extraHtml) {
             + `<button type="button" class="btn btn-outline-primary btn-sm dq-chat" data-id="${esc(id)}" title="Ask AI"><i class="bi bi-robot"></i></button>`;
     }
     return (extraHtml || '')
-        + `<button type="button" class="btn btn-outline-success btn-sm dq-ack" data-id="${esc(id)}" data-status="checked" title="Mark checked (looked at, fine)"><i class="bi bi-check2"></i><span class="d-none d-md-inline ms-1">Mark checked</span></button>`
+        + `<button type="button" class="btn btn-outline-secondary btn-sm dq-ack" data-id="${esc(id)}" data-status="checked" title="Mark checked (looked at, fine)"><i class="bi bi-check2"></i><span class="d-none d-md-inline ms-1">Mark checked</span></button>`
         + `<button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" title="Snooze"><i class="bi bi-alarm"></i></button>`
         + `<ul class="dropdown-menu dropdown-menu-end">`
         + `<li><button type="button" class="dropdown-item dq-ack" data-id="${esc(id)}" data-status="snoozed" data-days="7">Snooze 7 days</button></li>`
@@ -2452,6 +2452,31 @@ function assetLinks(symbol) {
       <a href="https://finance.yahoo.com/quote/${s}" target="_blank" rel="noopener" class="text-decoration-none pfm-icon-link me-1" title="View on Yahoo Finance"><i class="bi bi-graph-up"></i></a>
       <a href="https://www.google.com/search?q=${s}+site:simplywall.st" target="_blank" rel="noopener" class="text-decoration-none pfm-icon-link" title="Search for this asset on Simply Wall St"><i class="bi bi-search"></i></a>`;
 }
+
+// Where an asset trades, as one muted phrase ("Nasdaq · USD"). The Assets
+// table has no Exchange or Currency column; this goes in the cell titles.
+// Pure; "N/A" exchanges are dropped.
+function assetListingText(exchange, currency) {
+    const ex = String(exchange == null ? '' : exchange).trim();
+    const cur = String(currency == null ? '' : currency).trim();
+    return [ex && ex.toUpperCase() !== 'N/A' ? ex : '', cur].filter(Boolean).join(' · ');
+}
+window.assetListingText = assetListingText;
+
+// One compact row menu for an asset: Research, then the outside links that
+// used to be two icons in their own column. The menu is positioned "fixed"
+// so the table's scroll container does not clip it. Pure (returns HTML).
+function assetRowMenuHtml(symbol, name) {
+    const sym = String(symbol == null ? '' : symbol);
+    const label = String(name || sym || 'this asset');
+    const s = encodeURIComponent(sym);
+    const research = `<li><button type="button" class="dropdown-item" onclick="openResearchModal(${esc(JSON.stringify(sym))}, ${esc(JSON.stringify(String(name || '')))})"><i class="bi bi-clipboard-data me-2" aria-hidden="true"></i>Research and valuation</button></li>`;
+    const links = sym ? `<li><a class="dropdown-item" href="https://finance.yahoo.com/quote/${s}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right me-2" aria-hidden="true"></i>Yahoo Finance</a></li>`
+        + `<li><a class="dropdown-item" href="https://www.google.com/search?q=${s}+site:simplywall.st" target="_blank" rel="noopener"><i class="bi bi-search me-2" aria-hidden="true"></i>Search Simply Wall St</a></li>` : '';
+    return `<div class="dropdown pfm-row-menu"><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Research and links for ${esc(label)}" aria-label="Research and links for ${esc(label)}"><i class="bi bi-three-dots" aria-hidden="true"></i></button>`
+        + `<ul class="dropdown-menu dropdown-menu-end">${research}${links}</ul></div>`;
+}
+window.assetRowMenuHtml = assetRowMenuHtml;
 
 // ---------------------------------------------------------------------------
 // API Client
@@ -4846,11 +4871,11 @@ function _buildPreviewTable(transactions, bookings, deposits) {
             <small class="text-muted me-1">Select:</small>
             <button type="button" class="btn btn-sm py-0 btn-outline-secondary" onclick="_toggleImportType(this,'all')">All</button>
             <button type="button" class="btn btn-sm py-0 btn-outline-secondary" onclick="_toggleImportType(this,'none')">None</button>
-            ${types.includes('buy')      ? '<button type="button" class="btn btn-sm py-0 btn-outline-success"   onclick="_toggleImportType(this,\'buy\')">Buy</button>' : ''}
-            ${types.includes('sell')     ? '<button type="button" class="btn btn-sm py-0 btn-outline-danger"    onclick="_toggleImportType(this,\'sell\')">Sell</button>' : ''}
+            ${types.includes('buy')      ? '<button type="button" class="btn btn-sm py-0 btn-outline-secondary"   onclick="_toggleImportType(this,\'buy\')">Buy</button>' : ''}
+            ${types.includes('sell')     ? '<button type="button" class="btn btn-sm py-0 btn-outline-secondary"    onclick="_toggleImportType(this,\'sell\')">Sell</button>' : ''}
             ${types.includes('dividend') ? '<button type="button" class="btn btn-sm py-0 btn-outline-secondary" onclick="_toggleImportType(this,\'dividend\')">Dividend</button>' : ''}
-            ${types.includes('interest') ? '<button type="button" class="btn btn-sm py-0 btn-outline-info"      onclick="_toggleImportType(this,\'interest\')">Interest</button>' : ''}
-            ${hasDeposits               ? '<button type="button" class="btn btn-sm py-0 btn-outline-info"      onclick="_toggleImportType(this,\'deposit\')">Deposit</button>' : ''}
+            ${types.includes('interest') ? '<button type="button" class="btn btn-sm py-0 btn-outline-secondary"      onclick="_toggleImportType(this,\'interest\')">Interest</button>' : ''}
+            ${hasDeposits               ? '<button type="button" class="btn btn-sm py-0 btn-outline-secondary"      onclick="_toggleImportType(this,\'deposit\')">Deposit</button>' : ''}
         </div>` : '';
 
     let html = dupControl + `

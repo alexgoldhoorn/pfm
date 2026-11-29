@@ -836,7 +836,7 @@ function renderRetirementChart(readiness) {
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.innerHTML = `
         ${nt.ticks.map(v => `<line x1="${PAD.left}" y1="${yScale(v).toFixed(1)}" x2="${(PAD.left + innerW).toFixed(1)}" y2="${yScale(v).toFixed(1)}" ${SVG_GRID}/>`).join('')}
-        <path d="${area(stack, inv)}" style="fill:var(--viz-2)" opacity="0.35"/>
+        <path d="${area(stack, inv)}" style="fill:${vizTypeColor('cash')}" opacity="0.35"/>
         <path d="${area(inv, zeros)}" style="fill:var(--viz-1)" opacity="0.35"/>
         <path d="${line(ser.loans)}" fill="none" style="stroke:var(--viz-cost)" stroke-width="1.5" stroke-dasharray="5 4"/>
         ${markers.map(a => `<line x1="${xScale(a).toFixed(1)}" y1="${PAD.top}" x2="${xScale(a).toFixed(1)}" y2="${base0}" ${SVG_AXIS} stroke-dasharray="2 3"/><text x="${xScale(a).toFixed(1)}" y="${PAD.top + 10}" text-anchor="middle" font-size="11" ${SVG_LABEL}>${esc(a)}</text>`).join('')}
@@ -4685,6 +4685,23 @@ function loanCards(overview) {
 }
 window.loanCards = loanCards;
 
+/**
+ * One loan summary tile as a design-system KPI tile (kpi-card: uppercase
+ * label, value, muted subline). A card with `help` carries its definition as
+ * the label's tooltip. Loan figures are not signed gains, so no data-tone.
+ * Pure; returns HTML.
+ */
+function loanKpiTileHtml(c) {
+    const help = c.help ? ((window.METRIC_HELP || {})[c.help] || '') : '';
+    const label = help
+        ? `<div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" tabindex="0" title="${escapeForAttr(help)}">${esc(c.label)} <i class="bi bi-info-circle" aria-hidden="true"></i></div>`
+        : `<div class="kpi-label mb-1">${esc(c.label)}</div>`;
+    return `<div class="col"><div class="card kpi-card h-100"><div class="card-body py-3">${label}`
+        + `<div class="kpi-value">${esc(c.value)}</div>`
+        + `<div class="kpi-sub">${esc(c.sub).replace(/\d{4}-\d{2}-\d{2}/g, '<span class="text-nowrap">$&</span>')}</div></div></div></div>`;
+}
+window.loanKpiTileHtml = loanKpiTileHtml;
+
 /** Series for the two charts from the yearly schedule. */
 function loanChartModel(schedule) {
     const rows = schedule || [];
@@ -4758,12 +4775,12 @@ function loanPaidSvg(model, W) {
         const yP = f.yOf(model.principal[i]), yTop = f.yOf(totals[i]), base = f.yOf(0);
         const isHist = !!(model.history || [])[i];
         const tip = chartTipHtml(String(y) + (isHist ? ' (rate history)' : ''), [
-            { label: 'Principal', value: fmtEurWhole(model.principal[i]), color: 'var(--viz-1)' },
-            { label: 'Interest', value: fmtEurWhole(model.interest[i]), color: 'var(--viz-2)' },
+            { label: 'Principal', value: fmtEurWhole(model.principal[i]), color: 'var(--viz-principal)' },
+            { label: 'Interest', value: fmtEurWhole(model.interest[i]), color: 'var(--viz-interest)' },
         ]);
         return `<g data-chart-tip="${esc(tip)}"${isHist ? ' opacity="0.55"' : ''}><rect x="${(PAD.left + i * slot).toFixed(1)}" y="${PAD.top}" width="${slot.toFixed(1)}" height="${H - PAD.top - PAD.bottom}" fill="transparent"/>
-            <rect x="${x.toFixed(1)}" y="${yP.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, base - yP).toFixed(1)}" style="fill:var(--viz-1)"/>
-            <rect x="${x.toFixed(1)}" y="${yTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, yP - yTop).toFixed(1)}" style="fill:var(--viz-2)"/></g>`;
+            <rect x="${x.toFixed(1)}" y="${yP.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, base - yP).toFixed(1)}" style="fill:var(--viz-principal)"/>
+            <rect x="${x.toFixed(1)}" y="${yTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, yP - yTop).toFixed(1)}" style="fill:var(--viz-interest)"/></g>`;
     }).join('');
     return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Principal and interest paid by year" style="overflow:visible">${f.axes}${bars}</svg>`;
 }
@@ -5037,12 +5054,7 @@ async function _lmLoadOverview() {
         const ov = await window.apiClient.getLoanOverview(id, $('lmCategory').value.trim());
         if (id !== _lmLoanId) return;
         $('lmStatus').textContent = '';
-        $('lmCards').innerHTML = loanCards(ov).map(c => `
-            <div class="col-6 col-md-4 col-xxl"><div class="card h-100"><div class="card-body py-2">
-                <div class="text-muted small">${esc(c.label)}${c.help ? ` <i class="bi bi-info-circle" data-bs-toggle="tooltip" title="${escapeForAttr((window.METRIC_HELP || {})[c.help] || '')}"></i>` : ''}</div>
-                <div class="fs-5 fw-semibold">${esc(c.value)}</div>
-                <div class="text-muted small">${esc(c.sub)}</div>
-            </div></div></div>`).join('');
+        $('lmCards').innerHTML = loanCards(ov).map(loanKpiTileHtml).join('');
         const note = $('lmAnchorNote');
         note.textContent = ov.summary.anchor_note || '';
         note.style.display = ov.summary.anchor_note ? 'block' : 'none';

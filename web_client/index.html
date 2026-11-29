@@ -96,7 +96,7 @@
                                 </div>
                                 <div id="registerError" class="text-danger small mb-2"></div>
                                 <div class="d-grid">
-                                    <button type="submit" class="btn btn-success">
+                                    <button type="submit" class="btn btn-primary">
                                         <i class="bi bi-person-plus me-2"></i>Create account &amp; sign in
                                     </button>
                                 </div>
@@ -328,7 +328,7 @@
                             <div class="card kpi-card kpi-card-lead h-100">
                                 <div class="card-body py-3">
                                     <div class="d-flex justify-content-between align-items-start">
-                                        <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Total value: current value of your invested positions plus all idle cash (brokerage cash and bank account balances), in EUR at live FX rates. The Invested card shows what the positions are worth now; the Cash card breaks down the cash part.">Total value</div>
+                                        <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Total value: current value of your invested positions plus all idle cash (brokerage cash and bank account balances), in EUR at live FX rates. Positions value (what the positions are worth now, the line under Invested and the first tile on Assets) plus Cash.">Total value</div>
                                         <i class="bi bi-graph-up fs-5 opacity-50"></i>
                                     </div>
                                     <div class="kpi-value pfm-amt" id="totalValue">—</div>
@@ -340,7 +340,7 @@
                             <div class="card kpi-card h-100">
                                 <div class="card-body py-3">
                                     <div class="d-flex justify-content-between align-items-start">
-                                        <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Invested: cost basis of your currently-held positions (what you paid, in EUR). The line below is what those positions are worth now.">Invested</div>
+                                        <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="Invested: cost basis of the positions you hold (what you paid for them, in EUR), the same figure as Invested on Assets. The line below is their positions value: what they are worth now.">Invested</div>
                                         <i class="bi bi-wallet2 fs-5 opacity-50"></i>
                                     </div>
                                     <div class="kpi-value pfm-amt" id="dashTotalCost">—</div>
@@ -883,44 +883,41 @@
                         </button>
                     </div>
 
-                    <!-- Summary Cards -->
-                    <div class="row g-3 mb-4">
-                        <div class="col-12 col-md-4">
-                            <div class="card kpi-card">
+                    <!-- Summary tiles. Same names as the Dashboard: "Invested" is the
+                         cost basis; "Positions value" leaves out cash, which the
+                         Dashboard's "Total value" adds. -->
+                    <div class="row g-3 mb-4 row-cols-2 row-cols-sm-3">
+                        <div class="col">
+                            <div class="card kpi-card h-100">
                                 <div class="card-body py-3">
-                                    <div class="d-flex justify-content-between align-items-center">
-                                        <div>
-                                            <div class="small opacity-75 mb-1">Total Value</div>
-                                            <div class="fs-4 fw-bold" id="holdingsTotalValue">—</div>
-                                        </div>
-                                        <i class="bi bi-cash-stack fs-2 opacity-50"></i>
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" tabindex="0" title="Positions value: what the positions you hold are worth now, in EUR at live prices and FX rates. Cash is not included (the Dashboard&#39;s Total value adds it).">Positions value</div>
+                                        <i class="bi bi-cash-stack fs-5 opacity-50" aria-hidden="true"></i>
                                     </div>
+                                    <div class="kpi-value pfm-amt" id="holdingsTotalValue">—</div>
                                 </div>
                             </div>
                         </div>
-                        <div class="col-12 col-md-4">
-                            <div class="card kpi-card">
+                        <div class="col">
+                            <div class="card kpi-card h-100">
                                 <div class="card-body py-3">
-                                    <div class="d-flex justify-content-between align-items-center">
-                                        <div>
-                                            <div class="small opacity-75 mb-1">Total Cost</div>
-                                            <div class="fs-4 fw-bold" id="holdingsTotalCost">—</div>
-                                        </div>
-                                        <i class="bi bi-wallet2 fs-2 opacity-50"></i>
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" tabindex="0" title="Invested: cost basis of the positions you hold (what you paid for them, in EUR). Same figure as Invested on the Dashboard.">Invested</div>
+                                        <i class="bi bi-wallet2 fs-5 opacity-50" aria-hidden="true"></i>
                                     </div>
+                                    <div class="kpi-value pfm-amt" id="holdingsTotalCost">—</div>
                                 </div>
                             </div>
                         </div>
-                        <div class="col-12 col-md-4">
-                            <div class="card kpi-card" id="holdingsPnlCard">
+                        <div class="col col-12 col-sm">
+                            <div class="card kpi-card h-100" id="holdingsPnlCard">
                                 <div class="card-body py-3">
-                                    <div class="d-flex justify-content-between align-items-center">
-                                        <div>
-                                            <div class="small opacity-75 mb-1" data-bs-toggle="tooltip" title="P/L (Profit &amp; Loss): current value minus cost basis, in euros.">Total P/L</div>
-                                            <div class="fs-4 fw-bold" id="holdingsTotalPnl">—</div>
-                                        </div>
-                                        <i class="bi bi-graph-up-arrow fs-2 opacity-50"></i>
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" tabindex="0" title="Unrealised P/L (profit and loss): positions value minus invested, in EUR, and as a percentage of invested. Sales, dividends and interest are not included.">Unrealised P/L</div>
+                                        <i class="bi bi-graph-up-arrow fs-5 opacity-50" aria-hidden="true"></i>
                                     </div>
+                                    <div class="kpi-value pfm-amt" id="holdingsTotalPnl">—</div>
+                                    <div class="kpi-sub" id="holdingsTotalPnlPct"></div>
                                 </div>
                             </div>
                         </div>
@@ -950,20 +947,18 @@
                             <input type="text" class="form-control form-control-sm" id="assetSearchInput" autocomplete="off" placeholder="Search by name, ticker or alias…">
                             <div id="assetSuggest" class="list-group position-absolute w-100 shadow-sm" style="z-index:1050; display:none; max-height:260px; overflow-y:auto;"></div>
                         </div>
-                        <div class="col-8 col-sm-3">
-                            <div class="form-check">
+                        <div class="col-12 col-sm">
+                            <div class="form-check mb-0">
                                 <input class="form-check-input" type="checkbox" id="assetShowZeroHoldings">
                                 <label class="form-check-label small" for="assetShowZeroHoldings">Show assets with no holding</label>
                             </div>
                         </div>
-                        <div class="col-2 col-sm-1">
-                            <button class="btn btn-sm btn-outline-secondary w-100" id="refreshAssets" title="Refresh assets and holdings">
-                                <i class="bi bi-arrow-clockwise"></i>
+                        <div class="col-12 col-sm-auto d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="refreshAssets" title="Reload assets and holdings">
+                                <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Refresh
                             </button>
-                        </div>
-                        <div class="col-2 col-sm-1">
-                            <button class="btn btn-sm btn-outline-info w-100" id="resolveTickersBtn" title="Auto-fill missing Yahoo Finance tickers for ISIN-keyed assets via OpenFIGI">
-                                <i class="bi bi-magic"></i>
+                            <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="resolveTickersBtn" title="Fill in missing Yahoo Finance tickers for ISIN-keyed assets via OpenFIGI">
+                                <i class="bi bi-magic me-1" aria-hidden="true"></i>Find tickers
                             </button>
                         </div>
                     </div>
@@ -975,24 +970,20 @@
                                 <table class="table table-hover mb-0 pfm-cardtable" id="assetsTable" style="--pfm-m-cols: minmax(0, 1fr) auto;">
                                     <thead>
                                         <tr>
-                                            <th class="ps-3" data-key="name" data-type="text">Name</th>
-                                            <th data-key="symbol" data-type="text">Symbol / ISIN</th>
+                                            <th class="ps-3" data-key="name" data-type="text">Asset</th>
                                             <th data-key="asset_type" data-type="text">Type</th>
-                                            <th data-key="exchange" data-type="text">Exchange</th>
-                                            <th data-key="currency" data-type="text">Currency</th>
                                             <th class="text-end" data-key="quantity" data-type="num">Quantity</th>
-                                            <th class="text-end" data-key="avg_price" data-type="num">Avg Price</th>
-                                            <th class="text-end" data-key="current_price" data-type="num">Current Price</th>
-                                            <th class="text-end" data-key="total_value_eur" data-type="num">Total Value</th>
-                                            <th class="text-end" data-key="pnl_amount" data-type="num">P/L <i class="bi bi-info-circle text-muted" style="cursor:help;" data-bs-toggle="tooltip" title="P/L (Profit &amp; Loss): current value minus cost basis, in euros."></i></th>
+                                            <th class="text-end" data-key="avg_price" data-type="num">Avg price</th>
+                                            <th class="text-end" data-key="current_price" data-type="num">Price</th>
+                                            <th class="text-end" data-key="total_value_eur" data-type="num">Value</th>
+                                            <th class="text-end" data-key="pnl_amount" data-type="num">P/L <i class="bi bi-info-circle text-muted" style="cursor:help;" data-bs-toggle="tooltip" title="P/L (Profit &amp; Loss): current value minus cost basis, in the asset's currency."></i></th>
                                             <th class="text-end" data-key="pnl_pct" data-type="num">P/L % <i class="bi bi-info-circle text-muted" style="cursor:help;" data-bs-toggle="tooltip" title="P/L %: current value minus cost basis, as a percentage of cost basis."></i></th>
-                                            <th class="text-center">Links</th>
-                                            <th class="text-end pe-3">Research</th>
+                                            <th class="text-end pe-3"><span class="visually-hidden">Actions</span></th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         <tr>
-                                            <td colspan="13" class="text-center py-4">
+                                            <td colspan="9" class="text-center py-4">
                                                 <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
                                                 Loading assets…
                                             </td>
@@ -1909,8 +1900,8 @@
                     </div>
 
                     <div id="lmContent" style="display:none;">
-                        <div class="row g-2 mb-3" id="lmCards"></div>
-                        <div id="lmAnchorNote" class="alert alert-info small py-2" style="display:none;"></div>
+                        <div class="row g-3 mb-3 row-cols-2 row-cols-md-3 row-cols-xl-4" id="lmCards"></div>
+                        <p id="lmAnchorNote" class="small text-muted mb-3" style="display:none;"></p>
 
                         <div class="card mb-3">
                             <div class="card-header fw-semibold"><i class="bi bi-graph-down me-2"></i>Amortisation</div>
@@ -1924,8 +1915,8 @@
                                 <div class="col-12 pfm-wide-half">
                                 <div class="small text-muted mb-1 d-flex flex-wrap gap-3">
                                     <span>Paid each year</span>
-                                    <span><span class="pfm-swatch" style="background:var(--viz-1)"></span> Principal</span>
-                                    <span><span class="pfm-swatch" style="background:var(--viz-2)"></span> Interest</span>
+                                    <span><span class="pfm-swatch" style="background:var(--viz-principal)" aria-hidden="true"></span> Principal</span>
+                                    <span><span class="pfm-swatch" style="background:var(--viz-interest)" aria-hidden="true"></span> Interest</span>
                                 </div>
                                 <div id="lmPaidChart" class="w-100"><svg id="lmPaidSvg" width="100%" role="img" aria-label="Principal and interest paid by year"></svg></div>
                                 </div>
@@ -2119,7 +2110,7 @@
                                     <div class="d-flex align-items-center gap-1 ms-auto">
                                         <div class="form-check form-switch chat-websearch mb-0" id="chatWebSearchWrap" style="display:none;" title="Web search lets the assistant look things up online. Searches leave this machine; your personal figures are not included in the queries.">
                                             <input class="form-check-input" type="checkbox" role="switch" id="chatWebSearch">
-                                            <label class="form-check-label small" for="chatWebSearch"><i class="bi bi-globe2"></i><span class="d-none d-sm-inline ms-1">Web search</span></label>
+                                            <label class="form-check-label small text-nowrap" for="chatWebSearch"><i class="bi bi-globe2" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">Web search</span><span class="visually-hidden d-sm-none">Web search</span> <span class="fw-semibold" id="chatWebSearchState">Off</span></label>
                                         </div>
                                         <select class="form-select form-select-sm chat-model-select" id="chatModelSelect" title="Answer depth for the next answer" aria-label="Answer depth" style="display:none;"></select>
                                         <div class="dropdown">
@@ -2492,7 +2483,7 @@
                                                 <select class="form-select form-select-sm" id="rvConviction" style="max-width:90px;">
                                                     <option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option>
                                                 </select>
-                                                <button class="btn btn-success btn-sm ms-auto" id="rvSaveBtn"><i class="bi bi-save me-1"></i>Save research</button>
+                                                <button class="btn btn-primary btn-sm ms-auto" id="rvSaveBtn"><i class="bi bi-save me-1"></i>Save research</button>
                                             </div>
                                             <div class="small mt-2" id="rvSaveMsg"></div>
                                         </div>
@@ -2954,7 +2945,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                         <button class="btn btn-sm btn-primary" id="ioFileParseBtn">
                                             <i class="bi bi-search me-1"></i>Parse File
                                         </button>
-                                        <button class="btn btn-sm btn-success" id="ioFileSaveBtn" style="display:none;">
+                                        <button class="btn btn-sm btn-primary" id="ioFileSaveBtn" style="display:none;">
                                             <i class="bi bi-check-lg me-1"></i>Save Selected
                                         </button>
                                     </div>
@@ -2989,7 +2980,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                         <button class="btn btn-sm btn-primary" id="ioTextExtractBtn">
                                             <i class="bi bi-magic me-1"></i>Extract
                                         </button>
-                                        <button class="btn btn-sm btn-success" id="ioTextSaveBtn" style="display:none;">
+                                        <button class="btn btn-sm btn-primary" id="ioTextSaveBtn" style="display:none;">
                                             <i class="bi bi-check-lg me-1"></i>Save Selected
                                         </button>
                                     </div>
@@ -3238,7 +3229,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             </div>
                             <div class="modal-footer">
                                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                                <button type="button" class="btn btn-success" id="syncPullConfirmBtn">
+                                <button type="button" class="btn btn-primary" id="syncPullConfirmBtn">
                                     <i class="bi bi-cloud-arrow-down me-2"></i>Yes, Pull
                                 </button>
                             </div>
@@ -3533,28 +3524,33 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     </div>
                     <div id="spRescanStatus" class="small text-muted mb-2"></div>
 
-                    <div class="row g-2 mb-3">
+<!-- Summary tiles (kpi-card). Income is money in, so it keeps the gain
+                         tone (The Red Is For Problems Rule); the rest stay neutral. -->
+                    <div class="row g-3 mb-3">
                         <div class="col-6 col-md-3">
                             <div class="card kpi-card h-100">
-                                <div class="card-body py-2">
-                                    <div class="small text-muted mb-1" id="spSpentLabel">Spent (30d)</div>
-                                    <div class="fs-6 fw-bold" id="spSpent">—</div>
+                                <div class="card-body py-3">
+                                    <div class="kpi-label mb-1" id="spSpentLabel">Spent</div>
+                                    <div class="kpi-value" id="spSpent">—</div>
+                                    <div class="kpi-sub" id="spSpentSub">last 30 days</div>
                                 </div>
                             </div>
                         </div>
                         <div class="col-6 col-md-3">
                             <div class="card kpi-card h-100" data-tone="pos">
-                                <div class="card-body py-2">
-                                    <div class="small text-muted mb-1" id="spIncomeLabel">Income (30d)</div>
-                                    <div class="fs-6 fw-bold" id="spIncome">—</div>
+                                <div class="card-body py-3">
+                                    <div class="kpi-label mb-1" id="spIncomeLabel">Income</div>
+                                    <div class="kpi-value" id="spIncome">—</div>
+                                    <div class="kpi-sub" id="spIncomeSub">last 30 days</div>
                                 </div>
                             </div>
                         </div>
                         <div class="col-12 col-md-6">
-                            <div class="card h-100">
-                                <div class="card-body py-2">
-                                    <div class="small text-muted mb-1" id="spTransferredLabel">Moved to other accounts (30d)</div>
-                                    <div class="fs-6 fw-bold" id="spTransferred">—</div>
+                            <div class="card kpi-card h-100">
+                                <div class="card-body py-3">
+                                    <div class="kpi-label mb-1" id="spTransferredLabel">Moved to other accounts</div>
+                                    <div class="kpi-value" id="spTransferred">—</div>
+                                    <div class="kpi-sub" id="spTransferredSub">last 30 days</div>
                                 </div>
                             </div>
                         </div>
@@ -3676,7 +3672,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                         <span class="small text-muted"><span id="spSelectedCount">0</span> selected</span>
                                         <input type="text" list="spCategoryList" class="form-control form-control-sm w-auto" id="spBulkCategorySelect" placeholder="Category">
                                         <button class="btn btn-sm btn-outline-primary" id="spBulkRecategorizeBtn">Set category</button>
-                                        <button class="btn btn-sm btn-outline-info" id="spBulkSuggestBtn"><i class="bi bi-magic me-1"></i>Suggest categories (AI)</button>
+                                        <button class="btn btn-sm btn-outline-secondary" id="spBulkSuggestBtn"><i class="bi bi-magic me-1"></i>Suggest categories (AI)</button>
                                         <button class="btn btn-sm btn-outline-secondary" id="spBulkApplyRulesBtn" title="Re-apply category rules to selected rows that are still uncategorized"><i class="bi bi-tags me-1"></i>Apply rules to selected</button>
                                         <button class="btn btn-sm btn-outline-secondary" id="spBulkMarkTransferBtn" title="These rows are moves between your own accounts, not spending — use when the other side was never imported, so the matcher can't pair them"><i class="bi bi-arrow-left-right me-1"></i>Mark as transfer</button>
                                         <button class="btn btn-sm btn-outline-secondary" id="spBulkUnmarkTransferBtn" title="These rows are not transfers after all"><i class="bi bi-x-circle me-1"></i>Not a transfer</button>
@@ -3724,7 +3720,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 <div class="card-header fw-semibold d-flex align-items-center justify-content-between">
                                     <span>All categories</span>
                                     <span class="d-flex gap-1">
-                                        <button class="btn btn-sm btn-outline-info" id="spEssentialSuggestBtn" title="Suggest fixed, flexible or optional for spending categories that have none"><i class="bi bi-magic me-1"></i>Suggest with AI</button>
+                                        <button class="btn btn-sm btn-outline-secondary" id="spEssentialSuggestBtn" title="Suggest fixed, flexible or optional for spending categories that have none"><i class="bi bi-magic me-1"></i>Suggest with AI</button>
                                         <button class="btn btn-sm btn-outline-secondary" id="spCategoriesSortToggle" title="Toggle sort order"><i class="bi bi-sort-alpha-down"></i></button>
                                     </span>
                                 </div>
@@ -4206,7 +4202,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 <svg id="nwRetirementChart" width="100%" height="260" style="display:block;overflow:visible;"></svg>
                                 <div class="small text-muted mt-1">
                                     <span class="pfm-swatch" style="background:var(--viz-1);" aria-hidden="true"></span> Investments
-                                    <span class="pfm-swatch ms-2" style="background:var(--viz-2);" aria-hidden="true"></span> Cash
+                                    <span class="pfm-swatch ms-2" style="background:var(--viz-neutral);" aria-hidden="true"></span> Cash
                                     <span class="ms-2">- - Loans</span>
                                     <span class="ms-2">| Retirement ages</span>
                                 </div>
@@ -4677,36 +4673,42 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     <div class="tab-content">
                         <!-- ── Overview ─────────────────────────────────── -->
                         <div class="tab-pane fade show active" id="bgPaneOverview">
-                            <div class="row g-2 mb-3">
-                                <div class="col-6 col-md-3">
-                                    <div class="card h-100">
-                                        <div class="card-body py-2">
-                                            <div class="small text-muted mb-1" id="bgKpiPlannedLabel">Planned</div>
-                                            <div class="fs-6 fw-bold" id="bgKpiPlanned">—</div>
+                            <!-- Budget KPI tiles: the design system's kpi-card. JS sets data-tone on
+                                 the variance tile only; Net cash flow stays neutral (words carry it). -->
+                            <div class="row g-3 mb-3 row-cols-2 row-cols-lg-4">
+                                <div class="col">
+                                    <div class="card kpi-card h-100">
+                                        <div class="card-body py-3">
+                                            <div class="kpi-label mb-1" id="bgKpiPlannedLabel">Planned spending</div>
+                                            <div class="kpi-value" id="bgKpiPlanned">—</div>
+                                            <div class="kpi-sub" id="bgKpiPlannedSub"></div>
                                         </div>
                                     </div>
                                 </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="card h-100">
-                                        <div class="card-body py-2">
-                                            <div class="small text-muted mb-1" id="bgKpiActualLabel">Actual</div>
-                                            <div class="fs-6 fw-bold" id="bgKpiActual">—</div>
+                                <div class="col">
+                                    <div class="card kpi-card h-100">
+                                        <div class="card-body py-3">
+                                            <div class="kpi-label mb-1" id="bgKpiActualLabel">Actual spending</div>
+                                            <div class="kpi-value" id="bgKpiActual">—</div>
+                                            <div class="kpi-sub" id="bgKpiActualSub"></div>
                                         </div>
                                     </div>
                                 </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="card h-100">
-                                        <div class="card-body py-2">
-                                            <div class="small text-muted mb-1">Spending variance <i class="bi bi-info-circle" data-bs-toggle="tooltip" title="Planned minus actual spending for the period. Positive (green) means you stayed under budget."></i></div>
-                                            <div class="fs-6 fw-bold" id="bgKpiVariance">—</div>
+                                <div class="col">
+                                    <div class="card kpi-card h-100" id="bgKpiVarianceCard">
+                                        <div class="card-body py-3">
+                                            <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" tabindex="0" title="Spending variance: planned minus actual spending for the period. Positive means you stayed under plan; negative means you went over.">Spending variance</div>
+                                            <div class="kpi-value" id="bgKpiVariance">—</div>
+                                            <div class="kpi-sub" id="bgKpiVarianceSub"></div>
                                         </div>
                                     </div>
                                 </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="card h-100">
-                                        <div class="card-body py-2">
-                                            <div class="small text-muted mb-1">Net cash flow <i class="bi bi-info-circle" data-bs-toggle="tooltip" title="Income minus every outflow: spending, debt repayments and contributions. Negative means more left your accounts than came in — it does not mean you are worse off, since contributions and mortgage principal are money you kept."></i></div>
-                                            <div class="fs-6 fw-bold" id="bgKpiNet">—</div>
+                                <div class="col">
+                                    <div class="card kpi-card h-100">
+                                        <div class="card-body py-3">
+                                            <div class="kpi-label mb-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" tabindex="0" title="Net cash flow: income minus every outflow (spending, debt repayments and contributions) for the period. The value is what happened; the line below is the plan and the difference. Negative means more left your accounts than came in. It does not mean you are worse off, since contributions and mortgage principal are money you kept.">Net cash flow</div>
+                                            <div class="kpi-value" id="bgKpiNet">—</div>
+                                            <div class="kpi-sub" id="bgKpiNetSub"></div>
                                         </div>
                                     </div>
                                 </div>
@@ -5321,7 +5323,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     <button type="button" class="btn btn-primary" id="fileImportParseBtn">
                         <i class="bi bi-search me-2"></i>Parse File
                     </button>
-                    <button type="button" class="btn btn-success" id="fileImportSaveBtn" style="display:none;">
+                    <button type="button" class="btn btn-primary" id="fileImportSaveBtn" style="display:none;">
                         <i class="bi bi-check-lg me-2"></i>Save Selected
                     </button>
                 </div>
@@ -5365,7 +5367,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                     <button type="button" class="btn btn-primary" id="llmImportExtractBtn">
                         <i class="bi bi-magic me-2"></i>Extract Transactions
                     </button>
-                    <button type="button" class="btn btn-success" id="llmImportSaveBtn" style="display:none;">
+                    <button type="button" class="btn btn-primary" id="llmImportSaveBtn" style="display:none;">
                         <i class="bi bi-check-lg me-2"></i>Save Selected
                     </button>
                 </div>
@@ -5851,7 +5853,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             <input type="number" step="any" class="form-control form-control-sm" id="researchSellAbove" placeholder="0.00">
                         </div>
                         <div class="col-12 col-sm-4">
-                            <button type="submit" class="btn btn-sm btn-success w-100">
+                            <button type="submit" class="btn btn-sm btn-primary w-100">
                                 <i class="bi bi-check-lg me-1"></i>Save Targets
                             </button>
                         </div>
@@ -5888,7 +5890,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-success" id="matureDepositConfirm"><i class="bi bi-check-lg me-1"></i>Confirm maturity</button>
+                    <button type="button" class="btn btn-primary" id="matureDepositConfirm"><i class="bi bi-check-lg me-1"></i>Confirm maturity</button>
                 </div>
             </div>
         </div>

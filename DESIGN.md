@@ -291,6 +291,8 @@ validated for colour-vision-deficiency separation on its surface.
 | `--viz-neutral` | `#8a94a3` | `#7d8793` | A neutral *fill*: cash; totals; the within-plan part of a budget bar; "unclassified" |
 | `--viz-other` | `#b8bec7` | `#5b636e` | The folded "Other" slice; any unknown type |
 | `--viz-cost` | `#8a94a3` | `#9aa4b1` | A neutral *reference line*: cost basis / invested, loans on the balance chart (dashed, 1.5px) |
+| `--viz-principal` | = `--viz-1` | = `--viz-1` | Loan pair: principal paid (the loan's own series, like its balance line) |
+| `--viz-interest` | = `--viz-neutral` | = `--viz-neutral` | Loan pair: interest paid (a cost that buys nothing; never the Stock orange) |
 | `--viz-good` | = `--pfm-pos` | = `--pfm-pos` | Buy markers, an up step in a waterfall, a paid-off marker |
 | `--viz-bad` | = `--pfm-neg` | = `--pfm-neg` | Sell markers, a down step, the over-plan bar, liabilities |
 | `--viz-ok` | = `--pfm-warn` | = `--pfm-warn` | Caution marks |
@@ -344,7 +346,10 @@ a minus. The dot before a rating word is decoration; the word is the verdict.
 
 **The Colour Follows The Entity Rule.** An asset type keeps its chart colour
 everywhere (ETF is always slot 1, cash is always the neutral grey), whatever
-its rank or share this month. Never assign series colours by sort order. A
+its rank or share this month. This holds outside asset charts too: cash in the
+retirement and net-worth history charts is `vizTypeColor('cash')` /
+`--viz-neutral`, and a pair that is not an asset type (loan principal and
+interest) gets its own documented tokens, never borrowed asset slots. Never assign series colours by sort order. A
 donut folds its tail into "Other" instead of generating a ninth colour.
 
 **The 4.5 To 1 Rule.** Text and control labels are at least 4.5:1 in both
@@ -372,6 +377,10 @@ Recorded here because the code has them; none is a rule.
   the Wealth Simulator (see Chips and tags, "left to convert").
 - The chat panel keeps its own `--chat-*` surface greys instead of
   Bootstrap's tertiary and secondary backgrounds.
+- The Net Worth history "Components" chart draws Property in the Bond slot
+  (`--viz-4`); property has no token of its own yet.
+- The saved-reports list (Research) still marks the open report with
+  Bootstrap's `list-group-item.active`; convert it to `.pfm-row-selected`.
 
 ## Typography
 
@@ -535,8 +544,11 @@ the rows of a facts list.
 **The No Side Stripe Rule.** No coloured `border-left` accent on a card, tile,
 alert or list row. State is shown with a word, a tag or a swatch dot.
 
-A selected row (the scenario loaded in the Wealth Simulator) is marked the way
-the current sidebar page is: the primary subtle tint, plus a word ("Loaded").
+A selected row (the scenario loaded in the Wealth Simulator, the open chat
+thread) is marked the way the current sidebar page is: the primary subtle tint,
+body-colour text in weight 600, plus a word or `aria-current`. Bootstrap's
+saturated `list-group-item.active` is not used: its muted line fell to 2.65:1
+(light) and 1.99:1 (dark). The class is `.pfm-row-selected`.
 
 ## Components
 
@@ -547,10 +559,20 @@ Stock Bootstrap, used in a narrow way.
 - **Default:** small outline-secondary (`btn-sm btn-outline-secondary`). This
   is by far the most common button: toolbars, row actions, Cancel.
 - **Primary:** one filled primary button for the main action of a form or
-  dialog. A destructive confirm is filled danger and the dialog focuses Cancel
-  instead.
+  dialog (Save, Import, Confirm, Create account). A destructive confirm is
+  filled danger and the dialog focuses Cancel instead. Filled `btn-success`
+  is not used: a save is the main action, not a gain.
 - **Outline-primary / outline-danger / outline-success:** secondary actions
   with a meaning; their text colours are adjusted for contrast in both themes.
+  `btn-outline-info` is not used (AI suggestions, the ticker finder are
+  outline-secondary), and an acknowledgement ("Mark checked") is
+  outline-secondary: looking at something is not a good outcome.
+- **Row menu:** a table row with several actions (Assets: research and the
+  outside links) gets one small outline-secondary "⋯" button named "Research
+  and links for <asset>", opening a dropdown positioned `fixed` so the table's
+  scroll container does not clip it (`assetRowMenuHtml`).
+- **Labels:** a toolbar button carries a visible word next to its icon
+  ("Refresh", "Find tickers"); icon-only is for row buttons and tight headers.
 - **Link buttons:** borderless icon buttons inside table rows, padded to a
   24px by 24px hit area.
 - **Sizes:** small is the norm, the large size is not used.
@@ -570,8 +592,21 @@ border, no shadow.
   means a plain figure in body colour.
 - **Lead:** the first tile on the Dashboard is the lead tile: larger value and
   a subtle primary-tinted border.
-- **Never:** a coloured background, coloured text spans inside the tile, or
-  more than one lead tile.
+- **Everywhere:** every page's summary row uses this tile: Dashboard, Assets,
+  Budget, Loans, Spending, and (as `.pfm-kpi-compact`, value 1.15rem) the
+  tiles inside a card on Tax, Stress and the Wealth Simulator. Labels are
+  always the uppercase `.kpi-label`, short; a period or qualifier goes in the
+  subline ("last 30 days", "6 months"), never in brackets in the label. A
+  definition goes in the label's tooltip (`tabindex="0"`, hover focus click).
+- **Words, not bare arrows:** a tile that compares two figures says so in its
+  subline ("Plan −€X · €Y worse than plan", "over plan"); a value like
+  "A → B −C" is not used.
+- **Same figure, same name:** "Invested" is the cost basis of held positions
+  on both the Dashboard and Assets; "Positions value" is what they are worth
+  now (Assets' first tile, the line under Invested on the Dashboard);
+  "Total value" (Dashboard only) is positions value plus cash.
+- **Never:** a coloured background, coloured text spans inside the tile, a
+  shadowed plain `.card` as a summary tile, or more than one lead tile.
 
 ### Rated metric tile (signature)
 
@@ -643,7 +678,10 @@ and the body colour, with the ticker or ISIN after it in muted 0.8em
 (`assetIdentityHtml(name, symbol)`; `stack` puts the identifier on its own
 line, `trunc` keeps one line and truncates the identifier before the name).
 An asset with no name shows its identifier as the primary text. Identifiers
-are never the bold part.
+are never the bold part. The Assets table uses the stacked form in its first
+column and has no Exchange or Currency column: the price figures carry the
+currency sign, and "exchange · currency" (`assetListingText`) is the title of
+the Asset and Type cells.
 
 ### Tables and phone card rows (signature)
 
@@ -750,6 +788,14 @@ primary with white text; an error bubble uses the danger subtle triplet.
 Suggestions and follow-ups are pill chips. On a phone the panel runs edge to
 edge, avatars are hidden and the composer is one row. The chat has its own
 `--chat-*` surface tokens with dark values.
+
+- **Type size:** chat text is the app's body size (Bootstrap's 1rem, the
+  same as tables and forms), not a size of its own; the thread list is 0.85rem
+  with a 0.75rem muted date.
+- **Thread list:** the open thread is a selected row (`.pfm-row-selected`,
+  see Shapes), not a filled blue item.
+- **Web search switch:** shows its state as a word next to the label ("Web
+  search On" / "Off"), so the knob position is never the only signal.
 
 ### States
 

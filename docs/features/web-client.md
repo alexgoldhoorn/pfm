@@ -823,6 +823,63 @@ CSS is the "UX round 4" block at the end of `styles.css`.
   do not push the page down; they are still hidden when there is nothing to
   show.
 
+## Tiles, Assets table and colour rules (UX round 5, 2026-11-29)
+
+CSS is the "UX round 5, tiles + Assets + colour rules" block at the end of
+`styles.css`; tests in `js/tests/ux5_tiles.test.mjs`.
+
+- **Assets table** (`#assetsTable`, `_renderFilteredAssets` in pfm_pages.js):
+  nine columns: Asset (`assetIdentityHtml(name, symbol, {stack: true})`),
+  Type, Quantity, Avg price, Price (Manual tag, figure and the edit-price
+  pencil on one line), Value, P/L, P/L %, and a row menu. Exchange, Currency
+  and Links are gone as columns: `assetListingText(exchange, currency)`
+  ("Nasdaq · USD", N/A dropped) is the title of the Asset and Type cells, and
+  `assetRowMenuHtml(symbol, name)` (pfm_core.js, pure) is one "⋯" button whose
+  dropdown holds Research and valuation, Yahoo Finance and the Simply Wall St
+  search. The dropdown uses `data-bs-popper-config='{"strategy":"fixed"}'` so
+  `.table-responsive` does not clip it. The `makeSortableTable` columns array
+  follows the thead (a saved sort on a removed key, e.g. `exchange`, is simply
+  ignored). At 1440px the table is 1172px in a 1172px scroller (was 1495px);
+  the Asset column is 12–22rem and wraps the name. Phone cards are unchanged
+  (`pfm-m-c1` asset + type, `pfm-m-c2` value + P/L).
+- **Assets filter bar:** "Refresh" and "Find tickers" (was an icon-only
+  outline-info wand) carry their words; `_resolveTickersClick` restores the
+  same label.
+- **Summary tiles:** Assets, Budget, Loans and Spending now use the kpi-card
+  anatomy (`.kpi-label`, `.kpi-value`, `.kpi-sub`), like the Dashboard.
+  Assets tiles are "Positions value" (held positions at today's prices, no
+  cash), "Invested" (cost basis, same as the Dashboard) and "Unrealised P/L"
+  (the % moved to the subline, "of invested"); each label has a tooltip that
+  says what is included. The Dashboard's Invested subline reads "Worth €X
+  now" and its Total value tooltip names Positions value plus Cash. Budget:
+  `budgetVarianceTile(varianceEur, kind)` (pure: value, words, tone) and
+  `budgetNetTileHtml(net)` (pure: the actual net cash flow as the value,
+  "Plan ±€A · €B better/worse than plan" below). Only the variance tile takes
+  `data-tone`; Net cash flow stays neutral. The period moved from the labels
+  to the sublines ("6 months", "last 30 days"). Loans:
+  `loanKpiTileHtml(card)` (pfm_analytics.js, pure) renders each `loanCards()`
+  entry; the help text is the label's tooltip and ISO dates in sublines do not
+  break; the row is `row-cols-2 row-cols-md-3 row-cols-xl-4`.
+- **Colour rules:** loan principal / interest use `--viz-principal`
+  (= `--viz-1`) and `--viz-interest` (= `--viz-neutral`) instead of the ETF
+  and Stock slots; the retirement chart's cash band is `vizTypeColor('cash')`;
+  the Net Worth history components draw Cash in `--viz-neutral` and Other
+  assets in `--viz-other`; the budget forecast chart's `--viz-bad` fallback is
+  the token's light value (`#b02a37`), not `#dc2626`. The Loans anchor note is
+  plain muted text, not a cyan alert.
+- **Buttons:** every filled `btn-success` (import saves, Save research, Save
+  targets, Confirm maturity, Sheets pull confirm, Create account, the chat
+  "Import selected") is `btn-primary`; `btn-outline-info` (Suggest categories,
+  Suggest with AI, import type filters) and the coloured import type filters
+  are `btn-outline-secondary`; "Mark checked" (Action Items and Diagnostics)
+  is outline-secondary. The chat import card has a neutral header with a
+  "N found" good chip.
+- **Chat:** the open thread is `.pfm-row-selected` (`chatThreadRowClass`,
+  `aria-current="true"`; name 600, date `.pfm-thread-date` muted, 5.8:1 light
+  and 7:1 dark on the tint). The web-search switch shows "On" / "Off"
+  (`webSearchStateLabel`, `#chatWebSearchState`). Chat text stays at the body
+  size (1rem): DESIGN.md's body is Bootstrap's default, the same as tables.
+
 ## Rules summary (from CLAUDE.md)
 
 Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this

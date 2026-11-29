@@ -134,7 +134,7 @@ function createPageManager() {
 
         loadAssetsPage: async function() {
             const tableBody = document.querySelector('#assetsPage tbody');
-            if (tableBody) tableBody.innerHTML = '<tr><td colspan="13" class="text-center"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
+            if (tableBody) tableBody.innerHTML = '<tr><td colspan="9" class="text-center"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
             // Force the "held anywhere" set to be recomputed on every full
             // page load (nav or refresh) — otherwise, once cached with a
             // specific portfolio filter selected, it never sees holdings
@@ -181,7 +181,7 @@ function createPageManager() {
                 this.hideLoadingSpinners();
             } catch (error) {
                 console.error('Error loading assets page:', error);
-                if (tableBody) tableBody.innerHTML = '<tr><td colspan="13" class="text-center text-danger">Error loading assets.</td></tr>';
+                if (tableBody) tableBody.innerHTML = '<tr><td colspan="9" class="text-center text-danger">Error loading assets.</td></tr>';
                 this.hideLoadingSpinners();
             }
         },
@@ -220,7 +220,8 @@ function createPageManager() {
                 const pnlPct = summary.total_pnl_pct || 0;
                 const pnlCard = el('holdingsPnlCard');
                 const pnlEl = el('holdingsTotalPnl');
-                if (pnlEl) pnlEl.textContent = `${pnl >= 0 ? '+' : ''}${fmtEurWhole(pnl)} (${pnlPct >= 0 ? '+' : ''}${fmt(pnlPct)}%)`;
+                if (pnlEl) pnlEl.textContent = `${pnl >= 0 ? '+' : ''}${fmtEurWhole(pnl)}`;
+                if (el('holdingsTotalPnlPct')) el('holdingsTotalPnlPct').textContent = `${pnlPct >= 0 ? '+' : ''}${fmt(pnlPct)}% of invested`;
                 // Neutral tile; only the signed figure takes the gain/loss colour.
                 if (pnlCard) pnlCard.dataset.tone = pnl >= 0 ? 'pos' : 'neg';
 
@@ -229,7 +230,7 @@ function createPageManager() {
                 await this._renderFilteredAssets();
             } catch (error) {
                 console.error('Error loading holdings:', error);
-                if (tableBody) tableBody.innerHTML = '<tr><td colspan="13" class="text-center text-danger">Error loading holdings.</td></tr>';
+                if (tableBody) tableBody.innerHTML = '<tr><td colspan="9" class="text-center text-danger">Error loading holdings.</td></tr>';
             }
         },
 
@@ -285,7 +286,7 @@ function createPageManager() {
             }
 
             this._assetsRows = combined;
-            const emptyMsg = '<tr><td colspan="13" class="text-center text-muted py-4">No assets match the current filters.</td></tr>';
+            const emptyMsg = '<tr><td colspan="9" class="text-center text-muted py-4">No assets match the current filters.</td></tr>';
             const fmt = (n) => (n !== undefined && n !== null) ? parseFloat(n).toLocaleString(Fmt.loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
             // Prices and values are in the asset's own currency; show its sign.
             const money = (n, cur) => (n !== undefined && n !== null) ? Fmt.money(parseFloat(n), cur || 'EUR', 2) : '—';
@@ -294,41 +295,32 @@ function createPageManager() {
                 const symArg = esc(JSON.stringify(row.symbol || ''));
                 const nameArg = esc(JSON.stringify(row.name || ''));
                 const dash = '<span class="text-muted">—</span>';
+                const listing = assetListingText(row.exchange, row.currency);
+                const idTitle = [row.name, row.symbol, listing].filter(Boolean).join(' · ');
+                const manual = row.auto_price === false ? `<span class="${pfmTagClass('')} me-1" title="Manual price: the daily cron will not overwrite it">Manual</span>` : '';
                 return `
                     <tr>
-                        <td class="ps-3 pfm-m-c1"><strong>${esc(row.name || row.symbol || '—')}</strong></td>
-                        <td class="small text-muted pfm-m-hide">${esc(row.symbol || '—')}</td>
-                        <td class="pfm-m-c1"><span class="d-inline-flex align-items-center gap-1 small text-nowrap"><span class="pfm-swatch" style="background:${vizTypeColor(row.asset_type)}"></span>${esc(vizTypeLabel(row.asset_type))}</span></td>
-                        <td class="pfm-m-hide">${esc(row.exchange || 'N/A')}</td>
-                        <td class="pfm-m-hide">${esc(row.currency || '')}</td>
+                        <td class="ps-3 pfm-m-c1 pfm-asset-cell" title="${esc(idTitle)}">${assetIdentityHtml(row.name, row.symbol, { stack: true })}</td>
+                        <td class="pfm-m-c1" title="${esc(listing)}"><span class="d-inline-flex align-items-center gap-1 small text-nowrap"><span class="pfm-swatch" style="background:${vizTypeColor(row.asset_type)}"></span>${esc(vizTypeLabel(row.asset_type))}</span></td>
                         <td class="text-end pfm-m-hide">${row.owned ? parseFloat(row.quantity).toLocaleString(Fmt.loc(), { maximumFractionDigits: 4 }) : dash}</td>
-                        <td class="text-end pfm-m-hide">${row.owned ? money(row.avg_price, row.currency) : dash}</td>
-                        <td class="text-end pfm-m-hide">
-                            ${row.current_price > 0 ? money(row.current_price, row.currency) : dash}
-                            ${row.auto_price === false ? `<span class="${pfmTagClass('')} ms-1" title="Manual price — the daily cron will not overwrite it">Manual</span>` : ''}
-                            <button class="btn btn-sm btn-link p-0 ms-1 align-baseline" title="Set a manual price" onclick="setAssetPrice(${row.id}, ${symArg}, ${esc(JSON.stringify(row.currency || ''))})"><i class="bi bi-pencil-square"></i></button>
-                        </td>
-                        <td class="text-end fw-bold pfm-m-c2">${row.owned ? money(row.total_value, row.currency) : dash}</td>
-                        <td class="text-end pfm-m-c2 ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_amount >= 0 ? '+' : '') + money(row.pnl_amount, row.currency) : dash}</td>
-                        <td class="text-end pfm-m-hide ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_pct >= 0 ? '+' : '') + fmt(row.pnl_pct) + '%' : dash}</td>
-                        <td class="text-center text-nowrap pfm-m-hide">${assetLinks(row.symbol)}</td>
-                        <td class="text-end pe-3 pfm-m-hide">
-                            <div class="btn-group btn-group-sm">
-                                <button class="btn btn-outline-primary" title="Research / Valuation" onclick="openResearchModal(${symArg}, ${nameArg})"><i class="bi bi-graph-up"></i></button>
-                            </div>
-                        </td>
+                        <td class="text-end text-nowrap pfm-m-hide">${row.owned ? money(row.avg_price, row.currency) : dash}</td>
+                        <td class="text-end text-nowrap pfm-m-hide">${manual}${row.current_price > 0 ? money(row.current_price, row.currency) : dash}<button type="button" class="btn btn-sm btn-link p-0 ms-1 align-baseline pfm-icon-link" title="Set a manual price for ${esc(row.name || row.symbol || '')}" onclick="setAssetPrice(${row.id}, ${symArg}, ${esc(JSON.stringify(row.currency || ''))})"><i class="bi bi-pencil-square" aria-hidden="true"></i></button></td>
+                        <td class="text-end text-nowrap fw-bold pfm-m-c2">${row.owned ? money(row.total_value, row.currency) : dash}</td>
+                        <td class="text-end text-nowrap pfm-m-c2 ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_amount >= 0 ? '+' : '') + money(row.pnl_amount, row.currency) : dash}</td>
+                        <td class="text-end text-nowrap pfm-m-hide ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_pct >= 0 ? '+' : '') + fmt(row.pnl_pct) + '%' : dash}</td>
+                        <td class="text-end pe-3 pfm-m-hide">${assetRowMenuHtml(row.symbol, row.name)}</td>
                     </tr>`;
             };
             this._assetsST = this._assetsST || makeSortableTable({
                 table: document.getElementById('assetsTable'),
+                // Same order as the thead (Exchange and currency live in the
+                // Asset and Type cells' titles; the menu column has no key).
                 columns: [
-                    { key: 'name', type: 'text' }, { key: 'symbol', type: 'text' },
-                    { key: 'asset_type', type: 'text' }, { key: 'exchange', type: 'text' },
-                    { key: 'currency', type: 'text' },
+                    { key: 'name', type: 'text' }, { key: 'asset_type', type: 'text' },
                     { key: 'quantity', type: 'num' }, { key: 'avg_price', type: 'num' },
                     { key: 'current_price', type: 'num' }, { key: 'total_value_eur', type: 'num' },
                     { key: 'pnl_amount', type: 'num' }, { key: 'pnl_pct', type: 'num' },
-                    { key: null }, { key: null },
+                    { key: null },
                 ],
                 getRows: () => this._assetsRows,
                 renderRows: (rows, tbody) => { tbody.innerHTML = rows.length ? rows.map(renderRow).join('') : emptyMsg; },
@@ -340,7 +332,7 @@ function createPageManager() {
 
         _resolveTickersClick: async function() {
             const btn = document.getElementById('resolveTickersBtn');
-            if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Resolving…'; }
+            if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Finding tickers…'; }
             try {
                 const result = await window.apiClient.resolveAssetTickers();
                 const { scanned, resolved, failed } = result;
@@ -357,7 +349,7 @@ function createPageManager() {
             } catch (e) {
                 showToast('Ticker resolution failed: ' + e.message, 'danger');
             } finally {
-                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-magic me-1"></i>Resolve'; }
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-magic me-1" aria-hidden="true"></i>Find tickers'; }
             }
         },
 
@@ -474,7 +466,7 @@ function createPageManager() {
             }
             if (el('dashInvestedBrokers')) {
                 const parts = [];
-                if (holdings.length) parts.push(`Now ${Fmt.amt(esc(fmtEurWhole(totalValue)))}`);
+                if (holdings.length) parts.push(`Worth ${Fmt.amt(esc(fmtEurWhole(totalValue)))} now`);
                 if (portfolioValues && investedBrokerCount > 0) parts.push(esc(plural(investedBrokerCount, 'broker')));
                 el('dashInvestedBrokers').innerHTML = parts.join(' · ');
             }

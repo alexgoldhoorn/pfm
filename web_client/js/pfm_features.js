@@ -1085,7 +1085,7 @@ function _aiRowHtml(item, isChild, grp) {
     const noteHtml = ack.note ? `<div class="small text-muted"><i class="bi bi-chat-left-text me-1"></i>${esc(ack.note)}</div>` : '';
     const followUp = resolved
         ? `<button class="btn btn-sm btn-outline-secondary" data-ai-ack="open" data-ai-id="${esc(item.id)}" title="Reopen"><i class="bi bi-arrow-counterclockwise"></i></button>`
-        : `<button class="btn btn-sm btn-outline-success" data-ai-ack="checked" data-ai-id="${esc(item.id)}" title="${grp ? 'Mark all checked (looked at, fine)' : 'Mark checked (looked at, fine)'}"><i class="bi bi-check2"></i><span class="d-none d-md-inline ms-1">${grp ? 'Mark all checked' : 'Mark checked'}</span></button>
+        : `<button class="btn btn-sm btn-outline-secondary" data-ai-ack="checked" data-ai-id="${esc(item.id)}" title="${grp ? 'Mark all checked (looked at, fine)' : 'Mark checked (looked at, fine)'}"><i class="bi bi-check2"></i><span class="d-none d-md-inline ms-1">${grp ? 'Mark all checked' : 'Mark checked'}</span></button>
            <div class="btn-group btn-group-sm">
                <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" title="${grp ? 'Snooze all' : 'Snooze'}"><i class="bi bi-alarm"></i></button>
                <ul class="dropdown-menu dropdown-menu-end">
@@ -2546,9 +2546,9 @@ function setupChatPage() {
         const card = document.createElement('div');
         card.className = 'align-self-start w-100';
         card.innerHTML = `
-            <div class="card border-success">
-                <div class="card-header bg-success text-white py-1 small">
-                    <i class="bi bi-magic me-1"></i>Found ${transactions.length} transaction(s) — select which to import
+            <div class="card">
+                <div class="card-header py-1 small d-flex flex-wrap align-items-center gap-2">
+                    ${pfmTag(`${transactions.length} found`, 'good', '', 'bi-magic')}<span>Select the transactions to import</span>
                 </div>
                 <div class="card-body p-2">
                     <div class="table-responsive">
@@ -2557,7 +2557,7 @@ function setupChatPage() {
                             <tbody>${rows}</tbody>
                         </table>
                     </div>
-                    <button class="btn btn-success btn-sm chat-import-btn">
+                    <button type="button" class="btn btn-primary btn-sm chat-import-btn">
                         <i class="bi bi-check-lg me-1"></i>Import selected
                     </button>
                 </div>
@@ -2609,11 +2609,11 @@ function setupChatPage() {
             return;
         }
         sessionsList.innerHTML = sessions.map(s => `
-            <button class="list-group-item list-group-item-action d-flex align-items-center gap-2 py-2 px-3 ${s.id === sessionId ? 'active' : ''}"
-                    data-session-id="${esc(s.id)}" style="font-size:0.85rem;">
+            <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2 py-2 px-3 ${chatThreadRowClass(s.id === sessionId)}"
+                    data-session-id="${esc(s.id)}"${s.id === sessionId ? ' aria-current="true"' : ''} style="font-size:0.85rem;">
                 <span class="flex-grow-1 text-truncate" style="min-width:0;">
-                    <span class="d-block text-truncate">${esc(s.name)}</span>
-                    <span class="text-muted d-block" style="font-size:0.7rem;">${Fmt.date(s.last_message_at) || ''}</span>
+                    <span class="d-block text-truncate pfm-thread-name">${esc(s.name)}</span>
+                    <span class="d-block pfm-thread-date">${Fmt.date(s.last_message_at) || ''}</span>
                 </span>
                 <span class="badge rounded-pill pfm-chip" style="font-size:0.7rem;">${s.message_count || 0}</span>
                 <i class="bi bi-pencil chat-rename-session flex-shrink-0" title="Rename thread" style="cursor:pointer;opacity:0.6;font-size:0.8rem;"></i>
@@ -2735,6 +2735,12 @@ function setupChatPage() {
     }
 
     // The web search switch: shown only when the server offers it.
+    // The switch says "On" or "Off" in words, not by its knob position alone.
+    function showWebSearchState() {
+        const st = document.getElementById('chatWebSearchState');
+        if (st && webSearchEl) st.textContent = webSearchStateLabel(webSearchEl.checked);
+    }
+
     function webSearchOn() {
         return !!(webSearchWrap && webSearchEl && webSearchWrap.style.display !== 'none' && webSearchEl.checked);
     }
@@ -2891,6 +2897,7 @@ function setupChatPage() {
                 let on = false;
                 try { on = localStorage.getItem(CHAT_WEB_KEY) === '1'; } catch (e) { /* no storage */ }
                 if (webSearchEl) webSearchEl.checked = on;
+                showWebSearchState();
             }
             const tiers = data.tiers || [];
             if (!tiers.length) return;
@@ -2917,6 +2924,7 @@ function setupChatPage() {
     if (newBtn) newBtn.addEventListener('click', () => { hideThreadsPanel(); doNewChat(); });
     if (newBtnMob) newBtnMob.addEventListener('click', doNewChat);
     if (webSearchEl) webSearchEl.addEventListener('change', () => {
+        showWebSearchState();
         try { localStorage.setItem(CHAT_WEB_KEY, webSearchEl.checked ? '1' : '0'); } catch (e) { /* no storage */ }
     });
     if (modelSelect) modelSelect.addEventListener('change', () => {
@@ -6925,6 +6933,20 @@ function renderResearchReport(report) {
 }
 
 // Open the research modal for a symbol, load cached report + targets
+// The web-search switch's state as a word. Pure.
+function webSearchStateLabel(on) {
+    return on ? 'On' : 'Off';
+}
+window.webSearchStateLabel = webSearchStateLabel;
+
+// Chat thread list: the open thread is a selected row (the primary subtle
+// tint and weight 600, like the current sidebar page), never Bootstrap's
+// saturated list-group "active". Pure.
+function chatThreadRowClass(selected) {
+    return selected ? 'pfm-row-selected' : '';
+}
+window.chatThreadRowClass = chatThreadRowClass;
+
 window.openResearchModal = async function(symbol, name) {
     _researchSymbol = symbol;
     const symEl = document.getElementById('researchModalSymbol');
@@ -8661,14 +8683,14 @@ function setSpendingPeriodDays(days) {
 window.getSpendingPeriodDays = getSpendingPeriodDays;
 window.setSpendingPeriodDays = setSpendingPeriodDays;
 
-// Updates the three summary cards' label text to reflect the selected
-// period (e.g. "Spent (90d)") — kept as a plain day count for every
-// option, no special-casing 365 to "1y", for consistency and simplicity.
+// Updates the three summary tiles' sublines to the selected period
+// ("last 90 days"): a plain day count for every option.
 function _updateSpSummaryLabels(days) {
     const el = id => document.getElementById(id);
-    if (el('spSpentLabel')) el('spSpentLabel').textContent = `Spent (${days}d)`;
-    if (el('spIncomeLabel')) el('spIncomeLabel').textContent = `Income (${days}d)`;
-    if (el('spTransferredLabel')) el('spTransferredLabel').textContent = `Moved to other accounts (${days}d)`;
+    // The period goes in each tile's subline; the uppercase label stays short.
+    ['spSpentSub', 'spIncomeSub', 'spTransferredSub'].forEach(id => {
+        if (el(id)) el(id).textContent = `last ${days} days`;
+    });
 }
 
 async function loadSpendingPage() {
@@ -11098,6 +11120,49 @@ function _bgVarianceCell(varianceEur, favourable) {
 }
 
 /**
+ * A budget KPI tile's variance as words, a figure and a tone. Variance is
+ * signed so positive is good (under plan on a cost, more net cash than
+ * planned). `kind` 'spending' reads "under plan" / "over plan"; 'net' reads
+ * "better than plan" / "worse than plan". The tone goes on the tile
+ * (data-tone), never on a span inside it. Pure.
+ */
+function budgetVarianceTile(varianceEur, kind) {
+    const amount = Number(varianceEur) || 0;
+    const sign = amount > 0 ? '+' : (amount < 0 ? '−' : '');
+    const words = kind === 'net'
+        ? (amount > 0 ? 'better than plan' : amount < 0 ? 'worse than plan' : 'as planned')
+        : (amount > 0 ? 'under plan' : amount < 0 ? 'over plan' : 'on plan');
+    return {
+        value: sign + Fmt.money(Math.abs(amount), 'EUR', 0),
+        words,
+        tone: amount > 0 ? 'pos' : (amount < 0 ? 'neg' : ''),
+    };
+}
+window.budgetVarianceTile = budgetVarianceTile;
+
+/**
+ * The Net cash flow tile: the actual figure as the value, then the plan and
+ * the difference in words ("Plan +€1,000 · €200 worse than plan"). The value
+ * stays neutral: a negative cash flow is not a loss when it went into
+ * contributions or principal (see the tile's tooltip). Pure; returns HTML
+ * with amounts wrapped for the privacy blur.
+ */
+function budgetNetTileHtml(net) {
+    const n = net || {};
+    const signed = v => {
+        const x = Number(v) || 0;
+        return (x > 0 ? '+' : x < 0 ? '−' : '') + Fmt.money(Math.abs(x), 'EUR', 0);
+    };
+    const v = budgetVarianceTile(n.variance_eur, 'net');
+    const diff = v.tone ? `${Fmt.amt(esc(Fmt.money(Math.abs(Number(n.variance_eur) || 0), 'EUR', 0)))} ${v.words}` : v.words;
+    return {
+        value: Fmt.amt(esc(signed(n.actual_total))),
+        sub: `Plan ${Fmt.amt(esc(signed(n.planned_total)))} · ${diff}`,
+    };
+}
+window.budgetNetTileHtml = budgetNetTileHtml;
+
+/**
  * Progress bar for a budget line: neutral up to plan, coloured only past it.
  * The label goes in the title and aria-label so the meaning is not colour alone.
  */
@@ -11250,15 +11315,27 @@ function _renderBgKpis() {
     const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
 
     _renderBgNetBreakdown();
-    setText('bgKpiPlannedLabel', `Planned spending (${suffix})`);
-    setText('bgKpiActualLabel', `Actual spending (${suffix})`);
     // Variance is measured against what is available (planned plus anything
     // carried over), so the planned tile shows the same figure.
     const plan = spending ? (spending.available_total != null ? spending.available_total : spending.planned_total) : null;
-    set('bgKpiPlanned', spending ? _bgEur(plan) + (spending.available_total != null && Math.abs(spending.available_total - spending.planned_total) >= 0.005 ? ' <span class="small text-muted fw-normal" title="Planned plus what yearly funds and carry-over lines bring in">incl. carry</span>' : '') : '—');
+    const carry = spending && spending.available_total != null && Math.abs(spending.available_total - spending.planned_total) >= 0.005;
+    set('bgKpiPlanned', spending ? _bgEur(plan) : '—');
+    setText('bgKpiPlannedSub', carry ? `${suffix}, incl. yearly funds and carry-over` : suffix);
     set('bgKpiActual', spending ? _bgEur(spending.actual_total) : '—');
-    set('bgKpiVariance', spending ? _bgVarianceCell(spending.variance_eur, spending.favourable) : '—');
-    set('bgKpiNet', `<span class="text-nowrap">${_bgEur(variance.net.planned_total)}</span> → <span class="text-nowrap">${_bgEur(variance.net.actual_total)}</span> ${_bgVarianceCell(variance.net.variance_eur, variance.net.favourable)}`);
+    setText('bgKpiActualSub', suffix);
+    // Variance: the sign and the words carry the meaning; the tile's tone
+    // colours the value (no coloured span inside a KPI tile).
+    const varTile = spending ? budgetVarianceTile(spending.variance_eur, 'spending') : null;
+    set('bgKpiVariance', varTile ? Fmt.amt(esc(varTile.value)) : '—');
+    setText('bgKpiVarianceSub', varTile ? varTile.words : '');
+    const varCard = document.getElementById('bgKpiVarianceCard');
+    if (varCard) {
+        if (varTile && varTile.tone) varCard.dataset.tone = varTile.tone;
+        else delete varCard.dataset.tone;
+    }
+    const netTile = budgetNetTileHtml(variance.net);
+    set('bgKpiNet', netTile.value);
+    set('bgKpiNetSub', netTile.sub);
 }
 
 function _renderBgNetBreakdown() {
@@ -13701,7 +13778,7 @@ function _renderBgFcChart(fc) {
     canvas.style.display = '';
     if (note) note.textContent = known.length < points.length ? 'Months without a balance are left as gaps: they are not available, not zero.' : '';
     const good = cssVar('--viz-1');
-    const bad = cssVar('--viz-bad', '#dc2626');
+    const bad = cssVar('--viz-bad', '#b02a37');
     try {
         _bgFcChartInstance = new Chart(canvas, {
             type: 'line',
@@ -14057,9 +14134,9 @@ window.loadDashboardBudget = loadDashboardBudget;
 
 const NW_HIST_PARTS = [
     { key: 'investments_eur', label: 'Investments', color: '--viz-1' },
-    { key: 'cash_eur', label: 'Cash', color: '--viz-3' },
+    { key: 'cash_eur', label: 'Cash', color: '--viz-neutral' },
     { key: 'property_eur', label: 'Property', color: '--viz-4' },
-    { key: 'other_assets_eur', label: 'Other assets', color: '--viz-neutral' },
+    { key: 'other_assets_eur', label: 'Other assets', color: '--viz-other' },
     { key: 'liabilities_eur', label: 'Liabilities', color: '--viz-bad', negative: true },
 ];
 

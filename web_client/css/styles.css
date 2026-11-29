@@ -1871,3 +1871,38 @@ body.pfm-cmdk-open { overflow: hidden; }
     #nwBalanceSheetTable .pfm-m-c2 { text-align: right; }
     #nwBalanceSheetTable .pfm-m-c3 .btn { margin: 0; }
 }
+
+/* ==========================================================================
+   UX round 5, tiles + Assets + colour rules (2026-11-29).
+   ========================================================================== */
+
+/* Assets table: name first with the ticker/ISIN under it, so the table fits
+   a 1440px screen without sideways scroll. The name wraps inside a bounded
+   column; figures never wrap. */
+#assetsTable .pfm-asset-cell { min-width: 12rem; max-width: 22rem; }
+#assetsTable td { vertical-align: middle; }
+/* The row menu: one compact button, a 28px square target. */
+.pfm-row-menu .btn { min-width: 1.75rem; min-height: 1.75rem; padding: .1rem .4rem; line-height: 1; }
+
+/* Loan pair (Loans page, "Paid each year"): principal is the loan's own
+   series (slot 1, like the balance line); interest is a cost that buys
+   nothing, so it takes the neutral fill, not the Stock orange. */
+:root, [data-bs-theme] {
+    --viz-principal: var(--viz-1);
+    --viz-interest: var(--viz-neutral);
+}
+
+/* Selected row in a list (the open chat thread): the current-page tint of
+   the sidebar plus weight, never Bootstrap's saturated "active" fill. Text
+   stays body colour; the date is the muted colour (AA on the tint in both
+   themes). */
+.list-group-item.pfm-row-selected,
+.list-group-item-action.pfm-row-selected:hover,
+.list-group-item-action.pfm-row-selected:focus {
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-body-color);
+}
+.pfm-row-selected .pfm-thread-name { font-weight: 600; }
+.pfm-thread-date { font-size: .75rem; color: var(--bs-secondary-color); }
+/* The web-search switch's On / Off word. */
+#chatWebSearchState { min-width: 1.7em; display: inline-block; }

@@ -493,7 +493,7 @@ def test_loans_page_rate_history_whatif_and_detect_at_phone_width(page, server_u
         assert page.locator("#lmScheduleBody .badge").count() == 5
         assert page.locator("#lmHistoryLegend").is_visible()
         # borrowed card and the month-by-month list, open before the overflow check
-        assert "Borrowed" in page.locator("#lmCards").inner_text()
+        assert "Borrowed" in page.locator("#lmCards").text_content()
         page.evaluate("document.getElementById('lmMonthlyDetails').open = true")
         assert (
             page.locator("#lmMonthlyBody details[open] .badge", has_text="next").count()
