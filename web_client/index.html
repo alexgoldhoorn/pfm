@@ -3,7 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0d6efd">
+    <!-- Browser/OS bar colour: the neutral top bar (applyTheme() keeps both in
+         step with the app's own theme setting). -->
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#16191d" media="(prefers-color-scheme: dark)">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="PFM">
@@ -1454,8 +1457,8 @@
                         <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <span><i class="bi bi-graph-up me-2 text-primary"></i>Net Worth Over Time</span>
                             <div class="d-flex gap-3 align-items-center" style="font-size:0.8rem;">
-                                <span><svg width="18" height="3"><line x1="0" y1="1.5" x2="18" y2="1.5" stroke="#2563eb" stroke-width="2.5"/></svg> Value</span>
-                                <span><svg width="18" height="3"><line x1="0" y1="1.5" x2="18" y2="1.5" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4 3"/></svg> Invested</span>
+                                <span><svg width="18" height="3" aria-hidden="true"><line x1="0" y1="1.5" x2="18" y2="1.5" style="stroke:var(--viz-1)" stroke-width="2.5"/></svg> Value</span>
+                                <span><svg width="18" height="3" aria-hidden="true"><line x1="0" y1="1.5" x2="18" y2="1.5" style="stroke:var(--viz-cost)" stroke-width="2" stroke-dasharray="5 4"/></svg> Invested</span>
                                 <button class="btn btn-sm btn-outline-secondary" id="anBackfillBtn" title="Reconstruct daily history from your transactions + historical prices (back to your first transaction)">
                                     <i class="bi bi-clock-history me-1"></i>Backfill history (since first trade)
                                 </button>
@@ -2666,7 +2669,7 @@
                             <div class="card mb-3">
                                 <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
                                     <span><i class="bi bi-house me-2 text-danger"></i>Mortgage</span>
-                                    <span class="badge bg-success" id="fcMortgagePayoffBadge" style="display:none;"></span>
+                                    <span class="badge pfm-chip pfm-tag pfm-chip-good" id="fcMortgagePayoffBadge" style="display:none;"></span>
                                 </div>
                                 <div class="card-body">
                                     <div class="mb-3">
@@ -2749,9 +2752,9 @@
                                 <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
                                     <span><i class="bi bi-bar-chart-line me-2"></i>Net Worth Projection</span>
                                     <div class="d-flex gap-3 align-items-center" style="font-size:0.8rem;">
-                                        <span><svg width="18" height="3"><line x1="0" y1="1.5" x2="18" y2="1.5" stroke="#2563eb" stroke-width="2.5"/></svg> Net Worth</span>
-                                        <span><svg width="18" height="3"><line x1="0" y1="1.5" x2="18" y2="1.5" stroke="#f43f5e" stroke-width="2" stroke-dasharray="4 3"/></svg> Mortgage</span>
-                                        <span><svg width="18" height="10"><rect x="0" y="0" width="18" height="10" fill="#93c5fd" fill-opacity="0.4"/></svg> Confidence Band</span>
+                                        <span><svg width="18" height="3" aria-hidden="true"><line x1="0" y1="1.5" x2="18" y2="1.5" style="stroke:var(--viz-1)" stroke-width="2.5"/></svg> Net Worth</span>
+                                        <span><svg width="18" height="3" aria-hidden="true"><line x1="0" y1="1.5" x2="18" y2="1.5" style="stroke:var(--viz-8)" stroke-width="2" stroke-dasharray="5 5"/></svg> Mortgage</span>
+                                        <span><svg width="18" height="10" aria-hidden="true"><rect x="0" y="0" width="18" height="10" style="fill:var(--viz-1)" fill-opacity="0.22"/><line x1="0" y1="0.5" x2="18" y2="0.5" style="stroke:var(--viz-1)" stroke-opacity="0.5" stroke-dasharray="4 3"/><line x1="0" y1="9.5" x2="18" y2="9.5" style="stroke:var(--viz-1)" stroke-opacity="0.5" stroke-dasharray="4 3"/></svg> Confidence Band</span>
                                         <span id="fcCompareLegend" class="d-none"><svg width="18" height="3"><line x1="0" y1="1.5" x2="18" y2="1.5" style="stroke:var(--viz-6)" stroke-width="2" stroke-dasharray="6 3"/></svg> Compared scenarios</span>
                                     </div>
                                 </div>

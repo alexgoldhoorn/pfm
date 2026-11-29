@@ -2190,9 +2190,23 @@ function applyTheme() {
         t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
     }
     document.documentElement.setAttribute('data-bs-theme', t);
+    // The browser/OS bar follows the app's theme, not only the OS setting:
+    // the neutral top bar colour (white, or the dark sidebar grey).
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
+        m.setAttribute('content', t === 'dark' ? '#16191d' : '#ffffff');
+    });
     // Charts created after a theme switch pick up matching axis colours.
     if (document.body) applyChartJsDefaults();
 }
+// Scroll behaviour for scrollIntoView/scrollTo: 'smooth', or 'auto' when the
+// visitor asked the OS for reduced motion.
+function pfmScrollBehavior() {
+    const reduce = typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return reduce ? 'auto' : 'smooth';
+}
+window.pfmScrollBehavior = pfmScrollBehavior;
+
 function applyPrivacy() {
     if (document.body) document.body.classList.toggle('pfm-privacy', !!window.PREFS.privacy);
 }

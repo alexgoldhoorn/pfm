@@ -73,10 +73,10 @@ function setupWatchlistPage() {
 // Status → label and colours. Mirrors services/goals.py: achieved beats
 // everything, overdue is an unmet goal whose date has passed.
 const GOAL_STATUS = {
-    achieved:  { label: 'Achieved',  badge: 'bg-success', bar: 'bg-success', icon: 'bi-trophy' },
-    on_track:  { label: 'On track',  badge: 'bg-success', bar: 'bg-success', icon: 'bi-check-lg' },
-    off_track: { label: 'Off track', badge: 'bg-danger',  bar: 'bg-warning', icon: 'bi-x-lg' },
-    overdue:   { label: 'Overdue',   badge: 'bg-danger',  bar: 'bg-danger',  icon: 'bi-clock-history' },
+    achieved:  { label: 'Achieved',  badge: 'pfm-chip pfm-tag pfm-chip-good', bar: 'bg-success', icon: 'bi-trophy' },
+    on_track:  { label: 'On track',  badge: 'pfm-chip pfm-tag pfm-chip-good', bar: 'bg-success', icon: 'bi-check-lg' },
+    off_track: { label: 'Off track', badge: 'pfm-chip pfm-tag pfm-chip-bad',  bar: 'bg-warning', icon: 'bi-x-lg' },
+    overdue:   { label: 'Overdue',   badge: 'pfm-chip pfm-tag pfm-chip-bad',  bar: 'bg-danger',  icon: 'bi-clock-history' },
 };
 
 // Pure: the status entry for a goal row (older rows only carry on_track).
@@ -857,9 +857,17 @@ function thisWeekModel(report) {
 window.thisWeekModel = thisWeekModel;
 
 const ACTIONITEMS_CATEGORY_LABELS = ACTIONITEM_CATEGORY_NAMES;
+// Severity tags: quiet chips (red, amber, neutral) with the word; see the
+// chip rule in docs/features/web-client.md.
 const ACTIONITEMS_SEVERITY_BADGE = {
-    high: 'text-bg-danger', medium: 'text-bg-warning', low: 'text-bg-secondary',
+    high: 'pfm-chip pfm-tag pfm-chip-bad', medium: 'pfm-chip pfm-tag pfm-chip-warn', low: 'pfm-chip pfm-tag',
 };
+// "high" → "High" for a severity tag; an unknown value is shown as sent.
+function actionItemSeverityLabel(sev) {
+    const map = { high: 'High', medium: 'Medium', low: 'Low' };
+    return map[sev] || String(sev || '');
+}
+window.actionItemSeverityLabel = actionItemSeverityLabel;
 
 // "3 open · 1 checked · 2 snoozed" for the filter bar and the dashboard.
 function actionItemsSummaryText(items) {
@@ -921,7 +929,7 @@ async function loadDashboardActionItems() {
 
         const PREVIEW_N = 6;
         const preview = items.slice(0, PREVIEW_N).map(i =>
-            `<li class="mb-1"><span class="badge ${ACTIONITEMS_SEVERITY_BADGE[i.severity] || 'text-bg-secondary'} me-2">${esc(i.severity)}</span>${esc(i.title)}</li>`
+            `<li class="mb-1"><span class="badge ${ACTIONITEMS_SEVERITY_BADGE[i.severity] || 'pfm-chip pfm-tag'} me-2">${esc(actionItemSeverityLabel(i.severity))}</span>${esc(i.title)}</li>`
         ).join('');
         const moreItems = total - actionItemCount(items.slice(0, PREVIEW_N));
         const more = moreItems > 0
@@ -968,9 +976,9 @@ function renderDashThisWeek(report) {
     if (window.initTooltips) window.initTooltips();
     area.innerHTML = '<ul class="list-unstyled mb-0">' + m.rows.map(r => `
         <li class="d-flex flex-wrap align-items-start gap-2 py-1 border-bottom">
-            <span class="badge ${ACTIONITEMS_SEVERITY_BADGE[r.severity] || 'text-bg-secondary'}">${esc(r.severity)}</span>
+            <span class="badge ${ACTIONITEMS_SEVERITY_BADGE[r.severity] || 'pfm-chip pfm-tag'}">${esc(actionItemSeverityLabel(r.severity))}</span>
             <div class="flex-grow-1" style="min-width:0;">
-                <div class="fw-semibold text-break">${serverTextHtml(r.title)}${r.count ? ` <span class="badge rounded-pill text-bg-primary">${esc(r.count)}</span>` : ''}</div>
+                <div class="fw-semibold text-break">${serverTextHtml(r.title)}${r.count ? ` <span class="badge rounded-pill pfm-chip">${esc(r.count)}</span>` : ''}</div>
                 ${r.detail ? `<div class="small text-muted text-break">${serverTextHtml(r.detail)}</div>` : ''}
             </div>
             ${r.page ? `<a href="#" class="small text-nowrap" data-page="${esc(r.page)}">Open <i class="bi bi-arrow-right"></i></a>` : ''}
@@ -1083,7 +1091,7 @@ function _aiRowHtml(item, isChild, grp) {
                </ul>
            </div>`;
     const countBadge = grp
-        ? `<span class="badge rounded-pill text-bg-primary ms-1" title="${grp.count} items folded into this entry">${esc(grp.count)}</span>` : '';
+        ? `<span class="badge rounded-pill pfm-chip ms-1" title="${grp.count} items folded into this entry">${esc(grp.count)}</span>` : '';
     const toggle = grp
         ? `<button class="btn btn-sm btn-outline-secondary" data-ai-toggle="${esc(item.id)}" aria-expanded="${grp.open ? 'true' : 'false'}" title="${grp.open ? 'Hide the items' : 'Show the items'}"><i class="bi ${grp.open ? 'bi-chevron-up' : 'bi-chevron-down'}"></i><span class="ms-1">${grp.open ? 'Hide' : 'Show ' + esc(grp.count)}</span></button>` : '';
     const link = item.link_page
@@ -1092,7 +1100,7 @@ function _aiRowHtml(item, isChild, grp) {
     const inner = `
         <div class="${isChild ? 'py-2 border-bottom ' : 'card-body py-2 '}d-flex flex-wrap justify-content-between align-items-start gap-2">
             <div class="flex-grow-1" style="min-width:0;">
-                <span class="badge ${ACTIONITEMS_SEVERITY_BADGE[item.severity] || 'text-bg-secondary'} me-2">${esc(item.severity)}</span>
+                <span class="badge ${ACTIONITEMS_SEVERITY_BADGE[item.severity] || 'pfm-chip pfm-tag'} me-2">${esc(actionItemSeverityLabel(item.severity))}</span>
                 <span class="text-muted small">${esc(ACTIONITEMS_CATEGORY_LABELS[item.category] || item.category)}</span>${countBadge}${statusHtml}
                 <div class="fw-semibold text-break">${serverTextHtml(item.title)}</div>
                 <div class="small text-muted text-break">${serverTextHtml(item.detail)}</div>
@@ -4490,11 +4498,11 @@ function runProjectionFromParams(p) {
 window.runProjectionFromParams = runProjectionFromParams;
 
 const WEALTH_TRACKING_STATUS = {
-    on_track:    { label: 'On track',          cls: 'bg-success' },
-    ahead:       { label: 'Ahead of plan',     cls: 'bg-primary' },
-    behind:      { label: 'Behind plan',       cls: 'bg-warning text-dark' },
-    too_early:   { label: 'Too early to tell', cls: 'bg-secondary' },
-    no_baseline: { label: 'No baseline',       cls: 'bg-secondary' },
+    on_track:    { label: 'On track',          cls: 'pfm-chip pfm-tag pfm-chip-good' },
+    ahead:       { label: 'Ahead of plan',     cls: 'pfm-chip pfm-tag pfm-chip-good' },
+    behind:      { label: 'Behind plan',       cls: 'pfm-chip pfm-tag pfm-chip-warn' },
+    too_early:   { label: 'Too early to tell', cls: 'pfm-chip pfm-tag' },
+    no_baseline: { label: 'No baseline',       cls: 'pfm-chip pfm-tag' },
 };
 
 function wealthTrackingBadgeHtml(status) {
@@ -5007,10 +5015,11 @@ function setupForecastPage() {
         if (proj.mortgagePaidOffYear !== null) {
             mortgagePayoffBadge.textContent = `Paid off year ${proj.mortgagePaidOffYear}`;
             mortgagePayoffBadge.style.display = '';
+            mortgagePayoffBadge.className = 'badge pfm-chip pfm-tag pfm-chip-good';
         } else if (mortPrincipal > 0) {
             mortgagePayoffBadge.textContent = 'Not paid off in period';
             mortgagePayoffBadge.style.display = '';
-            mortgagePayoffBadge.className = 'badge bg-warning text-dark';
+            mortgagePayoffBadge.className = 'badge pfm-chip pfm-tag pfm-chip-warn';
         } else {
             mortgagePayoffBadge.style.display = 'none';
         }
@@ -5155,12 +5164,13 @@ function setupForecastPage() {
             const sum = sc.summary || {};
             const tr = sc.tracking || {};
             return `
-            <div class="d-flex align-items-start gap-2 py-2 border-bottom ${active ? 'fc-scn-active' : ''}" data-id="${sc.id}">
+            <div class="d-flex align-items-start gap-2 py-2 border-bottom ${active ? 'fc-scn-active' : ''}" data-id="${sc.id}"${active ? ' aria-current="true"' : ''}>
                 <input type="checkbox" class="form-check-input mt-1 flex-shrink-0" data-action="compare" ${_fcCompare.has(sc.id) ? 'checked' : ''} title="Overlay this scenario's expected path on the chart" aria-label="Compare ${esc(sc.name)}">
                 <div class="flex-grow-1" style="min-width:0;">
                     <div class="d-flex align-items-center gap-1 flex-wrap">
                         <a href="#" class="fw-semibold text-truncate text-decoration-none" data-action="load" title="Load this scenario into the inputs">${esc(sc.name)}</a>
                         ${sc.is_primary ? '<i class="bi bi-star-fill text-warning" title="Primary: shown on the Dashboard and watched by Action Items"></i>' : ''}
+                        ${active ? '<span class="badge pfm-chip pfm-tag" title="These are the inputs on the left">Loaded</span>' : ''}
                         ${wealthTrackingBadgeHtml(tr.status)}
                     </div>
                     <div class="text-muted">Expected in ${esc(String(sum.horizon_years || sc.params.years))}y: ${Fmt.amt(esc(fmtEurWhole(sum.final_net_worth_eur)))} · saved ${esc(sc.baseline_date ? Fmt.date(sc.baseline_date) : '—')}</div>
@@ -5965,13 +5975,27 @@ function _scPointCell(point) {
 }
 
 // One <tr> of the all-entries table.
+// Research verdict tag: BUY green, SELL red, HOLD and anything else neutral,
+// always with the word ("Buy", "Hold", "Sell").
+function researchVerdictChip(rec) {
+    const r = String(rec || '').toUpperCase();
+    return r === 'BUY' ? 'pfm-chip pfm-tag pfm-chip-good'
+        : r === 'SELL' ? 'pfm-chip pfm-tag pfm-chip-bad' : 'pfm-chip pfm-tag';
+}
+window.researchVerdictChip = researchVerdictChip;
+function researchVerdictLabel(rec) {
+    const r = String(rec || '').trim();
+    return r ? r.charAt(0).toUpperCase() + r.slice(1).toLowerCase() : '—';
+}
+window.researchVerdictLabel = researchVerdictLabel;
+
 function scorecardRowHtml(entry) {
     const e = entry || {};
     const cur = e.currency || '';
     const money = v => (v == null ? '—' : esc(cur ? Fmt.money(v, cur, 2) : Fmt.num(v, 2, 2)));
     const implied = _scSigned(e.implied_return_pct);
     const rec = e.recommendation;
-    const recCls = rec === 'BUY' ? 'bg-success' : rec === 'SELL' ? 'bg-danger' : 'bg-secondary';
+    const recCls = researchVerdictChip(rec);
     const now = e.now
         ? `<span class="${_scRetCls(e.now.realised_return_pct)}">${esc(_scSigned(e.now.realised_return_pct) || 'n/a')}</span>`
         : '<span class="text-muted">—</span>';
@@ -5979,7 +6003,7 @@ function scorecardRowHtml(entry) {
         <td class="ps-3"><strong>${esc(e.symbol || '')}</strong></td>
         <td class="text-nowrap">${esc(e.date ? Fmt.date(e.date) : '')}</td>
         <td><span class="badge bg-secondary">${esc(e.source || '')}</span></td>
-        <td>${rec ? `<span class="badge ${recCls}">${esc(rec)}</span>` : '<span class="text-muted">—</span>'}</td>
+        <td>${rec ? `<span class="badge ${recCls}">${esc(researchVerdictLabel(rec))}</span>` : '<span class="text-muted">—</span>'}</td>
         <td>${e.confidence ? esc(e.confidence) : '<span class="text-muted">—</span>'}</td>
         <td class="text-end text-nowrap">${money(e.fair_value)} vs ${money(e.price_at_report)}${implied ? `<div class="small ${_scRetCls(e.implied_return_pct)}">${esc(implied)} implied</div>` : ''}</td>
         <td>${_scPointCell(e.at_horizon)}</td>
@@ -6744,7 +6768,7 @@ function renderResearchReport(report) {
     }
 
     const rec = (report.recommendation || '').toUpperCase();
-    const recClass = { BUY: 'bg-success', HOLD: 'bg-secondary', SELL: 'bg-danger' }[rec] || 'bg-secondary';
+    const recClass = researchVerdictChip(rec);
 
     const fmtNum = (v) => (v === undefined || v === null || v === '') ? '—'
         : parseFloat(v).toLocaleString(Fmt.loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -6761,7 +6785,7 @@ function renderResearchReport(report) {
 
     body.innerHTML = `
         <div class="d-flex align-items-center gap-3 mb-3 flex-wrap">
-            <span class="badge ${recClass} fs-6">${rec || '—'}</span>
+            <span class="badge ${recClass} fs-6">${esc(researchVerdictLabel(rec))}</span>
             ${confidence !== undefined && confidence !== null ? `<span class="small text-muted">Confidence: <strong>${typeof confidence === 'number' && confidence <= 1 ? Math.round(confidence * 100) + '%' : confidence}</strong></span>` : ''}
         </div>
         <div class="row g-2 mb-3">
@@ -7730,10 +7754,10 @@ function setupResearchPage() {
             const r = await window.apiClient.generateResearchReport(R.symbol);
             R.llm = r;
             const sources = (r.sources || []).map(s => `<li><a href="${s.url}" target="_blank" rel="noopener">${s.title || s.url}</a> <span class="text-muted small">${s.publisher || ''}</span></li>`).join('');
-            const recCls = r.recommendation === 'BUY' ? 'success' : r.recommendation === 'SELL' ? 'danger' : 'secondary';
+            const recCls = researchVerdictChip(r.recommendation);
             $('rvLlmBody').innerHTML = `
                 <div class="d-flex gap-2 align-items-center mb-2">
-                    <span class="badge bg-${recCls}">${r.recommendation || '—'}</span>
+                    <span class="badge ${recCls}">${esc(researchVerdictLabel(r.recommendation))}</span>
                     <span class="text-muted small">confidence: ${r.confidence || '—'}</span>
                     ${r.fair_value != null ? `<span class="ms-auto">LLM fair value: <strong>${money(r.fair_value, R.currency)}</strong> <button class="btn btn-sm btn-outline-secondary ms-1" id="rvPullFair">Use ↓</button></span>` : ''}
                 </div>
@@ -11182,8 +11206,8 @@ function _renderBgVariance() {
                 <td>
                     <div>${esc(_bgLabel(line.label))}
                         ${line.tier ? tierBadgeHtml(line.tier) : ''}
-                        ${line.period === 'yearly' ? ` <span class="badge pfm-chip pfm-tag" title="${escapeForAttr((window.METRIC_HELP || {}).budgetYearly || '')}">yearly</span>` : ''}
-                        ${line.rollover && line.period !== 'yearly' ? ` <span class="badge pfm-chip pfm-tag" title="${escapeForAttr((window.METRIC_HELP || {}).budgetRollover || '')}">carry over</span>` : ''}
+                        ${line.period === 'yearly' ? ` <span class="badge pfm-chip pfm-tag" title="${escapeForAttr((window.METRIC_HELP || {}).budgetYearly || '')}">Yearly</span>` : ''}
+                        ${line.rollover && line.period !== 'yearly' ? ` <span class="badge pfm-chip pfm-tag" title="${escapeForAttr((window.METRIC_HELP || {}).budgetRollover || '')}">Carry over</span>` : ''}
                     </div>
                     ${line.notes ? `<div class="text-muted small">${esc(line.notes)}</div>` : ''}
                     ${line.link_label ? `<div class="text-muted small">against ${_bgEur(line.link_amount_eur)} outstanding on ${esc(line.link_label)}${line.link_principal_eur !== undefined && line.link_principal_eur !== null ? ` (this month: ${_bgEur(line.link_principal_eur)} principal, ${_bgEur(line.link_interest_eur)} interest)` : ''}</div>` : ''}
@@ -11211,7 +11235,7 @@ function _renderBgVariance() {
         // adds up — the whole point of showing them.
         const unbudgeted = section.unbudgeted.map(item => `
             <tr class="table-warning-subtle">
-                <td class="text-muted"><i class="bi bi-exclamation-circle me-1"></i>${esc(_bgLabel(item.label))} ${item.tier ? tierBadgeHtml(item.tier) : ''} <span class="badge pfm-chip pfm-tag">not budgeted</span></td>
+                <td class="text-muted"><i class="bi bi-exclamation-circle me-1"></i>${esc(_bgLabel(item.label))} ${item.tier ? tierBadgeHtml(item.tier) : ''} <span class="badge pfm-chip pfm-tag">Not budgeted</span></td>
                 <td class="text-end text-muted">—</td>
                 <td class="text-end">${_bgEur(item.actual_total)}</td>
                 <td class="text-end text-muted">—</td>
@@ -12782,7 +12806,7 @@ function uncategorizedQueueModel(queue) {
             index: i,
             merchant: g.merchant,
             direction: g.direction,
-            directionLabel: g.direction === 'in' || g.direction === 'income' || g.direction === 'credit' ? 'money in' : 'money out',
+            directionLabel: g.direction === 'in' || g.direction === 'income' || g.direction === 'credit' ? 'Money in' : 'Money out',
             count: g.count,
             total: ccMoney(g.total_eur),
             range: g.first_date === g.last_date ? Fmt.date(g.first_date) : `${Fmt.date(g.first_date)} to ${Fmt.date(g.last_date)}`,
@@ -12909,7 +12933,7 @@ window.spendingYearModel = spendingYearModel;
 // One-off flag helpers for the Transactions table.
 function spOneOffBadgeHtml(row) {
     return row && row.one_off
-        ? ' <span class="badge pfm-chip pfm-tag" title="One-off: counts in totals, left out of averages and baselines">one-off</span>'
+        ? ' <span class="badge pfm-chip pfm-tag" title="One-off: counts in totals, left out of averages and baselines">One-off</span>'
         : '';
 }
 function spOneOffButtonHtml(row) {

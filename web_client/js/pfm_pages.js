@@ -10,10 +10,6 @@
 let _dashHoldingsAll = [];
 let _dashTopHoldings = [];
 
-function _dashTypeBadge(t) {
-    return ({ stock: 'bg-primary', etf: 'bg-info', index: 'bg-success', crypto: 'bg-warning text-dark', bond: 'bg-secondary', p2p: 'bg-dark' }[t] || 'bg-secondary');
-}
-
 function renderDashTopPositions() {
     const cfg = window.PREFS.dashTopPositions || { n: 5, type: 'all', broker: 'all', sort: 'value' };
     const body = document.querySelector('#dashTopPositionsTable tbody');

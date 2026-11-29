@@ -20,7 +20,7 @@ const goal = (over) => ({
 test("goalStatusMeta maps every status and falls back to on_track", () => {
     assert.equal(win.goalStatusMeta(goal()).label, "On track");
     assert.equal(win.goalStatusMeta(goal({ status: "achieved" })).icon, "bi-trophy");
-    assert.equal(win.goalStatusMeta(goal({ status: "overdue" })).badge, "bg-danger");
+    assert.equal(win.goalStatusMeta(goal({ status: "overdue" })).badge, "pfm-chip pfm-tag pfm-chip-bad");
     assert.equal(win.goalStatusMeta(goal({ status: "off_track" })).bar, "bg-warning");
     // an older row without status: derived from on_track
     assert.equal(win.goalStatusMeta({ on_track: false }).key, "off_track");

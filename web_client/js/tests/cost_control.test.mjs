@@ -364,7 +364,7 @@ test("forecastBelowZeroText: only when the backend names a month", () => {
 
 test("spOneOffBadgeHtml / spOneOffButtonHtml reflect the flag", () => {
     assert.equal(w.spOneOffBadgeHtml({ one_off: false }), "");
-    assert.match(w.spOneOffBadgeHtml({ one_off: true }), /one-off/);
+    assert.match(w.spOneOffBadgeHtml({ one_off: true }), />One-off</);
     assert.match(w.spOneOffButtonHtml({ id: 7, one_off: true }), /data-id="7"[^>]*>|data-id="7"/);
     assert.match(w.spOneOffButtonHtml({ id: 7, one_off: true }), /bi-flag-fill/);
     assert.ok(!/bi-flag-fill/.test(w.spOneOffButtonHtml({ id: 7, one_off: false })));

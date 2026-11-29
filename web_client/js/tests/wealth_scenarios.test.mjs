@@ -52,8 +52,8 @@ test("signedEurWhole carries the sign outside the money format", () => {
 });
 
 test("tracking badge labels every status and falls back", () => {
-    assert.match(win.wealthTrackingBadgeHtml("on_track"), /bg-success.*On track/);
-    assert.match(win.wealthTrackingBadgeHtml("behind"), /bg-warning.*Behind plan/);
+    assert.match(win.wealthTrackingBadgeHtml("on_track"), /pfm-chip-good.*On track/);
+    assert.match(win.wealthTrackingBadgeHtml("behind"), /pfm-chip-warn.*Behind plan/);
     assert.match(win.wealthTrackingBadgeHtml("ahead"), /Ahead of plan/);
     assert.match(win.wealthTrackingBadgeHtml("too_early"), /Too early/);
     assert.match(win.wealthTrackingBadgeHtml(undefined), /No baseline/);

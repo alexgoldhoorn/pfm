@@ -1061,7 +1061,7 @@ window.editLoan = function (id) {
     document.getElementById('nwLoanId').value = String(loan.id);
     document.getElementById('nwLoanSubmit').textContent = 'Save loan';
     const form = document.getElementById('nwLoanForm');
-    if (form) form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (form) form.scrollIntoView({ behavior: pfmScrollBehavior(), block: 'center' });
 };
 
 window.confirmDeleteLoan = async function (id) {
@@ -4171,7 +4171,11 @@ async function loadWatchlist() {
             tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">Your watchlist is empty. Add a symbol above to start tracking it.</td></tr>';
             return;
         }
-        const typeBadge = t => ({ stock: 'bg-primary', etf: 'bg-info', index: 'bg-success', crypto: 'bg-warning text-dark', bond: 'bg-secondary', commodity: 'bg-dark' }[t] || 'bg-secondary');
+        // Asset type: its chart colour as a dot plus the word (the colour
+        // follows the entity), not a saturated badge with the raw code.
+        const typeTag = t => (t
+            ? `<span class="badge pfm-chip pfm-tag pfm-tier-tag"><span class="pfm-swatch" style="background:${vizTypeColor(t)};" aria-hidden="true"></span>${esc(vizTypeLabel(t))}</span>`
+            : '—');
         const renderWatchRow = (w) => {
             const price = w.current_price != null ? parseFloat(w.current_price) : null;
             const buyBelow = w.buy_below != null ? parseFloat(w.buy_below) : null;
@@ -4181,13 +4185,13 @@ async function loadWatchlist() {
                 ? `<span class="${inZone ? 'text-success fw-semibold' : ''}">${(dist >= 0 ? '+' : '') + dist.toFixed(1)}%</span>`
                 : '—';
             const symCell = inZone
-                ? `<strong>${esc(w.symbol)}</strong> <span class="badge bg-success">BUY ZONE</span> ${assetLinks(w.symbol)}`
+                ? `<strong>${esc(w.symbol)}</strong> <span class="badge pfm-chip pfm-tag pfm-chip-good">Buy zone</span> ${assetLinks(w.symbol)}`
                 : `<strong>${esc(w.symbol)}</strong> ${assetLinks(w.symbol)}`;
             return `
                 <tr class="${inZone ? 'table-success' : ''}">
                     <td class="ps-3">${symCell}</td>
                     <td>${esc(w.name || '')}</td>
-                    <td><span class="badge ${typeBadge(w.asset_type)}">${(w.asset_type || '').toUpperCase() || '—'}</span></td>
+                    <td>${typeTag(w.asset_type)}</td>
                     <td class="text-end">${price != null ? price.toLocaleString(Fmt.loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}</td>
                     <td class="text-end">${buyBelow != null ? buyBelow.toLocaleString(Fmt.loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}</td>
                     <td class="text-end">${distCell}</td>

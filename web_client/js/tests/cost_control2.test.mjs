@@ -168,8 +168,8 @@ test("uncategorizedQueueModel: groups with ids, range, direction and the unliste
     assert.equal(m.empty, false);
     assert.equal(m.groups.length, 2);
     assert.deepEqual(m.groups[0].ids, [1, 2, 3, 4]);
-    assert.equal(m.groups[0].directionLabel, "money out");
-    assert.equal(m.groups[1].directionLabel, "money in");
+    assert.equal(m.groups[0].directionLabel, "Money out");
+    assert.equal(m.groups[1].directionLabel, "Money in");
     assert.equal(m.groups[1].pattern, "");
     assert.equal(m.hidden, 4);
     assert.match(m.summary, /12.5%/);

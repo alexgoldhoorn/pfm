@@ -1,44 +1,22 @@
 /* Custom styles for Portfolio Management Web Client */
 
-/* Section: CSS Variables */
+/* Section: CSS Variables. The shell grey and the ink for table headers and
+   form labels; every other colour is a Bootstrap variable or a --pfm-* /
+   --viz-* token below. */
 :root {
-    --primary-color: #0d6efd;   /* Bootstrap primary blue */
-    --success-color: #198754;   /* Bootstrap success green */
-    --info-color: #0dcaf0;      /* Bootstrap info cyan */
-    --warning-color: #ffc107;   /* Bootstrap warning yellow */
-    --danger-color: #dc3545;    /* Bootstrap danger red */
-    --dark-color: #212529;      /* Bootstrap dark */
-    --light-color: #f8f9fa;     /* Bootstrap light */
+    --dark-color: #212529;
+    --light-color: #f8f9fa;
 }
 
 /* Section: Base */
 body {
     background-color: var(--light-color);
-    font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
 }
 
-/* Section: Loading States */
-.loading {
-    opacity: 0.6;
-    pointer-events: none;
-}
-
-.table tbody tr.loading {
-    background-color: rgba(0, 0, 0, 0.03);
-}
-
-/* Section: Navigation */
-.navbar-brand {
-    font-weight: 600;
-}
-
+/* Section: Navigation (tabs) */
 .nav-link {
     font-weight: 500;
     transition: color 0.2s ease;
-}
-
-.navbar .nav-link:hover {
-    color: rgba(255, 255, 255, 0.8) !important;
 }
 
 /* API Key toggle — remove double border from input-group */
@@ -55,14 +33,6 @@ body {
 
 /* No hover lift: cards are containers, not buttons. */
 
-/* Keep card-title legible on coloured card backgrounds */
-.card.bg-primary .card-title,
-.card.bg-success .card-title,
-.card.bg-info .card-title,
-.card.bg-warning .card-title {
-    color: rgba(255, 255, 255, 0.9);
-}
-
 /* Section: Tables */
 .table th {
     font-weight: 600;
@@ -76,25 +46,18 @@ body {
     transform: translateY(-1px);
 }
 
-/* Section: Forms */
+/* Section: Forms. Focus: the border turns the focus colour on any focus;
+   the shared outline ring (see "Focus, skip link, reduced motion") replaces
+   Bootstrap's faint glow, which is under 3:1 against the page. */
 .form-control:focus,
 .form-select:focus {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+    border-color: var(--pfm-focus);
+    box-shadow: none;
 }
 
 .form-label {
     font-weight: 600;
     color: var(--dark-color);
-}
-
-/* Dashboard "Return" period selector sits on a colored card and uses
-   text-white for its closed state; the browser renders the open dropdown
-   list with its own (usually light) background, so options need an
-   explicit dark color or they're unreadable except when selected. */
-#dashReturnPeriod option {
-    color: #212529;
-    background-color: #fff;
 }
 
 /* Section: Modals */
@@ -118,51 +81,18 @@ body {
     }
 }
 
-/* Section: Toast Notifications */
+/* Section: Toast Notifications (see notify() in pfm_core.js). The header
+   takes the level's subtle tint and text-emphasis colour, AA in both themes;
+   the icon follows the header text instead of the raw status colour
+   (yellow and cyan icons were under 3:1 on the tint). Info stays neutral. */
 .toast {
     border: none;
     box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
 }
-
-/* Success Toast */
-.toast.toast-success .toast-header {
-    background-color: rgba(25, 135, 84, 0.1);  /* --success-color tint */
-    border-bottom-color: var(--success-color);
-}
-
-/* Error Toast */
-.toast.toast-error .toast-header {
-    background-color: rgba(220, 53, 69, 0.1);  /* --danger-color tint */
-    border-bottom-color: var(--danger-color);
-}
-
-/* Section: Asset / Transaction type badges */
-/* These extend Bootstrap badges with domain-specific colour mapping. */
-.badge-asset-type {
-    font-size: 0.75em;
-    font-weight: 500;
-}
-
-.badge-stock     { background-color: var(--primary-color); }
-.badge-bond      { background-color: var(--success-color); }
-.badge-etf       { background-color: var(--info-color); }
-.badge-index     { background-color: var(--success-color); }
-.badge-crypto    { background-color: var(--warning-color); color: var(--dark-color); }
-.badge-commodity { background-color: var(--danger-color); }
-
-.badge-buy      { background-color: var(--success-color); }
-.badge-sell     { background-color: var(--danger-color); }
-.badge-dividend { background-color: var(--info-color); }
-.badge-split    { background-color: var(--warning-color); color: var(--dark-color); }
-
-/* Section: Currency display */
-.currency {
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-    font-weight: 600;
-}
-
-.currency.positive { color: var(--success-color); }
-.currency.negative { color: var(--danger-color); }
+.pfm-toast-success { --bs-toast-header-bg: var(--bs-success-bg-subtle); --bs-toast-header-color: var(--bs-success-text-emphasis); --bs-toast-header-border-color: var(--bs-success-border-subtle); }
+.pfm-toast-warning { --bs-toast-header-bg: var(--bs-warning-bg-subtle); --bs-toast-header-color: var(--bs-warning-text-emphasis); --bs-toast-header-border-color: var(--bs-warning-border-subtle); }
+.pfm-toast-danger { --bs-toast-header-bg: var(--bs-danger-bg-subtle); --bs-toast-header-color: var(--bs-danger-text-emphasis); --bs-toast-header-border-color: var(--bs-danger-border-subtle); }
+.pfm-toast .toast-header > i.bi { color: inherit !important; }
 
 /* Section: Responsive — tablet */
 @media (max-width: 768px) {
@@ -197,7 +127,6 @@ body {
    data-bs-theme; we only override the bits Bootstrap doesn't own: our custom
    body background, the sidebar, and the mobile topbar. */
 [data-bs-theme="dark"] {
-    --light-color: #1a1d21;
     --dark-color: #e9ecef;
 }
 
@@ -224,14 +153,6 @@ body {
 /* Cash-movement (booking) rows blend with normal rows in both themes; the
    wallet icon, "Cash in/out" label and badge colour mark them as cash —
    no row tint (which previously stayed white in dark mode). */
-
-/* Donut centre total — themed (was hardcoded near-black, invisible on dark) */
-.donut-total {
-    fill: #1e293b;
-}
-[data-bs-theme="dark"] .donut-total {
-    fill: #e9ecef;
-}
 
 /* Chat: a modern thread — avatars, bubbles, meta line, typing dots, composer */
 .chat-panel {
@@ -729,7 +650,6 @@ body {
 
 /* Section: Print */
 @media print {
-    .navbar,
     .modal,
     .toast-container,
     .btn {
@@ -816,9 +736,10 @@ body {
     color: var(--bs-secondary-color);
     padding: 0.6rem 1rem 0.2rem;
 }
-/* On the light offcanvas (mobile), section labels need a darker tint */
+/* Offcanvas (mobile) section labels: the theme's muted text (6.8:1 on the
+   light drawer, 5.5:1 on the dark one). */
 .offcanvas .sidebar-section {
-    color: rgba(0, 0, 0, 0.4);
+    color: var(--bs-secondary-color);
 }
 
 /* Collapsible section headers (clickable) */
@@ -842,7 +763,7 @@ body {
     color: var(--bs-body-color);
 }
 .offcanvas .sidebar-section-toggle {
-    color: rgba(0, 0, 0, 0.45);
+    color: var(--bs-secondary-color);
 }
 .offcanvas .sidebar-section-toggle:hover {
     color: var(--bs-primary, #0d6efd);
@@ -911,7 +832,7 @@ body {
     display: none;
     align-items: center;
     padding: 0.5rem 1rem;
-    background: #fff;
+    background: var(--bs-body-bg);
     border-bottom: 1px solid var(--bs-border-color, #dee2e6);
     position: sticky;
     top: 0;
@@ -935,10 +856,7 @@ body {
 }
 
 
-/* Dark mode: offcanvas section toggles were hardcoded dark — invisible on dark bg */
-[data-bs-theme="dark"] .offcanvas .sidebar-section-toggle {
-    color: rgba(255, 255, 255, 0.55);
-}
+/* Dark mode: offcanvas section toggle hover */
 [data-bs-theme="dark"] .offcanvas .sidebar-section-toggle:hover {
     color: rgba(255, 255, 255, 0.9);
 }
@@ -985,14 +903,12 @@ body {
     --viz-neutral: #8a94a3; --viz-other: #b8bec7;
     --viz-cost: #8a94a3;
     --viz-surface: var(--bs-body-bg, #fff);
-    --viz-good: #15803d; --viz-bad: #dc2626; --viz-ok: #b45309;
 }
 [data-bs-theme="dark"] {
     --viz-1: #3987e5; --viz-2: #d95926; --viz-3: #199e70; --viz-4: #c98500;
     --viz-5: #d55181; --viz-6: #008300; --viz-7: #9085e9; --viz-8: #e66767;
     --viz-neutral: #7d8793; --viz-other: #5b636e;
     --viz-cost: #9aa4b1;
-    --viz-good: #22c55e; --viz-bad: #f87171; --viz-ok: #fbbf24;
 }
 
 /* Floating chart tooltip (one shared element, see chartTip in pfm_core.js) */
@@ -1031,11 +947,21 @@ body {
 /* KPI tiles: neutral cards. Colour is kept for meaning only: the signed
    figure in a tile whose data-tone is pos/neg (set from JS). The lead tile
    carries the one number to read first. */
+/* Section: Semantic colour, the one source for good / bad / caution.
+   --pfm-pos / --pfm-neg / --pfm-warn are used for signed figures, rating
+   words, result stats and chart marks that mean good or bad; --viz-good /
+   --viz-bad / --viz-ok are aliases so chart code reads as chart code. Text
+   AA: light 6.5 / 6.5 / 5.0:1 on white (4.8:1 or better on #f8f9fa), dark
+   6.6 / 6.1 / 9.2:1 on #212529. Tinted chips use Bootstrap's subtle
+   triplets of the same hue instead (see .pfm-chip-*). */
 :root {
-    --pfm-pos: #146c43; --pfm-neg: #b02a37;
+    --pfm-pos: #146c43; --pfm-neg: #b02a37; --pfm-warn: #b45309;
 }
 [data-bs-theme="dark"] {
-    --pfm-pos: #75b798; --pfm-neg: #ea868f;
+    --pfm-pos: #75b798; --pfm-neg: #ea868f; --pfm-warn: #fbbf24;
+}
+:root, [data-bs-theme] {
+    --viz-good: var(--pfm-pos); --viz-bad: var(--pfm-neg); --viz-ok: var(--pfm-warn);
 }
 .kpi-card {
     background: var(--bs-body-bg);
@@ -1056,10 +982,9 @@ body {
 .kpi-card[data-tone="neg"] .fs-5,
 .kpi-card[data-tone="neg"] .fs-6 { color: var(--pfm-neg); }
 .kpi-card-lead { border-color: var(--bs-primary-border-subtle); }
-.kpi-card-lead .kpi-value { font-size: 1.85rem; }
 
-/* Dashboard: KPI tiles */
-.kpi-value { font-size: 1.55rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; white-space: nowrap; }
+/* Dashboard: KPI tiles (size: see "Large screens: KPI values") */
+.kpi-value { font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; white-space: nowrap; }
 .kpi-sub { font-size: .8rem; opacity: .85; line-height: 1.35; }
 .kpi-label { font-size: .8rem; opacity: .8; text-transform: uppercase; letter-spacing: .04em; }
 
@@ -1103,9 +1028,9 @@ body {
 .pfm-metric-rating { font-size: .75rem; font-weight: 600; }
 .pfm-metric-rating::before { content: "\25CF"; margin-right: .3em; }
 .pfm-metric-sub { font-size: .75rem; color: var(--bs-secondary-color); }
-.pfm-metric-good .pfm-metric-rating { color: var(--viz-good); }
-.pfm-metric-ok .pfm-metric-rating { color: var(--viz-ok); }
-.pfm-metric-bad .pfm-metric-rating { color: var(--viz-bad); }
+.pfm-metric-good .pfm-metric-rating { color: var(--pfm-pos); }
+.pfm-metric-ok .pfm-metric-rating { color: var(--pfm-warn); }
+.pfm-metric-bad .pfm-metric-rating { color: var(--pfm-neg); }
 .pfm-metric-neutral .pfm-metric-rating,
 .pfm-metric-low .pfm-metric-rating { color: var(--bs-secondary-color); }
 .pfm-metric-low { border-style: dashed; }
@@ -1121,7 +1046,7 @@ body {
 .pfm-stat-label { font-size: .75rem; color: var(--bs-secondary-color); }
 .pfm-stat-good .pfm-stat-value { color: var(--pfm-pos); }
 .pfm-stat-bad .pfm-stat-value { color: var(--pfm-neg); }
-.pfm-stat-warn .pfm-stat-value { color: var(--bs-warning-text-emphasis); }
+.pfm-stat-warn .pfm-stat-value { color: var(--pfm-warn); }
 .pfm-stat-muted .pfm-stat-value { color: var(--bs-secondary-color); }
 .pfm-facts { font-size: .875rem; }
 .pfm-fact { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-bottom: 1px dashed var(--bs-border-color); }
@@ -1130,18 +1055,16 @@ body {
 .pfm-chev { transition: transform .15s ease; }
 [aria-expanded="true"] > .pfm-chev { transform: rotate(90deg); }
 
-/* Keyboard focus on charts and legend rows (see attachLineHover / renderDonut) */
-.pfm-legend-row:focus-visible { outline: 2px solid var(--viz-1); outline-offset: 1px; }
+/* Keyboard focus on charts and legend rows (see attachLineHover / renderDonut):
+   the shared ring below ([tabindex]); a mouse focus on a chart shows none. */
 svg[tabindex]:focus { outline: none; }
-svg[tabindex]:focus-visible { outline: 2px solid var(--viz-1); outline-offset: 4px; border-radius: 4px; }
+svg[tabindex]:focus-visible { border-radius: 4px; }
 
 /* Page headers (title + actions) wrap on phones instead of pushing the page
    wider than the screen; the title block takes its own row. */
 .page-content > .d-flex.justify-content-between:first-child { flex-wrap: wrap; row-gap: .5rem; column-gap: .75rem; }
 @media (max-width: 575.98px) {
     .page-content > .d-flex.justify-content-between:first-child > div:first-child { flex: 1 1 100%; }
-    .kpi-value { font-size: 1.3rem; }
-    .kpi-card-lead .kpi-value { font-size: 1.55rem; }
     .pfm-donut-svg { width: 150px; }
     .pfm-legend { min-width: 0; flex-basis: 100%; }
     .pfm-stat { flex-basis: calc(50% - .25rem); }
@@ -1149,12 +1072,19 @@ svg[tabindex]:focus-visible { outline: 2px solid var(--viz-1); outline-offset: 4
 .dash-pos-name { max-width: 220px; }
 @media (max-width: 575.98px) { .dash-pos-name { max-width: 42vw; } }
 
-/* Wealth Simulator: the saved scenario currently loaded into the inputs */
+/* Wealth Simulator: the saved scenario currently loaded into the inputs.
+   The same "current" tint as the active sidebar page plus a "Loaded" tag
+   (see the scenario list in pfm_features.js); no side stripe. */
 .fc-scn-active {
-    border-left: 3px solid var(--viz-1);
+    background: var(--bs-primary-bg-subtle);
+    border-radius: 0.375rem;
     padding-left: 0.5rem;
+    padding-right: 0.5rem;
     margin-left: -0.5rem;
+    margin-right: -0.5rem;
 }
+/* Link blue is 4.4:1 on the tint; the emphasis blue is AA. */
+.fc-scn-active a[data-action="load"] { color: var(--bs-primary-text-emphasis); }
 
 /* Headings inside an answer or a report stay close to body size. */
 .chat-bubble h1, .report-body h1 { font-size: 1.3rem; margin: 0.6rem 0 0.4rem; }
@@ -1226,10 +1156,14 @@ svg[tabindex]:focus-visible { outline: 2px solid var(--viz-1); outline-offset: 4
 }
 
 /* Section: Focus, skip link, reduced motion. One visible ring for every
-   keyboard-focusable control, on light and dark surfaces alike. */
-a:focus-visible, button:focus-visible, summary:focus-visible,
-[tabindex]:focus-visible, .sidebar-nav-link:focus-visible, .btn:focus-visible {
-    outline: 2px solid var(--bs-primary);
+   keyboard-focusable thing: links, buttons, tabs, form controls, chart SVGs
+   and legend rows. The colour is the theme's link blue (5.5:1 on the light
+   shell, 6.4:1 on the dark surface; the primary is 3.4:1 on dark). Bootstrap's
+   own focus glows are replaced, not stacked. */
+:root, [data-bs-theme] { --pfm-focus: var(--bs-link-color); }
+:is(a, button, summary, [tabindex], .btn, .nav-link, .btn-close, .dropdown-item,
+    .page-link, .form-control, .form-select, .form-check-input):focus-visible {
+    outline: 2px solid var(--pfm-focus);
     outline-offset: 2px;
     box-shadow: none;
 }
@@ -1242,12 +1176,19 @@ a:focus-visible, button:focus-visible, summary:focus-visible,
 }
 .pfm-skip-link:focus { top: 0.75rem; }
 @media (prefers-reduced-motion: reduce) {
-    .nav-link, .sect-chevron, .sidebar-nav-link, .card,
-    .pfm-donut-arc, .pfm-legend-row { transition: none; }
-    html { scroll-behavior: auto; }
+    .nav-link, .sect-chevron, .sidebar-nav-link, .card, .pfm-chev,
+    .pfm-donut-arc, .pfm-legend-row, .pfm-cmdk-trigger { transition: none; }
+    html, .chat-thread { scroll-behavior: auto; }
+    .page-content { animation: none; }
+    /* Typing dots stand still at full strength; the bubble still says "busy". */
+    .chat-typing span { animation: none; opacity: 0.7; }
+    .btn-outline-primary:hover,
+    .btn-outline-secondary:hover { transform: none; }
 }
 
-/* Count chips (price signals): quiet tinted pills; the word carries meaning. */
+/* Chips: quiet tinted pills for counts and status; the word carries the
+   meaning. Status and meaning tags use these (with .pfm-tag), never a
+   saturated bg-* / text-bg-* badge. */
 .pfm-chip {
     font-weight: 600; background: var(--bs-secondary-bg); color: var(--bs-body-color);
     border: 1px solid var(--bs-border-color);
@@ -1470,10 +1411,10 @@ button[onclick^="showPageHelp"] { min-width: 24px; min-height: 24px; }
    Targets and focus (2026-11-29): at least 24x24 CSS px (WCAG 2.5.8).
    ========================================================================== */
 
-/* Targets: Dashboard Return period select was 63x17 with no focus ring. */
+/* Targets: Dashboard Return period select was 63x17 with no focus ring; it
+   is borderless, so it shows the shared ring on any focus. */
 #dashReturnPeriod { min-height: 24px; padding-top: 2px; padding-bottom: 2px; border-radius: .25rem; cursor: pointer; }
-#dashReturnPeriod:focus-visible,
-#dashReturnPeriod:focus { outline: 2px solid var(--bs-primary); outline-offset: 1px; box-shadow: none; }
+#dashReturnPeriod:focus { outline: 2px solid var(--pfm-focus); outline-offset: 2px; box-shadow: none; }
 /* Targets: in-row icon links and borderless icon buttons (Assets, Spending). */
 .pfm-icon-link,
 .table .btn.btn-link.p-0 {
@@ -1553,6 +1494,7 @@ summary.text-primary { padding-top: 2px; padding-bottom: 2px; }
     }
     .sp-tx-split > .sp-tx-side { grid-column: 2; grid-row: 1; }
     .sp-tx-split > .sp-tx-main { grid-column: 1; grid-row: 1; }
+}
 
 /* ───────────────────────────────────────────────────────────────────────────
    Section: Command palette and keyboard shortcuts (2026-11-29)
