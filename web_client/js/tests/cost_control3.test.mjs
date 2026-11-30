@@ -54,16 +54,18 @@ test("actionItemRank: priority first, else the severity base", () => {
     assert.equal(w.actionItemRank({}), 0);
 });
 
-test("thisWeekModel: top entries as rows, groups carry their count, the rest is counted in items", () => {
-    // 3 items in the group + 1 plain = 4 shown; 11 open items in all.
-    const report = { top: [group, { id: "x", title: "Fix X", detail: "d", severity: "high", link_page: "diagnostics" }], summary: { open: 11, open_entries: 9 } };
-    const m = plain(w.thisWeekModel(report));
-    assert.equal(m.rows.length, 2);
+test("thisWeekModel: dated entries only, groups carry their count, the rest is counted in items", () => {
+    // The group (3 items) has a child due in 2 days; the plain one has no date.
+    const dated = { ...group, children: group.children.map((c, i) => (i === 0 ? { ...c, context: { days_left: 2 } } : c)) };
+    const plainItem = { id: "x", title: "Fix X", detail: "d", severity: "high", link_page: "diagnostics" };
+    const m = plain(w.thisWeekModel([dated, plainItem], {}));
+    assert.equal(m.rows.length, 1);
     assert.equal(m.rows[0].count, 3);
     assert.equal(m.rows[0].page, "research");
-    assert.equal(m.rows[1].count, null);
-    assert.equal(m.more, 7);
-    assert.deepEqual(plain(w.thisWeekModel(null)), { rows: [], more: 0 });
+    assert.equal(m.rows[0].due, "in 2 days");
+    assert.equal(m.more, 1);
+    assert.equal(m.total, 4);
+    assert.deepEqual(plain(w.thisWeekModel(null)), { rows: [], more: 0, total: 0 });
 });
 
 // ── Net-worth history ───────────────────────────────────────────────────────

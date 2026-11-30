@@ -234,6 +234,18 @@ function _goalPaceHtml(g, netCashflow) {
     </div>`;
 }
 
+// Pure: on a retirement goal, the retirement plan's verdict as one labelled
+// context line under the goal's own figures. It is a different model (the
+// whole plan to the horizon age, savings measured from bank statements), so
+// it is never the goal's verdict. '' without a readiness payload.
+function goalRetirementContextHtml(readiness) {
+    if (!readiness || !window.retirementGoalLineHtml) return '';
+    const line = window.retirementGoalLineHtml(readiness);
+    if (!line) return '';
+    return `<div class="small text-muted mt-2" data-testid="goalRetireContext">Retirement plan (Net Worth page, its own model: the whole plan to your horizon age): ${line}</div>`;
+}
+window.goalRetirementContextHtml = goalRetirementContextHtml;
+
 function _goalsSummaryHtml(summary, netCashflow) {
     const chips = goalsSummaryChips(summary, netCashflow);
     if (!chips.length) return '';
@@ -269,40 +281,38 @@ async function loadGoals() {
                 ? window.apiClient.getRetirementReadiness().catch(() => null)
                 : Promise.resolve(null),
         ]);
-        // The header counts the verdict each card shows (readiness on a
-        // retirement goal), from the same source as the cards.
-        // A retirement card without a verdict yet (plan not set up) shows no
-        // status either, so it is not counted ('none').
-        const verdictOf = g => (/retire/i.test(g.name || '') && readiness !== null && window.retirementGoalVerdict
-            ? (window.retirementGoalVerdict(readiness) || 'none') : null);
-        const shownSummary = goalsVerdictSummary(data.summary, goals, verdictOf);
+        // Every card's verdict comes from its own projection (the goal's
+        // contribution and return to its target date), retirement goals
+        // included: the retirement readiness verdict is a different model
+        // (the whole plan, savings measured from bank statements) and used
+        // to be stamped on every goal named "retire…", so two goals that
+        // each projected above target both read "At risk". It is now one
+        // labelled context line (goalRetirementContextHtml). The header
+        // counts the same verdicts the cards show.
+        const shownSummary = goalsVerdictSummary(data.summary, goals, () => null);
         if (summaryEl) summaryEl.innerHTML = _goalsSummaryHtml(shownSummary, cf ? cf.net_monthly_eur : null);
         list.innerHTML = goals.map(g => {
-            // A failed readiness fetch keeps the ordinary progress bar.
             const isRetire = /retire/i.test(g.name || '') && readiness !== null;
-            const readyLine = isRetire && window.retirementGoalLineHtml
-                ? window.retirementGoalLineHtml(readiness) : '';
+            const readyLine = isRetire ? goalRetirementContextHtml(readiness) : '';
             const progress = Math.max(0, Math.min(100, parseFloat(g.progress_pct || 0)));
             const st = goalStatusMeta(g);
-            // retirement goals show the readiness line instead of a verdict
-            const trackBadge = isRetire ? ''
-                : `<span class="badge ${st.badge}"><i class="bi ${st.icon} me-1"></i>${st.label}</span>`;
+            const trackBadge = `<span class="badge ${st.badge}"><i class="bi ${st.icon} me-1"></i>${st.label}</span>`;
             const monthsLeft = formatMonthsLeft(g.months_left);
             const shortfall = parseFloat(g.shortfall_eur || 0);
             const reqMonthly = g.required_monthly_eur == null ? null : parseFloat(g.required_monthly_eur);
             let statusNote = '';
-            if (!isRetire && st.key === 'off_track') {
+            if (st.key === 'off_track') {
                 statusNote = `<div class="alert alert-warning py-2 small mb-0 mt-2">
                        <i class="bi bi-exclamation-triangle me-1"></i>
                        Need <strong>${anFmtEur(reqMonthly || 0)}/month</strong> to reach this goal
                        ${shortfall > 0 ? `(projected shortfall ${anFmtEur(shortfall)})` : ''}.
                    </div>`;
-            } else if (!isRetire && st.key === 'overdue') {
+            } else if (st.key === 'overdue') {
                 statusNote = `<div class="alert alert-danger py-2 small mb-0 mt-2">
                        <i class="bi bi-clock-history me-1"></i>
                        Target date passed with ${anFmtEur(g.current_networth_eur)} of ${anFmtEur(g.target_amount_eur)}. Move the date or the target, or delete it if it no longer applies.
                    </div>`;
-            } else if (!isRetire && st.key === 'achieved') {
+            } else if (st.key === 'achieved') {
                 statusNote = `<div class="alert alert-success py-2 small mb-0 mt-2">
                        <i class="bi bi-trophy me-1"></i>Target reached. Delete the goal, or raise the target to keep going.
                    </div>`;
@@ -333,7 +343,7 @@ async function loadGoals() {
                                 <span>${anFmtEur(g.current_networth_eur)} of ${anFmtEur(g.target_amount_eur)}
                                     ${nw ? `<button class="btn btn-sm btn-link p-0 ms-1 align-baseline" type="button" data-bs-toggle="collapse" data-bs-target="#nwBreak${g.id}" aria-expanded="false" title="Where does this number come from?"><i class="bi bi-info-circle"></i></button>` : ''}
                                 </span>
-                                <span>${isRetire ? '' : progress.toFixed(1) + '%'}</span>
+                                <span>${progress.toFixed(1)}%</span>
                             </div>
                             ${nw ? `
                             <div class="collapse mb-2" id="nwBreak${g.id}">
@@ -350,9 +360,9 @@ async function loadGoals() {
                                     </tbody>
                                 </table>
                             </div>` : ''}
-                            ${isRetire ? `<div class="mb-3 small">${readyLine}</div>` : `<div class="progress mb-3" style="height:12px;">
-                                <div class="progress-bar ${st.bar}" role="progressbar" style="width:${progress}%;"></div>
-                            </div>`}
+                            <div class="progress mb-3" style="height:12px;" role="progressbar" aria-label="Progress towards ${esc(g.name || 'the goal')}" aria-valuenow="${Math.round(progress)}" aria-valuemin="0" aria-valuemax="100">
+                                <div class="progress-bar ${st.bar}" style="width:${progress}%;"></div>
+                            </div>
                             <div class="row g-2 small">
                                 <div class="col-6">
                                     <div class="text-muted">Target date</div>
@@ -371,8 +381,9 @@ async function loadGoals() {
                                     <div class="fw-semibold">${anFmtEur(g.projected_value_eur)}</div>
                                 </div>
                             </div>
-                            ${isRetire ? '' : _goalPaceHtml(g, cf ? cf.net_monthly_eur : null)}
+                            ${_goalPaceHtml(g, cf ? cf.net_monthly_eur : null)}
                             ${statusNote}
+                            ${readyLine}
                         </div>
                     </div>
                 </div>`;
@@ -382,21 +393,35 @@ async function loadGoals() {
     }
 }
 
-// Suggest the current net monthly cashflow as the "Monthly €" value when
-// adding a new goal — only touches the field while it's still empty, so it
-// never clobbers something the user is already typing/has typed.
+// Suggest a "Monthly €" value when adding a new goal, from the same source
+// the Wealth Simulator prefills its monthly contribution from
+// (goalSuggestedMonthly): measured savings, else the Monthly Cash Flow
+// table. Only touches the field while it's still empty, so it never
+// clobbers something the user is already typing/has typed.
 async function _autofillGoalMonthlyFromCashflow() {
     const input = document.getElementById('addGoalMonthly');
     if (!input || input.value) return;
     try {
-        const cf = await window.apiClient.getCashflow();
-        const net = Math.round(cf.net_monthly_eur || 0);
+        const prefill = await window.apiClient.getWealthPrefill().catch(() => null);
+        const cf = prefill ? null : await window.apiClient.getCashflow().catch(() => null);
+        const net = goalSuggestedMonthly(prefill, cf);
         if (net > 0 && !input.value) {
             input.value = net;
             input.placeholder = String(net);
         }
     } catch (_) { /* non-fatal: leave the field empty */ }
 }
+
+// Pure: the suggested monthly contribution for a new goal, in whole euros
+// (0 when unknown). The wealth prefill's stocks_contribution_monthly first
+// (the simulator's source), else the cash flow's net_monthly_eur.
+function goalSuggestedMonthly(prefill, cashflow) {
+    const p = prefill && prefill.params ? prefill.params.stocks_contribution_monthly : null;
+    if (p != null && Number.isFinite(Number(p))) return Math.max(0, Math.round(Number(p)));
+    const n = cashflow ? Number(cashflow.net_monthly_eur) : NaN;
+    return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+}
+window.goalSuggestedMonthly = goalSuggestedMonthly;
 
 // Undo toast instead of a confirmation (deferredDeleteRow, pfm_core.js).
 window.deleteGoalRow = function(id, btn) {
@@ -756,24 +781,23 @@ async function loadDashboardGoals() {
     }
     area.innerHTML = goals.map(g => {
         const st = goalStatusMeta(g);
-        const isRetire = /retire/i.test(g.name || '');
+        // Each goal's verdict is its own projection, retirement goals too
+        // (the Goals page says why); "needs" only when it is off track.
         const progress = Math.max(0, Math.min(100, parseFloat(g.progress_pct || 0)));
         const pace = goalPaceModel(g);
         const bits = [];
-        if (!isRetire && st.key !== 'achieved' && g.required_monthly_eur != null) bits.push(`needs ${fmtEurWhole(g.required_monthly_eur)}/mo`);
+        if (st.key === 'off_track' && g.required_monthly_eur != null) bits.push(`needs ${fmtEurWhole(g.required_monthly_eur)}/mo`);
         bits.push(`planned ${fmtEurWhole(g.monthly_contribution_eur || 0)}/mo`);
         if (pace && !pace.tooEarly) bits.push(`<span class="${pace.level === 'success' ? 'text-success' : pace.level === 'danger' ? 'text-danger' : ''}">actual ${fmtEurWhole(pace.actualMonthly)}/mo</span>`);
-        const verdict = isRetire
-            ? `<a href="#" class="small" onclick="window.navigationManager.showPage('networth'); return false;">readiness <i class="bi bi-arrow-right"></i></a>`
-            : `<span class="badge ${st.badge}">${st.label}</span>`;
+        const verdict = `<span class="badge ${st.badge}">${st.label}</span>`;
         return `<div class="mb-2">
             <div class="d-flex justify-content-between align-items-center small gap-2">
                 <span class="text-truncate"><a href="#" class="text-reset text-decoration-none fw-semibold" onclick="window.navigationManager.showPage('goals'); return false;">${esc(g.name || 'Goal')}</a> ${verdict}</span>
                 <span class="text-nowrap text-muted">${fmtEurWhole(g.current_networth_eur)} / ${fmtEurWhole(g.target_amount_eur)} · ${esc(formatMonthsLeft(g.months_left))}</span>
             </div>
-            ${isRetire ? '' : `<div class="progress" style="height:6px;" title="${progress.toFixed(1)}%">
+            <div class="progress" style="height:6px;" title="${progress.toFixed(1)}%">
                 <div class="progress-bar ${st.bar}" style="width:${progress}%"></div>
-            </div>`}
+            </div>
             <div class="small text-muted">${bits.join(' · ')}</div>
         </div>`;
     }).join('');
@@ -874,24 +898,81 @@ function actionItemSeverityCounts(entries) {
 }
 window.actionItemSeverityCounts = actionItemSeverityCounts;
 
-// The "This week" card: the server's `top` entries as text-ready rows.
-function thisWeekModel(report) {
-    const top = (report && Array.isArray(report.top)) ? report.top : [];
-    const summary = (report && report.summary) || {};
-    // Items, not folded entries, like every other Action Items count: a
-    // group in the top rows already shows its own count.
-    const shown = actionItemCount(top);
-    const total = Number.isFinite(summary.open) ? summary.open : shown;
+// ── This week (UX round 10): only what is dated this week ───────────────────
+// The card lists open entries with a date in the next DASH_WEEK_DAYS days
+// (or already past it), never one the attention strip lists, so the two
+// cards never repeat each other. Everything else is "N more open items".
+const DASH_WEEK_DAYS = 7;
+
+/**
+ * Days until an entry's date (pure): `context.days_left`, or a
+ * `context.due`/`due_date` (as the server's priority reads them), 0 for a
+ * decision review (raised when its review date has come); a group takes its
+ * most urgent child. null when the entry has no date.
+ */
+function actionItemDueDays(item, today) {
+    if (!item) return null;
+    if (isActionGroup(item)) {
+        const days = item.children.map(c => actionItemDueDays(c, today)).filter(d => d !== null);
+        return days.length ? Math.min(...days) : null;
+    }
+    const ctx = item.context || {};
+    const left = ctx.days_left;
+    if (typeof left === 'number' && isFinite(left)) return Math.round(left);
+    const base = new Date(`${String(today || localIsoDay()).slice(0, 10)}T00:00:00Z`);
+    for (const key of ['due', 'due_date']) {
+        const v = ctx[key];
+        if (!v || !/^\d{4}-\d{2}-\d{2}/.test(String(v))) continue;
+        const due = new Date(`${String(v).slice(0, 10)}T00:00:00Z`);
+        return Math.round((due - base) / 86400000);
+    }
+    if (String(item.id || '').startsWith('decision:review:')) return 0;
+    return null;
+}
+window.actionItemDueDays = actionItemDueDays;
+
+/** "overdue", "today", "tomorrow" or "in 5 days" for a This week row (pure). */
+function dueDaysText(days) {
+    if (days === null || days === undefined) return '';
+    if (days < 0) return 'overdue';
+    if (days === 0) return 'today';
+    if (days === 1) return 'tomorrow';
+    return `in ${days} days`;
+}
+window.dueDaysText = dueDaysText;
+
+/**
+ * The "This week" card (pure). entries: the open entries (folded groups,
+ * as the strip reads them); opts.excludeIds: ids the attention strip lists;
+ * opts.stripCount: items the strip names (its high chip); opts.today.
+ * Rows are the open entries dated within DASH_WEEK_DAYS that the strip does
+ * not list, soonest first; `more` counts every other open item, with the
+ * same counting basis as Action Items (a group counts its items), so
+ * strip + rows + more = the page's open count.
+ */
+function thisWeekModel(entries, opts) {
+    const o = opts || {};
+    const list = (entries || []).filter(i => (i.status || 'open') === 'open');
+    const exclude = new Set(o.excludeIds || []);
+    const dated = list
+        .filter(i => !exclude.has(i.id))
+        .map((i, n) => ({ i, n, days: actionItemDueDays(i, o.today) }))
+        .filter(x => x.days !== null && x.days <= DASH_WEEK_DAYS)
+        .sort((a, b) => a.days - b.days || a.n - b.n);
+    const shown = actionItemCount(dated.map(x => x.i));
+    const total = actionItemCount(list);
     return {
-        rows: top.map(i => ({
+        rows: dated.map(({ i, days }) => ({
             id: i.id,
             title: i.title || '',
             detail: i.detail || '',
             severity: i.severity || 'low',
             count: isActionGroup(i) ? (i.count || i.children.length) : null,
             page: i.link_page || null,
+            due: dueDaysText(days),
         })),
-        more: Math.max(0, total - shown),
+        more: Math.max(0, total - shown - (Number(o.stripCount) || 0)),
+        total,
     };
 }
 window.thisWeekModel = thisWeekModel;
@@ -928,22 +1009,34 @@ function actionItemsChipText(n) {
 }
 window.actionItemsChipText = actionItemsChipText;
 
+// Categories that are routine housekeeping (owner: "Needs attention" lists
+// only what needs action soon): never listed in the strip, even when high;
+// they stay on Action Items.
+const DASH_ATTN_HOUSEKEEPING = ['data_quality', 'import', 'errors', 'exposure'];
+window.DASH_ATTN_HOUSEKEEPING = DASH_ATTN_HOUSEKEEPING;
+
 /**
  * What the attention strip shows of the open action items (pure): the high
- * entries (listed), the medium ones (a count only) and the low count (not
- * in the strip; named in the detail as on the page). `show` is false when
+ * entries that need action soon (listed; housekeeping categories left out),
+ * the medium ones (a count only) and, for the detail, the low and
+ * housekeeping counts. Price targets (`watchlist`) are left out here: the
+ * strip's Price signals chip already counts them. `show` is false when
  * nothing is high or medium: routine housekeeping stays on Action Items.
  */
 function dashAttnActionModel(items) {
-    const list = items || [];
-    const high = list.filter(i => i.severity === 'high');
-    const medium = list.filter(i => i.severity === 'medium');
-    const low = list.filter(i => i.severity !== 'high' && i.severity !== 'medium');
+    const list = (items || []).filter(i => (i.status || 'open') === 'open' && i.category !== 'watchlist');
+    const chores = list.filter(i => DASH_ATTN_HOUSEKEEPING.includes(i.category));
+    const rest = list.filter(i => !DASH_ATTN_HOUSEKEEPING.includes(i.category));
+    const high = rest.filter(i => i.severity === 'high');
+    const medium = rest.filter(i => i.severity === 'medium');
+    const low = rest.filter(i => i.severity !== 'high' && i.severity !== 'medium');
     return {
         high, medium,
         highCount: actionItemCount(high),
         mediumCount: actionItemCount(medium),
         lowCount: actionItemCount(low),
+        choreCount: actionItemCount(chores),
+        priceCount: actionItemCount((items || []).filter(i => (i.status || 'open') === 'open' && i.category === 'watchlist')),
         show: high.length + medium.length > 0,
     };
 }
@@ -967,7 +1060,6 @@ async function loadDashboardActionItems(pre) {
                 window.apiClient.getNetworth(),
                 window.apiClient.getCashflow(),
             ]);
-        renderDashThisWeek(backendData);
         const nwResult = computeNetWorthChecklist(nwData.items, (cfData && cfData.items) || [], nwData.deposits, nwData.bank_accounts);
         // The server already filtered its own items; the Net Worth checklist
         // items are computed here, so hide the ones checked/snoozed by id.
@@ -981,6 +1073,12 @@ async function loadDashboardActionItems(pre) {
         // attention rule"): high items listed, medium as a count, low not at
         // all (the Action Items page and This week have every item).
         const m = dashAttnActionModel(items);
+        // This week never repeats what the strip lists (deduped by id).
+        renderDashThisWeek({
+            entries: items,
+            excludeIds: m.show ? m.high.map(i => i.id) : [],
+            stripCount: m.show ? m.highCount : 0,
+        });
         if (!m.show) { dashAttentionSet('dashActionItems', null); return; }
 
         // Dismissal keyed by the high and medium item ids, same "reappear
@@ -1000,7 +1098,9 @@ async function loadDashboardActionItems(pre) {
         if (moreHigh > 0) lines.push(`${moreHigh} more high item${moreHigh === 1 ? '' : 's'}`);
         if (m.mediumCount) lines.push(`${m.mediumCount} medium item${m.mediumCount === 1 ? '' : 's'}`);
         if (m.lowCount) lines.push(`${m.lowCount} low`);
-        const rest = lines.length ? `<div class="small text-muted mb-1">${esc(lines.join(' · '))} on the Action Items page.</div>` : '';
+        if (m.choreCount) lines.push(`${m.choreCount} data and import check${m.choreCount === 1 ? '' : 's'}`);
+        const priceNote = m.priceCount ? ` The ${m.priceCount} price target${m.priceCount === 1 ? '' : 's'} crossed ${m.priceCount === 1 ? 'is' : 'are'} under Price signals.` : '';
+        const rest = lines.length || priceNote ? `<div class="small text-muted mb-1">${lines.length ? esc(lines.join(' · ')) + ' on the Action Items page.' : ''}${esc(priceNote)}</div>` : '';
         const resolved = (backendData.summary && (backendData.summary.checked || 0) + (backendData.summary.snoozed || 0)) || 0;
         const resolvedNote = resolved ? `<span class="small text-muted ms-2">${resolved} checked or snoozed</span>` : '';
 
@@ -1031,10 +1131,12 @@ async function loadDashboardActionItems(pre) {
 }
 window.loadDashboardActionItems = loadDashboardActionItems;
 
-// "This week" card: the server's top entries (a folded group is one line).
-// Hidden when there is nothing open; a card error when the call failed
-// (err), since a vanished card reads as "nothing to do this week".
-function renderDashThisWeek(report, err) {
+// "This week" card: the open entries dated this week that the strip does
+// not list (thisWeekModel). view: {entries, excludeIds, stripCount}. It
+// stays with one line when nothing is dated ("Nothing due this week"),
+// hides only when nothing is open at all, and shows the card error when
+// the call failed (err): a vanished card reads as "nothing to do".
+function renderDashThisWeek(view, err) {
     const card = document.getElementById('dashThisWeek');
     const area = document.getElementById('dashThisWeekArea');
     if (!card || !area) return;
@@ -1044,11 +1146,20 @@ function renderDashThisWeek(report, err) {
         dashReserveEnd('dashThisWeek');
         return;
     }
-    const m = thisWeekModel(report);
-    if (!m.rows.length) { card.style.display = 'none'; dashReserveEnd('dashThisWeek'); return; }
+    const v = view || {};
+    const m = thisWeekModel(v.entries, { excludeIds: v.excludeIds, stripCount: v.stripCount });
+    if (!m.total) { card.style.display = 'none'; dashReserveEnd('dashThisWeek'); return; }
     card.style.display = '';
     ccApplyHelpTitle('dashThisWeekHelp', 'thisWeek');
     if (window.initTooltips) window.initTooltips();
+    const more = m.more
+        ? `${m.more} ${m.rows.length || v.stripCount ? 'more ' : ''}open item${m.more === 1 ? '' : 's'} on the <a href="#" data-page="actionitems">Action Items</a> page.`
+        : '';
+    if (!m.rows.length) {
+        area.innerHTML = `<div class="small text-muted py-1">Nothing due this week.${more ? ' ' + more : ''}</div>`;
+        dashReserveEnd('dashThisWeek');
+        return;
+    }
     area.innerHTML = '<ul class="list-unstyled mb-0">' + m.rows.map(r => `
         <li class="d-flex flex-wrap align-items-start gap-2 py-1 border-bottom">
             <span class="badge ${ACTIONITEMS_SEVERITY_BADGE[r.severity] || 'pfm-chip pfm-tag'}">${esc(actionItemSeverityLabel(r.severity))}</span>
@@ -1056,9 +1167,10 @@ function renderDashThisWeek(report, err) {
                 <div class="fw-semibold text-break">${serverTextHtml(r.title)}${r.count ? ` <span class="badge rounded-pill pfm-chip">${esc(r.count)}</span>` : ''}</div>
                 ${r.detail ? `<div class="small text-muted text-break">${serverTextHtml(r.detail)}</div>` : ''}
             </div>
+            ${r.due ? `<span class="small text-muted text-nowrap">${esc(r.due)}</span>` : ''}
             ${r.page ? `<a href="#" class="small text-nowrap" data-page="${esc(r.page)}">Open <i class="bi bi-arrow-right"></i></a>` : ''}
         </li>`).join('') + '</ul>'
-        + (m.more ? `<div class="small text-muted mt-2">${m.more} more open item${m.more === 1 ? '' : 's'} on the Action Items page.</div>` : '');
+        + (more ? `<div class="small text-muted mt-2">${more}</div>` : '');
     dashReserveEnd('dashThisWeek');
 }
 window.renderDashThisWeek = renderDashThisWeek;
@@ -2753,7 +2865,7 @@ window.chatDownloadText = chatDownloadText;
 
 // Starter questions of the empty chat, in three small groups.
 const CHAT_STARTERS = [
-    { label: 'Portfolio', items: ['What is my total P&L?', 'How diversified am I?', 'Where should my next euro go?'] },
+    { label: 'Portfolio', items: ['What is my total gain/loss?', 'How diversified am I?', 'Where should my next euro go?'] },
     { label: 'Spending', items: ['Where did my money go last month?', 'Which subscriptions could I cancel?', 'What changed in my spending vs. last year?'] },
     { label: 'What if', items: ['What if I lose my job?', 'What if my income drops 30%?', 'What if I buy a house?', 'What if stocks fall 40%: how long to recover?'] },
 ];
@@ -4771,7 +4883,8 @@ function forecastFromPrefill(prefill) {
 window.forecastFromPrefill = forecastFromPrefill;
 
 // Pure: which empty inputs to fill on page open, from the same prefill
-// response as "Fill from my data". Only cash and the mortgage, and only when
+// response as "Fill from my data". Only cash, the mortgage and the monthly
+// contribution, and only when
 // the field is empty or 0, so a figure the user typed is never replaced.
 // The mortgage rate and payment come along with the balance (a balance with a
 // 0 payment would project a debt that only grows). `current` maps field id ->
@@ -4806,6 +4919,15 @@ function forecastAutoFill(current, prefill) {
         // Nothing to amortise: leave the rate and payment alone.
         delete values[mortId];
     }
+    // The monthly contribution: the same measured savings that Goals
+    // suggests as a goal's contribution and retirement readiness adds until
+    // retirement (income minus spending, Invest / House purchase / Building
+    // not counted as spending). Only into an empty or 0 field.
+    const contribId = FORECAST_PREFILL_FIELDS.stocks_contribution_monthly[0];
+    if (isEmpty(contribId) && take('stocks_contribution_monthly') && Number(values[contribId]) !== 0) {
+        lines.push(`Monthly contribution ${Fmt.money(Number(values[contribId]), 'EUR', 0)}${sources.stocks_contribution_monthly ? ` (${sources.stocks_contribution_monthly})` : ''}`);
+    }
+    if (values[contribId] !== undefined && Number(values[contribId]) === 0) delete values[contribId];
     if (values[cashId] !== undefined && Number(values[cashId]) === 0) delete values[cashId];
     return { values, lines };
 }
@@ -5348,7 +5470,7 @@ function setupForecastPage() {
     // Update total liquid badge
     function updateTotalLiquidBadge() {
         const total = amt(cashAmountInput) + amt(stocksAmountInput) + amt(bondsAmountInput);
-        if (totalLiquidBadge) totalLiquidBadge.textContent = 'Total: ' + fmtEur(total);
+        if (totalLiquidBadge) totalLiquidBadge.textContent = 'Starting amount: ' + fmtEur(total);
     }
 
     // Update mortgage minimum-payment note
@@ -6136,7 +6258,7 @@ function setupForecastPage() {
     // so the chart is never empty. A failed prefill still draws the chart
     // from whatever the inputs hold.
     async function autoFillEmpty() {
-        const ids = ['fcCashAmount', 'fcMortgagePrincipal', 'fcMonthlyPayment'];
+        const ids = ['fcCashAmount', 'fcMortgagePrincipal', 'fcMonthlyPayment', 'fcStocksContribution'];
         const current = {};
         ids.forEach(id => { const el = document.getElementById(id); if (el) current[id] = String(amt(el)); });
         let fill;
@@ -12555,11 +12677,21 @@ function _renderBgVariance() {
     // contradiction (a line can be over for the period yet on track this month).
     const monthCount = (variance.months || []).length;
     const periodText = monthCount === 1 ? 'this month' : `the ${monthCount} months shown`;
+    const periodLabel = budgetPeriodLabel(monthCount);
     const sectionHtml = key => {
         const section = variance.sections.find(s => s.key === key);
         if (!section || (!section.lines.length && !section.unbudgeted.length)) return '';
-        const rows = section.lines.map(line => {
+        // Over-plan lines first (owner: overspend is an alarm), the rest in
+        // their own order.
+        const lines = budgetLinesOverFirst(section.lines, section.favourable_when_under);
+        const rows = lines.map(line => {
             const pace = paceMeta(line.pace);
+            const month = budgetMonthBlock(line.pace);
+            const overPlan = budgetLineOverPlan(line, section.favourable_when_under);
+            // "This month: heading for €x · <chip>", one line of its own.
+            const monthHtml = month
+                ? `<span class="text-muted">${esc(month.label)}:</span> ${esc(month.text)} · <span class="badge ${month.badge}">${esc(month.chip)}</span>`
+                : '';
             const fund = fundText(line.fund);
             const carried = line.carried_total;
             const pctText = budgetVariancePctText(line.variance_pct, budgetLinePlan(line));
@@ -12570,6 +12702,7 @@ function _renderBgVariance() {
             <tr>
                 <td class="pfm-m-c1 pfm-m-span3">
                     <div>${esc(_bgLabel(line.label))}
+                        ${overPlan ? ` <span class="badge pfm-chip pfm-tag pfm-chip-bad" title="${escapeForAttr(`Spent more than planned over ${periodText}`)}">Over plan</span>` : ''}
                         ${line.tier ? tierBadgeHtml(line.tier) : ''}
                         ${line.period === 'yearly' ? ` <span class="badge pfm-chip pfm-tag" title="${escapeForAttr((window.METRIC_HELP || {}).budgetYearly || '')}">Yearly</span>` : ''}
                         ${line.rollover && line.period !== 'yearly' ? ` <span class="badge pfm-chip pfm-tag" title="${escapeForAttr((window.METRIC_HELP || {}).budgetRollover || '')}">Carry over</span>` : ''}
@@ -12578,7 +12711,7 @@ function _renderBgVariance() {
                     ${line.link_label ? `<div class="text-muted small">against ${_bgEur(line.link_amount_eur)} outstanding on ${esc(line.link_label)}${line.link_principal_eur !== undefined && line.link_principal_eur !== null ? ` (this month: ${_bgEur(line.link_principal_eur)} principal, ${_bgEur(line.link_interest_eur)} interest)` : ''}</div>` : ''}
                     ${line.link_broken ? `<div class="text-warning small"><i class="bi bi-exclamation-triangle me-1"></i>Linked item no longer exists</div>` : ''}
                     ${fund ? `<div class="text-muted small"><i class="bi bi-piggy-bank me-1"></i>${esc(fund)}</div>` : ''}
-                    ${pace ? `<div class="small d-md-none" title="${escapeForAttr(pace.text)}"><span class="text-muted">This month:</span> <span class="badge ${pace.badge}">${esc(pace.label)}</span> <span class="text-muted">${esc(pace.short)}</span></div>` : ''}
+                    ${month ? `<div class="small d-none d-sm-block d-md-none" title="${escapeForAttr(month.title)}">${monthHtml}</div>` : ''}
                     ${_bgProgressBar(budgetLinePlan(line), line.actual_total, section.favourable_when_under)}
                 </td>
                 <td class="text-end pfm-m-c2" data-m-label="Plan">${_bgEur(line.planned_total)}${budgetPlanDiffers(line) ? `<div class="small text-muted" title="Variance is measured against this">available ${_bgEur(budgetLinePlan(line))}${carried ? ` (carried ${Fmt.money(carried, 'EUR', 0)})` : ''}</div>` : ''}</td>
@@ -12586,6 +12719,7 @@ function _renderBgVariance() {
                 <td class="text-end pfm-m-c2">${_bgVarianceCell(line.variance_eur, line.favourable)}${pctText ? `<span class="pfm-m-only small text-muted ms-1">${esc(pctText)}</span>` : ''}</td>
                 <td class="text-end text-muted small pfm-m-hide">${pctText ? esc(pctText) : '—'}</td>
                 <td class="text-end small d-none d-md-table-cell">${pace ? `<span class="badge ${pace.badge}" title="${escapeForAttr(pace.text)}">${esc(pace.label)}</span>${pace.heading ? `<div class="text-muted">${esc(pace.heading)}</div>` : ''}${pace.months ? `<div class="text-muted">${esc(pace.months)}</div>` : ''}` : '<span class="text-muted">—</span>'}</td>
+                ${month ? `<td class="small d-sm-none bg-month-cell" title="${escapeForAttr(month.title)}">${monthHtml}</td>` : ''}
             </tr>`;
         }).join('');
 
@@ -12628,13 +12762,16 @@ function _renderBgVariance() {
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table class="table table-sm mb-0 align-middle pfm-cardtable pfm-m-c2-end bg-line-table" style="--pfm-m-cols: minmax(0, 1fr) auto;">
-                        <thead><tr>
+                        <thead><tr class="bg-period-head">
+                            <th colspan="5" class="small text-muted fw-normal">${esc(periodLabel)}</th>
+                            <th class="text-end small text-muted fw-normal d-none d-md-table-cell">This month</th>
+                        </tr><tr>
                             <th>Line</th>
                             <th class="text-end">Planned</th>
                             <th class="text-end">Actual</th>
                             <th class="text-end" title="Actual against plan over ${esc(periodText)}">Variance</th>
                             <th class="text-end">%</th>
-                            <th class="text-end d-none d-md-table-cell" title="Where this month is heading by month end; the variance covers ${esc(periodText)}">This month</th>
+                            <th class="text-end d-none d-md-table-cell" title="Where this month is heading by month end; the variance covers ${esc(periodText)}">Pace</th>
                         </tr></thead>
                         <tbody>${rows}${unbudgeted}${suppressed}</tbody>
                     </table>
@@ -13859,6 +13996,64 @@ function budgetPlanDiffers(line) {
     return Math.abs(budgetLinePlan(line) - (Number(line && line.planned_total) || 0)) >= 0.005;
 }
 
+// ── Budget rows: the period status and the month block (UX round 10) ─────────
+// A row mixes two periods: its bar and variance cover the period selected
+// (e.g. 6 months), the pace covers the month in progress. The period status
+// ("Over plan") sits by the line name; the month block is labelled "This
+// month" so a line far over plan never reads as just "On track".
+
+// Overspend below this (EUR) is rounding, not an alarm.
+const BUDGET_OVER_PLAN_MIN_EUR = 1;
+
+/**
+ * How far a cost line is past its plan over the period shown, in EUR (pure):
+ * actual minus available plan, 0 when within plan or under a euro over, and
+ * always 0 for income and contributions (`favourableWhenUnder` false), where
+ * more than planned is good news.
+ */
+function budgetLineOverspend(line, favourableWhenUnder) {
+    if (!line || !favourableWhenUnder) return 0;
+    const over = (Number(line.actual_total) || 0) - budgetLinePlan(line);
+    return over >= BUDGET_OVER_PLAN_MIN_EUR ? over : 0;
+}
+
+/** True when a cost line is over plan for the period shown (pure). */
+function budgetLineOverPlan(line, favourableWhenUnder) {
+    return budgetLineOverspend(line, favourableWhenUnder) > 0;
+}
+
+/**
+ * A section's lines with the over-plan ones first, largest overspend first;
+ * the rest keep their order (pure, returns a new array).
+ */
+function budgetLinesOverFirst(lines, favourableWhenUnder) {
+    const list = (lines || []).map((line, i) => ({ line, i, over: budgetLineOverspend(line, favourableWhenUnder) }));
+    list.sort((a, b) => {
+        if ((a.over > 0) !== (b.over > 0)) return a.over > 0 ? -1 : 1;
+        if (a.over > 0 && b.over !== a.over) return b.over - a.over;
+        return a.i - b.i;
+    });
+    return list.map(x => x.line);
+}
+
+/** The period a budget table's figures cover: "This month" or "Last 6 months" (pure). */
+function budgetPeriodLabel(monthCount) {
+    const n = Number(monthCount) || 0;
+    return n <= 1 ? 'This month' : `Last ${n} months`;
+}
+
+/**
+ * The words of a line's month block (pure): {label: 'This month', text,
+ * badge, chip} with text "heading for €x" (or the too-early / irregular
+ * short line), or null without a pace.
+ */
+function budgetMonthBlock(pace) {
+    const meta = paceMeta(pace);
+    if (!meta) return null;
+    const text = meta.status === 'too_early' || meta.status === 'irregular' ? meta.short : meta.heading;
+    return { label: 'This month', text, badge: meta.badge, chip: meta.label, title: meta.text };
+}
+
 /** A yearly line's monthly share; a monthly line's own amount. */
 function budgetMonthlyShare(amount, period) {
     const n = Number(amount) || 0;
@@ -13995,6 +14190,11 @@ window.paceMeta = paceMeta;
 window.fundText = fundText;
 window.budgetLinePlan = budgetLinePlan;
 window.budgetPlanDiffers = budgetPlanDiffers;
+window.budgetLineOverspend = budgetLineOverspend;
+window.budgetLineOverPlan = budgetLineOverPlan;
+window.budgetLinesOverFirst = budgetLinesOverFirst;
+window.budgetPeriodLabel = budgetPeriodLabel;
+window.budgetMonthBlock = budgetMonthBlock;
 window.budgetMonthlyShare = budgetMonthlyShare;
 window.budgetAmountSuffix = budgetAmountSuffix;
 window.budgetFundControlsAllowed = budgetFundControlsAllowed;
@@ -16035,8 +16235,12 @@ window.applyDashLayout = applyDashLayout;
 // The default first screen answers five questions (DESIGN.md, "Dashboard
 // blocks"): what needs me (strip, This week), what changed (Net worth), what
 // is coming (Coming up) and how am I tracking (Your progress); the KPI row
-// above the blocks answers how much I have. Phones keep one block fewer.
-const DASH_FOLD_KEEP = 5;
+// above the blocks answers how much I have. Risk is the sixth block above the
+// fold on desktop (owner decision, UX round 10). Phones keep four sections
+// under the tiles: the strip moves up into the KPI row there
+// (_dashPlaceStrip), so its empty block is not counted, and Risk stays one
+// tap away (four tall tiles would push Coming up and Progress off screen).
+const DASH_FOLD_KEEP = 6;
 const DASH_FOLD_KEEP_PHONE = 4;
 // The two-column grid (min-width 1800px, see styles.css) shows about twice
 // the blocks in the same height, so more stay above the fold there.
@@ -16054,13 +16258,56 @@ function dashFoldKeep(media) {
 }
 window.dashFoldKeep = dashFoldKeep;
 
-/** Ids of the visible blocks past the first `keep`, in layout order. */
-function dashFoldedIds(layout, keep) {
+/**
+ * Ids of the visible blocks past the first `keep`, in layout order; a block
+ * in `skip` (the attention block while its strip sits in the KPI row) is
+ * neither counted nor folded.
+ */
+function dashFoldedIds(layout, keep, skip) {
     if (!layout) return [];
-    const visible = layout.order.filter(id => !layout.hidden.includes(id));
+    const out = new Set(skip || []);
+    const visible = layout.order.filter(id => !layout.hidden.includes(id) && !out.has(id));
     return visible.slice(keep);
 }
 window.dashFoldedIds = dashFoldedIds;
+
+/**
+ * Whether the strip moves up into the KPI row (pure): on a phone, outside
+ * Customize, when the attention block is shown and the first visible block
+ * (a user who moved it down keeps it where they put it).
+ */
+function dashStripInKpis(layout, opts) {
+    const o = opts || {};
+    if (!layout || !o.phone || o.editing) return false;
+    const visible = layout.order.filter(id => !layout.hidden.includes(id));
+    return visible[0] === 'attention';
+}
+window.dashStripInKpis = dashStripInKpis;
+
+// On a phone the strip sits right under the lead tile, above the secondary
+// tiles (UX round 10): what needs me comes before the smaller figures. It
+// moves back into its block at other widths and in Customize.
+function _dashPlaceStrip(inKpis) {
+    const strip = document.getElementById('dashAttention');
+    const block = document.querySelector('#dashBlocks > .dash-block[data-block="attention"]');
+    const kpis = document.getElementById('dashKpis');
+    if (!strip || !block || !kpis) return;
+    let slot = document.getElementById('dashAttnPhoneSlot');
+    if (inKpis) {
+        if (!slot) {
+            slot = document.createElement('div');
+            slot.id = 'dashAttnPhoneSlot';
+            slot.className = 'col-12 dash-attn-phone-slot';
+            const lead = kpis.firstElementChild;
+            kpis.insertBefore(slot, lead ? lead.nextSibling : null);
+        }
+        if (strip.parentElement !== slot) slot.appendChild(strip);
+    } else {
+        if (strip.parentElement !== block) block.appendChild(strip);
+        if (slot) slot.remove();
+    }
+    block.classList.toggle('dash-attn-moved', !!inKpis);
+}
 
 // ── Dashboard grid on wide screens (CSS: #dashBlocks at min-width 1800px) ──
 // Blocks that need the full row: the strip, and the investments and cash
@@ -16129,6 +16376,8 @@ window.dashGridPlan = dashGridPlan;
 // A block whose every top-level element is hidden inline (its loader found
 // nothing to show) takes no grid cell.
 function _dashBlockEmpty(el) {
+    // The attention block whose strip moved up into the KPI row (phones).
+    if (el.classList.contains('dash-attn-moved')) return true;
     const kids = Array.from(el.children).filter(ch => !ch.classList.contains('dash-block-bar'));
     return kids.length > 0 && kids.every(ch => ch.style.display === 'none');
 }
@@ -16207,7 +16456,10 @@ function _dashApplyFold() {
     const root = document.getElementById('dashBlocks');
     if (!root || !_dashLayout.current) return;
     const mm = q => !!(window.matchMedia && window.matchMedia(q).matches);
-    const extra = dashFoldedIds(_dashLayout.current, dashFoldKeep({ wide: mm(DASH_WIDE_QUERY), phone: mm(DASH_PHONE_QUERY) }));
+    const phone = mm(DASH_PHONE_QUERY);
+    const inKpis = dashStripInKpis(_dashLayout.current, { phone, editing: root.classList.contains('dash-editing') });
+    _dashPlaceStrip(inKpis);
+    const extra = dashFoldedIds(_dashLayout.current, dashFoldKeep({ wide: mm(DASH_WIDE_QUERY), phone }), inKpis ? ['attention'] : []);
     const showAll = _dashShowAll();
     const folded = new Set(showAll ? [] : extra);
     const els = _dashBlockEls();
@@ -16272,6 +16524,8 @@ function setDashEditing(on) {
             _dashLayout.sortable = null;
         }
     }
+    // The strip goes back into its block while editing (phones).
+    _dashApplyFold();
 }
 window.setDashEditing = setDashEditing;
 

@@ -347,8 +347,9 @@ critique that found the page "a wall of red".
   (`.pfm-chip-bad`). All 12px (`.pfm-tag`), AA in both themes.
 - **Variance vs pace:** the variance covers the whole selected period, the pace
   only the month in progress, so a line can be over for six months yet on track
-  this month. The column is headed **This month** (not "Pace"), the phone row
-  says "This month:", and both headers carry a title naming the period.
+  this month. Since UX round 10 a group header row says "This month" over the
+  pace column (headed "Pace") and "Last N months" over the rest; the phone
+  row says "This month:", and both headers carry a title naming the period.
 - **Tags:** essentiality (`tierBadgeHtml`) is a neutral text chip, no dot
   and no border (UX round 8: its viz green / amber dot read as a verdict next
   to the green/red variance and amber/red pace chips; the coloured swatches
@@ -399,6 +400,29 @@ is unchanged. Budget type tags, "Active" and the seed "Suggested: yearly" /
   neutral (owner decision: overspend is an alarm).
 - The trend chart's months read "Jun 2026" (`monthKeyLabel`; `.map(monthKeyLabel)`
   passed the index as the short flag).
+
+## Two periods in one row (UX round 10, 2026-11-29)
+
+A row's bar and variance cover the period selected (e.g. 6 months), its pace
+only the month in progress, so a line far over plan could read "On track".
+Now:
+
+- **Period status:** a cost line (`favourable_when_under`) more than €1 over
+  its available plan for the period gets a red "Over plan" chip by its name
+  (`budgetLineOverspend`, `budgetLineOverPlan`, `BUDGET_OVER_PLAN_MIN_EUR`).
+  Income and contributions never get it.
+- **Order:** over-plan lines come first in each section, largest overspend
+  first; the rest keep their order (`budgetLinesOverFirst`). The table has no
+  sort control, so this is the order.
+- **Headers:** a group header row names the periods: `budgetPeriodLabel(n)`
+  ("Last 6 months" / "This month") over Line … %, and "This month" over the
+  pace column (now headed "Pace").
+- **Month block:** "This month: heading for €x · <pace chip>"
+  (`budgetMonthBlock(pace)`, too-early and irregular lines use their short
+  line). On a phone it is its own full-width cell (`td.bg-month-cell`,
+  `d-sm-none`, `grid-column: 1 / -1`) under the period figures; between 576
+  and 767px it stays a line in the name cell.
+- Tests: `web_client/js/tests/r10_board.test.mjs`.
 
 ## Must-know gotchas before editing
 

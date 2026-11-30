@@ -814,7 +814,11 @@ the Asset and Type cells.
   only past it. Overspending is a warning (owner decision): on the Budget page
   and the Dashboard's budget block the part past plan, the variance and an
   "Over" pace stay in the bad colour, "At risk" in the warning colour; they
-  are never neutralised.
+  are never neutralised. A cost line over plan for the period shown carries a
+  red "Over plan" chip by its name and sorts first in its section; its month
+  block reads "This month: heading for €x · <pace chip>" (its own line on a
+  phone), under group headers that name both periods ("Last 6 months" /
+  "This month").
 
 ### Attention strip (signature)
 
@@ -828,11 +832,17 @@ needs your attention."), so the page never moves when it fills.
 
 **The attention rule.** A group belongs in the strip only when it needs an
 action soon, with money, a deadline or a risk: price targets crossed and
-watchlist buy zones; action items, high ones listed and medium ones as a
-count chip only ("39 medium"), low ones never; the next euro only when there
+watchlist buy zones as one count chip ("12 price signals"; the list is in its
+detail); action items, high ones listed and medium ones as a count chip only
+("9 medium"), low ones never, data-quality, import, price-run and look-through
+checks never (even when high), and price targets only under price signals; the next euro only when there
 is money to place, a buffer to rebuild or idle cash. Routine housekeeping
-(stale imports, data checks, stale prices) lives on Action Items, This week
-and the header's price-freshness chip. Severity chips keep their colour
+(stale imports, data checks, stale prices) lives on Action Items and the
+header's price-freshness chip. This week, right under the strip, lists only
+items dated in the next 7 days that the strip does not list; everything else
+is one "N more open items" line, so strip + This week + that count = the
+Action Items open count. On a phone the strip sits in the KPI row under the
+lead tile, above the secondary tiles. Severity chips keep their colour
 (high bad, medium warn): colour that carries meaning is welcome, as long as
 the figures stay readable.
 
@@ -843,7 +853,8 @@ shows blocks as dashed bars that can be dragged, moved with arrows, or hidden;
 a hidden block's handle is at 0.45 opacity, and a "Lead figure" select picks
 the first tile's figure (Total value by default, Net worth or Positions
 value; another lead keeps Total value as the tile's sub line). Normal mode
-shows the first 5 visible blocks (4 on a phone, 8 on the wide grid) and a
+shows the first 6 visible blocks, Risk included (4 on a phone, not counting
+the strip, which sits in the KPI row there; 8 on the wide grid) and a
 centred "Show N more sections" control. From 1800px blocks sit two to a row;
 blocks that already contain two columns span the row. A block id is never
 renamed: a merged block keeps one id and the other is retired (it maps to the
@@ -1125,9 +1136,31 @@ edge, avatars are hidden and the composer is one row. The chat has its own
   differ (Emergency fund "before the tax reserve", Next euro "buffer after tax
   reserve").
 
-- **Do** name the method next to every return figure: "IRR … a year" for a
-  money-weighted lifetime figure, "Time-weighted, YTD" for a windowed one.
-  "Return" alone is not a label.
+- **The naming table (round 10).** One figure, one name, app-wide; similar
+  figures carry an ⓘ that says what each includes.
+
+  | Figure | Name | Not to be confused with |
+  |---|---|---|
+  | Positions value + cash (Dashboard lead) | Total value | Financial assets (Net Worth: + fixed deposits, pensions, account values outside the positions) |
+  | Cash + deposits + investments (Net Worth) | Financial assets | Total value |
+  | Cash + stocks + bonds typed in the Wealth Simulator | Starting amount | both of the above |
+  | Value minus cost of a held position | Unrealised gain/loss ("Gain/loss" in a column already about held positions) | — |
+  | Gain locked in by a sale | Realised gain/loss ("Realised gains" on the Tax tab) | — |
+  | Time-weighted return vs the benchmark | the headline Return (Dashboard tile, Performance) | Money-weighted (IRR), the secondary figure |
+  | "What drove the return" % | gain on start value | the YTD time-weighted return |
+
+  Never "P&L", "P/L", "G/L", "Profit/Loss" or "Gain / Loss" in the UI.
+
+**The Plus Sign Rule.** A gain, a return, a change or a gap carries its
+sign: "+€1,200", "+4.2%", "−0.8 pts" (Tax tab Realised gains and
+Unrealised gain/loss included). A flow total (income, spending, dividends
+received, fees) is unsigned on every page: Spending's and the Dashboard's
+Income stay "€3,000". Gains per position are whole euros (the Cents Rule):
+`assetGainText`.
+
+- **Do** name the method next to every return figure: the headline is
+  time-weighted against the benchmark (GIPS), the IRR is "Money-weighted … a
+  year" and secondary. "Return" alone is not a label.
 - **Do** say what a figure is based on when two numbers could disagree
   ("Live", the snapshot date, "compared through").
 - **Do** format money only with `Fmt.money(value, currency)`, numbers with

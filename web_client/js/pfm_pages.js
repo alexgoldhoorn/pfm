@@ -15,10 +15,10 @@ function renderDashTopPositions() {
     const body = document.querySelector('#dashTopPositionsTable tbody');
     if (!body) return;
 
-    // Right column shows € P&L for the "total" sorts, otherwise % P&L.
+    // Right column shows € gain/loss for the "total" sorts, otherwise % gain/loss.
     const isTotal = cfg.sort === 'gain_total' || cfg.sort === 'loss_total';
     const hdr = document.getElementById('dashTopPnlHeader');
-    if (hdr) hdr.textContent = isTotal ? 'P&L (EUR)' : 'P&L %';
+    if (hdr) hdr.textContent = isTotal ? 'Gain/loss €' : 'Gain/loss %';
 
     const rows = topPositions(_dashTopHoldings, { n: cfg.n, type: cfg.type, sort: cfg.sort });
     if (rows.length === 0) {
@@ -173,7 +173,7 @@ window.dashKpiSublines = dashKpiSublines;
 const DASH_LEADS = {
     total_value: {
         label: 'Total value',
-        help: 'Total value: current value of your invested positions plus all idle cash (brokerage cash and bank account balances), in EUR at live FX rates. Positions value (what the positions are worth now, the line under Invested and the first tile on Assets) plus Cash.',
+        help: 'Total value: current value of your invested positions plus all idle cash (brokerage cash and bank account balances), in EUR at live FX rates. Positions value (what the positions are worth now, the line under Invested and the first tile on Assets) plus Cash. Net Worth\'s Financial assets is larger: it also counts fixed deposits, pensions and account values held outside your positions.',
     },
     net_worth: {
         label: 'Net worth',
@@ -265,7 +265,7 @@ function renderDashKpis(s) {
         ['totalValue', 'dashTotalCost', 'dashCash'].forEach(id => setKpiFigure(id, null, none));
         if (el('dashValueSub')) el('dashValueSub').innerHTML = cardErrorHtml('the key figures', s && s.e, 'pfmReloadDashboard', { tag: 'span' });
         ['dashInvestedBrokers', 'dashCashAccounts', 'totalTransactions'].forEach(id => { if (el(id)) el(id).textContent = ''; });
-        if (el('totalGainLoss')) { el('totalGainLoss').textContent = 'P&L —'; el('totalGainLoss').title = ''; }
+        if (el('totalGainLoss')) { el('totalGainLoss').textContent = 'Unrealised gain/loss —'; el('totalGainLoss').title = ''; }
         if (el('dashPnlPct')) el('dashPnlPct').textContent = '';
         if (el('totalAssets')) el('totalAssets').textContent = '—';
         renderDashBridge(null);
@@ -294,13 +294,13 @@ function renderDashKpis(s) {
         positions: k.positions_value, cash: k.cash.value, networth: s.v.bridge,
     }) : null);
 
-    // Unrealised P&L on open positions — labelled, since its % differs
+    // Unrealised gain/loss on open positions — labelled, since its % differs
     // from the Return figure above (which includes realised gains).
     const pnl = k.pnl_eur;
     const hasPnl = pnl !== null && pnl !== undefined;
     if (el('totalGainLoss')) {
-        el('totalGainLoss').textContent = hasPnl ? 'P&L ' + pfmTrueMinus((pnl >= 0 ? '+' : '') + fmtEurWhole(pnl)) : 'P&L —';
-        el('totalGainLoss').title = hasPnl ? 'Unrealised P&L on open positions: ' + fmtEurCents(pnl) : 'Holdings did not load';
+        el('totalGainLoss').textContent = hasPnl ? 'Unrealised gain/loss ' + pfmTrueMinus((pnl >= 0 ? '+' : '') + fmtEurWhole(pnl)) : 'Unrealised gain/loss —';
+        el('totalGainLoss').title = hasPnl ? 'Unrealised gain/loss on the positions you still hold: ' + fmtEurWhole(pnl) : 'Holdings did not load';
     }
     if (el('dashPnlPct')) {
         const n = parseFloat(k.pnl_pct) || 0;
@@ -648,7 +648,7 @@ function createPageManager() {
                         <td class="text-end text-nowrap pfm-m-hide">${row.owned ? (row.cost_approximate ? '<span title="Approximate: a trade in another currency was converted without its trade-date exchange rate">≈ </span>' : '') + money(row.avg_price, row.currency) : dash}</td>
                         <td class="text-end text-nowrap pfm-m-hide">${manual}${row.current_price > 0 ? money(row.current_price, row.currency) : dash}<button type="button" class="btn btn-sm btn-link p-0 ms-1 align-baseline pfm-icon-link" title="Set a manual price for ${esc(row.name || row.symbol || '')}" onclick="setAssetPrice(${row.id}, ${symArg}, ${esc(JSON.stringify(row.currency || ''))})"><i class="bi bi-pencil-square" aria-hidden="true"></i></button></td>
                         <td class="text-end text-nowrap pfm-m-c2">${row.owned ? assetValueCellHtml(row) : dash}</td>
-                        <td class="text-end text-nowrap pfm-m-c2 ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_amount >= 0 ? '+' : '') + money(row.pnl_amount, row.currency) : dash}</td>
+                        <td class="text-end text-nowrap pfm-m-c2 ${row.owned ? pnlClass : ''}">${row.owned ? Fmt.amt(esc(assetGainText(row.pnl_amount, row.currency))) : dash}</td>
                         <td class="text-end text-nowrap pfm-m-hide ${row.owned ? pnlClass : ''}">${row.owned ? (row.pnl_pct >= 0 ? '+' : '') + pfmTrueMinus(fmt(row.pnl_pct)) + '%' : dash}</td>
                         <td class="text-end pe-3 pfm-m-hide">${assetRowMenuHtml(row.symbol, row.name)}</td>
                     </tr>`;

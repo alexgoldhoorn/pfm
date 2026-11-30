@@ -136,7 +136,7 @@ test("Analytics Risk, Tax and Stress and the Wealth Simulator notes use h2 style
 test("Performance card wraps its two sections in .perf-split", () => {
     w.METRIC_HELP = w.METRIC_HELP || {};
     const html = w.performanceCardHtml({ total_return_pct: "5", period_return_pct: "4", benchmark_return_pct: "3" }, "1y", "EXMP");
-    assert.match(html, /<div class="perf-split">\s*<section aria-labelledby="perfMoneyHead">/);
+    assert.match(html, /<div class="perf-split">\s*<section aria-labelledby="perfMarketHead">/);
     assert.match(html, /<hr class="my-3 perf-split-rule">/);
 });
 

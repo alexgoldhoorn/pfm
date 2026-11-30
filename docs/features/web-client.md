@@ -1425,8 +1425,8 @@ moved/collapsed forms listed here.
   (`progress`). Default order: attention, thisweek, networth, cashflow,
   progress, risk, goals, investments, movers, cash, budget, loans,
   subscriptions, activity, monthclose: the page ends on Month close, not on
-  the transactions table. Fold (`dashFoldKeep`): 5 visible blocks on desktop,
-  4 on phones (`DASH_PHONE_QUERY`, max-width 575.98px), 8 on the wide grid;
+  the transactions table. Fold (`dashFoldKeep`): 6 visible blocks on desktop
+  (Risk included, UX round 10), 4 on phones (`DASH_PHONE_QUERY`, max-width 575.98px), 8 on the wide grid;
   a saved order and hidden list are kept as they are.
 - **Coming up** merges the Cash-flow outlook and Upcoming, which listed the
   same bills: the outlook's three figures (`loadDashboardCashflow`, no bills
@@ -1473,6 +1473,35 @@ moved/collapsed forms listed here.
   (`dashAttnActionModel`); only low ones means no group. Next euro: only with
   money to place, a buffer to rebuild or idle cash (`dashNextEuroNeedsAction`).
   Routine housekeeping is on Action Items and This week.
+- **UX round 10 (board): strip, This week, fold.**
+  - Price signals are one neutral count chip ("12 price signals",
+    `dashPriceSignalsText`); the detail keeps the Buy / Sell / Watch lists.
+    The data has no crossing date, so a "crossed recently" window could not
+    be told apart from "crossed months ago": one count, not a list.
+  - Action items (`dashAttnActionModel`): high entries listed except the
+    housekeeping categories `DASH_ATTN_HOUSEKEEPING` (`data_quality`,
+    `import`, `errors`, `exposure`), which stay on Action Items even when
+    high; medium a count; the `watchlist` category (price targets) is left
+    out because the price chip counts it. The detail names the low,
+    housekeeping and price-target counts.
+  - This week (`thisWeekModel(entries, {excludeIds, stripCount, today})`,
+    `actionItemDueDays`, `dueDaysText`, `DASH_WEEK_DAYS` = 7): only open
+    entries dated within 7 days (`context.days_left`, `due`/`due_date`, a
+    decision review counts as today; a group takes its soonest child),
+    soonest first, never an id the strip lists. "N more open items" =
+    open items (merged list, a group counting its items) minus the strip's
+    high count minus the rows, so the three add up to the Action Items open
+    count. Nothing dated: "Nothing due this week. N more open items …"; the
+    card hides only when nothing is open.
+  - Fold: `DASH_FOLD_KEEP` 6 on desktop so Risk is above the fold; phones
+    keep 4 sections under the tiles (Risk's four tiles would push Coming up
+    and Progress off the first screens). On a phone, outside Customize and
+    while `attention` is the first visible block (`dashStripInKpis`), the
+    strip moves into the KPI row under the lead tile (`_dashPlaceStrip`,
+    `#dashAttnPhoneSlot`, the lead tile full width); its empty block is
+    neither counted nor folded (`dashFoldedIds(layout, keep, skip)`). A saved
+    layout keeps its order; the default order (HTML) is unchanged.
+  - Tests: `web_client/js/tests/r10_board.test.mjs`.
 - **Nothing jumps.** The KPI sub lines reserve one line each (two on
   phones); the bridge and the strip start as a one-line skeleton
   (`#dashAttnState`, `dashAttnState`: loading, groups, "Nothing needs your

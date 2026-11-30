@@ -327,8 +327,16 @@ class TestFundedTwr:
 
     def test_benchmark_return_from(self):
         closes = [("2025-01-01", 100.0), ("2025-01-03", 110.0), ("2025-01-05", 121.0)]
-        assert benchmark_return_from(closes, "2025-01-02") == 10.0
+        # A start between closes is valued at the last close before it, so
+        # the first trading day's move counts (as the portfolio's does).
+        assert benchmark_return_from(closes, "2025-01-02") == 21.0
+        assert benchmark_return_from(closes, "2025-01-03") == 10.0
+        # The end is capped at the window's last day.
+        assert benchmark_return_from(closes, "2025-01-02", "2025-01-04") == 10.0
+        # A series that starts after the window does: its first close.
+        assert benchmark_return_from(closes, "2024-12-01") == 21.0
         assert benchmark_return_from(closes, "2025-01-05") is None
+        assert benchmark_return_from([], "2025-01-01") is None
 
     def test_endpoint_returns_funded_fields(self, tmp_path, monkeypatch):
         from unittest.mock import patch
@@ -406,8 +414,10 @@ class TestStandardWindows:
         by = {r["key"]: r for r in rows}
         assert [r["key"] for r in rows] == ["inception", "ytd", "1y", "3y"]
         assert by["ytd"]["start"] == "2026-01-01"
-        assert by["1y"]["start"] == "2025-06-28"
-        assert by["3y"]["start"] == "2023-06-28"
+        # Trailing windows start on the same calendar day (trailing_start),
+        # as the Risk tab's 12 months do.
+        assert by["1y"]["start"] == "2025-06-30"
+        assert by["3y"]["start"] == "2023-06-30"
         # YTD and 1 year are cumulative only; 3 years and inception annualised.
         assert by["ytd"]["twr_annualised_pct"] is None
         assert by["1y"]["twr_annualised_pct"] is None

@@ -34,7 +34,25 @@ from portf_manager.services.analytics_service import calmar_ratio, sortino_ratio
 
 # Annualised return, Calmar and a confident rating all need close to a year.
 MIN_ANNUALISE_DAYS = 350
-WINDOW_DAYS = {"1y": 365}
+# Trailing windows, in calendar years. Risk and the Performance card's
+# standard windows both start them with :func:`trailing_start`, so the
+# Dashboard's 12-month benchmark gap and the "1 year" row measure the same days.
+WINDOW_YEARS = {"1y": 1}
+
+
+def trailing_start(years: int, today: date) -> date:
+    """First day of a trailing window: the same calendar day *years* earlier.
+
+    29 February maps to 28 February.
+
+    Args:
+        years: length of the window in years.
+        today: last day of the window.
+    """
+    try:
+        return today.replace(year=today.year - years)
+    except ValueError:
+        return today.replace(year=today.year - years, day=28)
 
 
 def daily_realised_gains(
@@ -120,7 +138,7 @@ def compute_risk_metrics(
     Args:
         snapshots: daily ``{snapshot_date, total_value_eur, total_cost_eur}``.
         realised: realised EUR gain per day (see :func:`daily_realised_gains`).
-        window: ``"all"`` or ``"1y"`` (trailing 365 days).
+        window: ``"all"`` or ``"1y"`` (trailing year, see :func:`trailing_start`).
         today: reference date for the window (defaults to today).
         risk_free: annual risk-free rate as a fraction, subtracted in Sharpe
             and Sortino.
@@ -158,10 +176,8 @@ def compute_risk_metrics(
         return base
 
     returns = all_returns
-    if window in WINDOW_DAYS:
-        cutoff = (
-            (today or date.today()) - timedelta(days=WINDOW_DAYS[window])
-        ).isoformat()
+    if window in WINDOW_YEARS:
+        cutoff = trailing_start(WINDOW_YEARS[window], today or date.today()).isoformat()
         returns = [(d, r) for d, r in all_returns if d > cutoff]
         if len(returns) < 2:
             base["note"] = "Not enough snapshots in this window."

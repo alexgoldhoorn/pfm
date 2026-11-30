@@ -49,8 +49,8 @@ test("dashLayoutResolve: the merged block is hidden only when all its old ids we
     assert.deepEqual(plain(w.dashLayoutResolve(DEF, { order: [], hidden: ["risk", "gone"] }).hidden), ["risk"]);
 });
 
-test("dashFoldKeep: five blocks on desktop, four on a phone, more on the wide grid", () => {
-    assert.equal(w.dashFoldKeep({}), 5);
+test("dashFoldKeep: six blocks on desktop (Risk included), four on a phone, more on the wide grid", () => {
+    assert.equal(w.dashFoldKeep({}), 6);
     assert.equal(w.dashFoldKeep({ phone: true }), 4);
     assert.equal(w.dashFoldKeep({ wide: true }), 8);
     assert.deepEqual(plain(w.dashFoldedIds({ order: DEF, hidden: ["thisweek"] }, 4)), ["risk", "activity"]);
@@ -140,6 +140,7 @@ test("dashAttnActionModel: high listed, medium a count, low left to the page", (
     assert.equal(m.highCount, 1);
     assert.equal(m.mediumCount, 5);
     assert.equal(m.lowCount, 2);
+    assert.equal(m.choreCount, 0);
     assert.equal(m.show, true);
     assert.equal(w.dashAttnActionModel([item("l1", "low")]).show, false, "only housekeeping: no strip group");
 });

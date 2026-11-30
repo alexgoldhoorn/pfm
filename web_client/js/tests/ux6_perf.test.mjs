@@ -30,39 +30,53 @@ test("performanceLead: IRR with a year of history, total return otherwise", () =
     assert.equal(w.performanceLead(null, TODAY), "total");
 });
 
-test("performanceCardHtml: IRR leads with its method, total return supports it", () => {
+test("performanceCardHtml: time-weighted vs the benchmark leads; IRR is the labelled secondary figure", () => {
     const html = w.performanceCardHtml(perf, "all", "X", TODAY);
-    const money = html.slice(0, html.indexOf('id="perfMarketHead"'));
-    assert.match(money, /Per year, money-weighted \(IRR\)/);
-    assert.match(money, /data-testid="perfLead">\+8\.1%<span[^>]*>a year<\/span>/);
+    // Standard order (PRODUCT.md): the market block first.
+    assert.ok(html.indexOf('id="perfMarketHead"') < html.indexOf('id="perfMoneyHead"'));
+    const market = html.slice(html.indexOf('id="perfMarketHead"'), html.indexOf('id="perfMoneyHead"'));
+    assert.match(market, /Time-weighted return, since [^,]+, against the market/);
+    // Older server (no standard_windows): the All fields stand in.
+    assert.match(market, /data-testid="perfLead">\+25\.00%</);
+    assert.match(market, /data-testid="perfDiff">\+5\.00 pts <span[^>]*>ahead of the benchmark/);
+    const money = html.slice(html.indexOf('id="perfMoneyHead"'), html.indexOf("<details"));
+    assert.match(money, /money-weighted, counts when you added money/);
+    assert.match(money, /data-testid="perfIrr"[^>]*>\+8\.1%<span[^>]*>a year<\/span>/);
     assert.match(money, /Total return<\/span> <span class="fw-semibold text-success">\+12\.00%<\/span>/);
     // One lead figure: only one display-size number in the card.
     assert.equal((html.match(/display-6/g) || []).length, 1);
-    // The IRR is not repeated in the disclosure when it leads.
     assert.ok(!/perfIrrLine/.test(html));
 });
 
-test("performanceCardHtml: a young history leads with total return, IRR in the disclosure", () => {
+test("performanceCardHtml: a young history shows total return in the money block, IRR in the disclosure", () => {
     const html = w.performanceCardHtml({ ...perf, inception_date: "2026-06-01" }, "all", "X", TODAY);
-    assert.match(html, /data-testid="perfLead">\+12\.00%</);
+    assert.match(html, /data-testid="perfIrr">\+12\.00%</);
     const more = html.slice(html.indexOf("<details"));
     assert.match(more, /data-testid="perfIrrLine">Money-weighted \(IRR\): <strong>\+8\.1% a year<\/strong>/);
 });
 
-test("performanceCardHtml: the market block leads with the since-inception difference, then you and the benchmark", () => {
+test("performanceCardHtml: a selected window leads; without its history the lead says why", () => {
     const html = w.performanceCardHtml(perf, "1y", "X", TODAY);
     const market = html.slice(html.indexOf('id="perfMarketHead"'), html.indexOf("<details"));
-    assert.match(market, /against the market, since [^,]+, time-weighted/);
-    // Older server without standard_windows and a non-All period: no
-    // since-inception figure, so the lead says why, and the selected window
-    // still gets its own row.
-    assert.match(market, /Daily history doesn't reach your first trade yet/);
-    assert.match(market, /data-window="1y"/);
+    // Older server without standard_windows and a non-All period: the 1y
+    // row comes from the period fields and leads.
+    assert.match(market, /Time-weighted return, 1 year, against the market/);
+    assert.match(market, /data-testid="perfLead">\+25\.00%</);
     const all = w.performanceCardHtml(perf, "all", "X", TODAY);
     const m2 = all.slice(all.indexOf('id="perfMarketHead"'), all.indexOf("<details"));
-    assert.match(m2, /data-testid="perfDiff">\+5\.00 pts <span[^>]*>ahead of the benchmark/);
-    assert.match(m2, /You<\/span> <span class="fw-semibold text-success">\+25\.00%<\/span> \(\+7\.5% a year\)/);
+    assert.match(m2, /You<\/span> <span class="fw-semibold text-success">\+25\.00%<\/span>/);
     assert.match(m2, /Example World<\/span> <span class="fw-semibold">\+20\.00%<\/span>, in EUR/);
+});
+
+test("performanceCardHtml: a strong divergence says why in the open, a small one only in the disclosure", () => {
+    const far = w.performanceCardHtml({ ...perf, money_weighted_irr_pct: 8.8, annualised_twr_pct: -7.6 }, "all", "X", TODAY);
+    const top = far.slice(0, far.indexOf("<details"));
+    assert.match(top, /data-testid="perfTimingNote"/);
+    const near = w.performanceCardHtml({ ...perf, money_weighted_irr_pct: 8.1, annualised_twr_pct: 7.5 }, "all", "X", TODAY);
+    assert.ok(!/perfTimingNote/.test(near));
+    assert.equal(w.performanceTimingShown({ money_weighted_irr_pct: 5, annualised_twr_pct: 3 }), true);
+    assert.equal(w.performanceTimingShown({ money_weighted_irr_pct: 5, annualised_twr_pct: 4 }), false);
+    assert.equal(w.performanceTimingShown({ money_weighted_irr_pct: null, annualised_twr_pct: 4 }), false);
 });
 
 test("performanceCardHtml: no history to inception says why and drops the empty line", () => {
@@ -119,19 +133,54 @@ test("performanceWindows: the API's standard set, plus a selected non-standard p
 
 test("performanceCardHtml: since inception leads per year, the windows sit in one table", () => {
     const d = { ...perf, standard_windows: windows };
-    const html = w.performanceCardHtml(d, "ytd", "X", TODAY);
+    const html = w.performanceCardHtml(d, "all", "X", TODAY);
     const market = html.slice(html.indexOf('id="perfMarketHead"'), html.indexOf("<details"));
+    assert.match(market, /data-testid="perfLead">\+7\.9%<span[^>]*>a year<\/span>/);
     assert.match(market, /data-testid="perfDiff">\+1\.8 pts <span[^>]*>a year ahead of the benchmark/);
     assert.match(market, /\+40\.00%<\/span> \(\+7\.9% a year\)/);
     assert.match(market, /\+30\.00%<\/span> \(\+6\.1% a year\), in EUR/);
     assert.match(market, /<table class="table table-sm pfm-perf-windows/);
-    // The selected period's row is marked; YTD is cumulative, not per year.
-    assert.match(market, /<tr class="table-active" aria-current="true" data-window="ytd"><th scope="row" class="fw-normal">This year \(YTD\)<\/th>/);
     assert.match(market, /data-window="ytd">.*?−0\.80 pts<\/td>/);
     assert.match(market, /data-window="3y">.*?younger than this window/);
-    // Only one lead in the market block, and still one display-size figure.
+    assert.ok(!/data-window="inception"/.test(market));
     assert.equal((html.match(/data-testid="perfDiff"/g) || []).length, 1);
     assert.equal((html.match(/display-6/g) || []).length, 1);
+});
+
+test("performanceCardHtml: a selected window leads with its own row; since inception moves to the table", () => {
+    const d = { ...perf, standard_windows: windows };
+    const html = w.performanceCardHtml(d, "ytd", "X", TODAY);
+    const market = html.slice(html.indexOf('id="perfMarketHead"'), html.indexOf("<details"));
+    assert.match(market, /Time-weighted return, this year \(YTD\), against the market/);
+    assert.match(market, /data-testid="perfLead">\+4\.20%</);
+    assert.match(market, /data-testid="perfDiff">−0\.80 pts <span[^>]*>behind the benchmark/);
+    assert.match(market, /data-window="inception"/);
+    assert.ok(!/data-window="ytd"/.test(market));
+});
+
+test("returnHeadline and dashReturnView: the Dashboard tile shows the Performance headline", () => {
+    const d = { ...perf, standard_windows: windows };
+    const h = w.returnHeadline(d, "all");
+    assert.equal(h.key, "inception");
+    assert.equal(h.annual, true);
+    assert.equal(h.value, 7.9);
+    assert.equal(h.diff, 1.8);
+    const v = w.dashReturnView(d, "all");
+    assert.equal(v.text, "+7.9%");
+    assert.equal(v.unit, "a year");
+    assert.equal(v.tone, "pos");
+    assert.match(v.diff, /\+1\.8 pts<\/span> a year vs benchmark/);
+    assert.match(v.irr, /Money-weighted <span class="fw-semibold">\+8\.1%<\/span> a year/);
+    const y = w.dashReturnView(d, "1y");
+    assert.equal(y.text, "+9.00%");
+    assert.equal(y.unit, "");
+    assert.match(y.diff, /\+1\.0 pts<\/span> vs benchmark/);
+    // A window the portfolio is too young for: a dash, never a number.
+    const t = w.dashReturnView(d, "3y");
+    assert.equal(t.text, "—");
+    assert.equal(t.tone, "");
+    assert.match(t.title, /younger/);
+    assert.equal(w.dashReturnView(null, "all").text, "—");
 });
 
 test("performanceWindowRowHtml: a 3-year window reads per year", () => {

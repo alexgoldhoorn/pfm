@@ -54,7 +54,9 @@ total into Stocks (`loadStartValue`, and the refresh icon re-runs it).
   `mortgage` liability lines (payment from the Monthly Cash Flow `mortgage`
   entries, rate untouched); contribution = average net
   savings over the complete months of bank imports (`savings_and_buffer`, last
-  12), else the Monthly Cash Flow table's income − expenses. Negative savings
+  12, not counting `retirement.SAVINGS_EXCLUDED` — Invest, House purchase,
+  Building — as spending since round 10, so it is the same savings figure as
+  retirement readiness and the Goals form's suggestion), else the Monthly Cash Flow table's income − expenses. Negative savings
   become 0 with a note. Each source is read on its own: a failure leaves its
   keys `null` and adds a note, never a 5xx. Response `{params, sources, notes,
   as_of}`; the page lists each value with its source (`forecastFromPrefill`).
@@ -65,14 +67,19 @@ total into Stocks (`loadStartValue`, and the refresh icon re-runs it).
   last year's snapshots.
 - Rates, horizon and confidence are assumptions and are never filled.
 - **On page open** (2026-11-29, `openForecastPage`, `forecastAutoFill`): the
-  same prefill fills **Cash** and **Mortgage** only when the field is empty or
-  0 (a typed figure is never replaced); a filled mortgage brings its rate, and
+  same prefill fills **Cash**, **Mortgage** and (round 10) the **Monthly
+  contribution** only when the field is empty or 0 (a typed figure is never
+  replaced; a 0 from the data fills nothing); a filled mortgage brings its rate, and
   its payment when that field is empty too (a balance with a 0 payment would
   only grow). `#fcNetworthNote` names what was filled and from where. Then a
   first forecast is drawn (`runForecast({persist: false})`: the automatic run
   does not save the inputs to `pfmForecastConfig`, so the next visit fills
   from the data again). UI defaults only; the model is untouched. The page
   subtitle is plain language; the method name stays in the Methodology card.
+- **Starting amount** (round 10): the badge over the inputs reads "Starting
+  amount: €X" (cash + stocks + bonds as typed; it was "Total"), with a tooltip
+  saying it is not the Dashboard's Total value nor Net Worth's Financial
+  assets.
 
 ## Schema (v37)
 

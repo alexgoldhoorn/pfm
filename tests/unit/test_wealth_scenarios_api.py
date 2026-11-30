@@ -250,3 +250,21 @@ def test_prefill_reads_manual_mortgage_line(tmp_path):
     assert body["params"]["mortgage_principal"] == 100000
     assert body["params"]["mortgage_payment_monthly"] == 650
     assert body["sources"]["mortgage_principal"] == "Net Worth: manual line House loan"
+
+
+def test_prefill_contribution_leaves_out_invest_and_house_works(tmp_path):
+    """The simulator's contribution is the same savings measure as
+    retirement readiness: Invest, House purchase and Building are not
+    spending (retirement.SAVINGS_EXCLUDED)."""
+    client, db = _make_client(tmp_path)
+    pid = db.get_or_create_portfolio("Example Bank", base_currency="EUR")
+    today = date.today()
+    for back in range(1, 4):
+        index = today.year * 12 + today.month - 1 - back
+        day = f"{index // 12}-{index % 12 + 1:02d}-10"
+        db.create_spending_transaction(pid, day, "Pay", 3000, category="Salary")
+        db.create_spending_transaction(pid, day, "Shop", -1000, category="Groceries")
+        db.create_spending_transaction(pid, day, "Works", -1800, category="Building")
+        db.create_spending_transaction(pid, day, "Broker", -500, category="Invest")
+    body = client.get(BASE + "prefill", headers=HEADERS).json()
+    assert body["params"]["stocks_contribution_monthly"] == 2000

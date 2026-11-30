@@ -132,7 +132,10 @@ test("taxYearKpiTiles: one row with the year's figures; interest only when there
     assert.doesNotMatch(all, /Interest income/);
     assert.match(all, /Savings base/);
     assert.match(all, /Estimated IRPF tax/);
-    assert.match(all, /Unrealised gain \/ loss/);
+    assert.match(all, /Unrealised gain\/loss/);
+    // Gains carry their sign (DESIGN.md, the Plus Sign Rule): realised +, unrealised −.
+    assert.match(all, /kpi-value">\+<span class="pfm-amt">€1,200\.00/);
+    assert.match(all, /kpi-value"><span class="pfm-amt">−€50\.00/);
     assert.match(all, /gross \(before withholding at source\)/);
     assert.equal(w.taxYearKpiTiles({ ...est, interest_income_eur: 12 }, 2026).length, 6);
 });
@@ -191,11 +194,11 @@ test("loanTimeLeftText and the Time left tile: duration first, end date under it
     assert.match(left.sub, /interest to pay/);
 });
 
-test("Dashboard price signals: Buy and Sell chips are neutral", () => {
+test("Dashboard price signals: one neutral count chip (UX round 10), Buy and Sell tags neutral", () => {
     const src = read("js/pfm_core.js");
-    const block = src.slice(src.indexOf("summaryHtml: `<span>Price signals</span>`"), src.indexOf("onDismiss: () => localStorage.setItem('pfmAlertsDismissed'"));
+    const block = src.slice(src.indexOf("summaryHtml: `<span class=\"badge pfm-chip\">${esc(dashPriceSignalsText(totalCount))}"), src.indexOf("onDismiss: () => localStorage.setItem('pfmAlertsDismissed'"));
+    assert.ok(block.length > 0);
     assert.doesNotMatch(block, /pfm-chip-good|pfm-chip-bad|'good'|'bad'/);
-    assert.match(block, /chip\(buyItems\.length, 'buy', 'pfm-chip'\)/);
     assert.doesNotMatch(src, /pfmTag\(buy \? 'Buy' : 'Sell', buy \? 'good' : 'bad'\)/);
 });
 
