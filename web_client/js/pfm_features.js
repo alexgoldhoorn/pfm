@@ -4120,7 +4120,9 @@ function setupImportExportPage() {
         fileSaveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving…';
         try {
             const filePortfolioId = ioFilePortfolio && ioFilePortfolio.value ? parseInt(ioFilePortfolio.value) : null;
-            const result = await window.apiClient.saveImportedTransactions(selected, selectedBookings, filePortfolioId, _dupAction(), selectedDeps);
+            const claimed = importClaimedIds(parsedFile, _checkedIdxs(document, '#ioFilePreview .file-tx-select'),
+                parsedFileBookings, _checkedIdxs(document, '#ioFilePreview .file-bk-select'));
+            const result = await window.apiClient.saveImportedTransactions(selected, selectedBookings, filePortfolioId, _dupAction(), selectedDeps, claimed);
             showImportResult(result, { actions: [_VIEW_TX_ACTION] });
             fileShowStep1();
         } catch (err) {
@@ -4194,8 +4196,8 @@ function setupImportExportPage() {
                     currency: tx.currency || 'EUR', fees: parseFloat(tx.fees) || 0.0
                 }));
                 const chk = await window.apiClient.checkDuplicates(previewTx, extractedTextBookings, ioPid);
-                (chk.transactions || []).forEach((t, i) => { if (extractedText[i]) extractedText[i].is_duplicate = t.is_duplicate; });
-                (chk.bookings || []).forEach((b, i) => { if (extractedTextBookings[i]) Object.assign(extractedTextBookings[i], { is_duplicate: b.is_duplicate, duplicate_reason: b.duplicate_reason }); });
+                (chk.transactions || []).forEach((t, i) => { if (extractedText[i]) Object.assign(extractedText[i], { is_duplicate: t.is_duplicate, duplicate_of: t.duplicate_of }); });
+                (chk.bookings || []).forEach((b, i) => { if (extractedTextBookings[i]) Object.assign(extractedTextBookings[i], { is_duplicate: b.is_duplicate, duplicate_reason: b.duplicate_reason, duplicate_of: b.duplicate_of }); });
             } catch (e) { /* flagging is optional */ }
 
             textStep1.style.display = 'none'; textStep2.style.display = '';
@@ -4303,7 +4305,8 @@ function setupImportExportPage() {
         textSaveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving…';
         try {
             const ioPortfolioId = ioTextPortfolio && ioTextPortfolio.value ? parseInt(ioTextPortfolio.value) : null;
-            const result = await window.apiClient.saveImportedTransactions(normalized, bookingsToSave, ioPortfolioId, _dupAction());
+            const claimed = importClaimedIds(extractedText, checkedIdxs, extractedTextBookings, [...checkedBookingIdxs]);
+            const result = await window.apiClient.saveImportedTransactions(normalized, bookingsToSave, ioPortfolioId, _dupAction(), [], claimed);
             showImportResult(result, { actions: [_VIEW_TX_ACTION] });
             textShowStep1();
             textarea.value = '';
@@ -7885,6 +7888,39 @@ function manualTransactionTotal(type, qty, price, fees) {
 }
 window.manualTransactionTotal = manualTransactionTotal;
 
+// Pure: the "Save anyway?" text for a hand-entered transaction that matches
+// a stored one (GET /transactions/duplicate-check). '' when nothing matches.
+// Plain text: confirmDialog sets it with textContent.
+function manualDuplicateText(dup, currency) {
+    if (!dup) return '';
+    const frac = (String(dup.price).split('.')[1] || '').length;
+    const price = Fmt.money(dup.price, currency || 'EUR', Math.min(Math.max(frac, 2), 4));
+    const qty = Fmt.num(dup.quantity, 0, 6);
+    return `A matching transaction already exists (${Fmt.date(dup.date)}, ${qty} at ${price}). Save anyway?`;
+}
+window.manualDuplicateText = manualDuplicateText;
+
+// Before a hand-entered transaction is saved: true to save. Asks "Save
+// anyway?" only when the server finds a stored match; a failed check saves
+// without asking, as hand entry always did. api and ask are injected so
+// tests can stand in for the server and the dialog.
+async function confirmManualDuplicate(payload, api, ask) {
+    let dup = null;
+    try {
+        dup = (await api.checkTransactionDuplicate(payload) || {}).possible_duplicate;
+    } catch (e) {
+        return true;
+    }
+    if (!dup) return true;
+    return !!(await ask({
+        title: 'Possible duplicate',
+        message: manualDuplicateText(dup, payload.currency),
+        confirmLabel: 'Save anyway',
+        cancelLabel: 'Cancel',
+    }));
+}
+window.confirmManualDuplicate = confirmManualDuplicate;
+
 // Pure: inline messages for the Add / Edit transaction form, keyed by
 // field: asset, portfolio, type, date, quantity, price, fees, tax. `v` holds
 // the raw texts (quantity, price, fees, tax as typed) and ids. opts.edit:
@@ -8080,6 +8116,7 @@ function setupAddTransaction() {
         const btn = modalEl.querySelector('button[type="submit"]');
         if (btn) btn.disabled = true;
         try {
+            if (!(await confirmManualDuplicate(payload, window.apiClient, confirmDialog))) return;
             const res = await window.apiClient.createTransaction(payload);
             const label = assetSel.selectedOptions[0] ? assetSel.selectedOptions[0].textContent.split(' — ')[0] : 'the asset';
             pfmMarkClean(form);

@@ -315,9 +315,27 @@ Creates a new transaction.
   "transaction_type": "buy",
   "quantity": 100,
   "price": 150.25,
-  "transaction_date": "2025-09-16"
+  "transaction_date": "2025-09-16",
+  "possible_duplicate": null
 }
 ```
+
+Hand entry is never refused as a duplicate (a second identical trade can be
+real). When a matching transaction was already stored (the import rules of
+`find_duplicate_transaction`: same asset, type, portfolio and date; cash within
+a cent for dividends/interest; quantity and price for trades), the row is saved
+and `possible_duplicate` names the match: `{id, date, transaction_type,
+quantity, price, portfolio_id}`.
+
+---
+
+### Duplicate Check
+**GET** `/api/v1/transactions/duplicate-check?asset_id=&transaction_type=&quantity=&price=&transaction_date=&portfolio_id=`
+
+Writes nothing. Returns `{"possible_duplicate": {...} | null}`, the same match
+`POST /transactions/` would report. 422 for an unknown type or a bad date, 404
+for an unknown asset. The web "Add transaction" form calls it before saving and
+asks "Save anyway?".
 
 ---
 

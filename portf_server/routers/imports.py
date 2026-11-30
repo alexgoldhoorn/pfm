@@ -173,6 +173,9 @@ class PreviewTransaction(BaseModel):
     broker: Optional[str] = None
     # Set by the preview endpoint when a matching transaction already exists.
     is_duplicate: bool = False
+    # The stored transaction the preview paired this row with. A save sends
+    # the ids of rows it leaves out in ``claimed_transaction_ids``.
+    duplicate_of: Optional[int] = None
     # Unchecked by default in the preview (e.g. buy/sell from brokers without ISIN detail).
     skip: bool = False
 
@@ -187,6 +190,8 @@ class PreviewBooking(BaseModel):
     is_duplicate: bool = False
     # Why it was flagged, e.g. "same amount on 2024-03-04 (#101)".
     duplicate_reason: Optional[str] = None
+    # The stored booking the preview paired this row with.
+    duplicate_of: Optional[int] = None
     # Save even if it matches a stored booking. The request-wide
     # duplicate_action does not apply to bookings: "Import anyway" chosen for
     # a transaction must not copy every duplicate cash movement too.
@@ -231,6 +236,12 @@ class SaveRequest(BaseModel):
     # the existing row. `force` is kept for backwards compatibility (== "add").
     duplicate_action: DuplicateAction = "skip"
     force: bool = False
+    # Stored rows the preview paired with rows the user left out of this save
+    # (their ``duplicate_of``). They match none of the rows sent, so two
+    # identical file lines against one stored row add exactly one: the
+    # unticked line keeps the stored row, the ticked one is new.
+    claimed_transaction_ids: List[int] = []
+    claimed_booking_ids: List[int] = []
 
 
 class SaveResponse(BaseModel):
@@ -686,8 +697,14 @@ def _flag_duplicates(
     portfolio_id: Optional[int] = None,
     deposits: Optional[List[PreviewDeposit]] = None,
 ) -> int:
-    """Mark preview rows that already exist in the DB (best-effort). Returns count."""
+    """Mark preview rows that already exist in the DB (best-effort). Returns count.
+
+    Count-aware, like the save: each stored row is paired with at most one
+    preview row (``duplicate_of``), so of two identical lines against one
+    stored row only the first is flagged.
+    """
     n = 0
+    tx_dedup = TransactionDeduplicator(db)
     for tx in previews:
         try:
             symbol = tx.symbol.upper()
@@ -704,15 +721,17 @@ def _flag_duplicates(
             if tx.broker:
                 existing_pf = db.get_portfolio_by_name(tx.broker)
                 pid = existing_pf["id"] if existing_pf else None
-            if db.find_duplicate_transaction(
+            match = tx_dedup.find(
                 asset_id=asset["id"],
                 transaction_type=tx.tx_type,
                 quantity=tx.quantity,
                 price=price,
                 transaction_date=tx.date,
                 portfolio_id=pid,
-            ):
+            )
+            if match:
                 tx.is_duplicate = True
+                tx.duplicate_of = match["id"]
                 n += 1
         except Exception:
             continue
@@ -726,6 +745,7 @@ def _flag_duplicates(
             rows.append(_booking_row(bk, pid))
         for bk, match in zip(bookings, db.match_existing_bookings(rows)):
             bk.is_duplicate = match is not None
+            bk.duplicate_of = match["id"] if match else None
             bk.duplicate_reason = _booking_dup_reason(match)
             bk._near_match = bool(match and match["match"] != "exact")
             if match:
@@ -925,7 +945,7 @@ def _save_import(
     # force=True is the legacy way to say "import duplicates anyway".
     action = "add" if body.force else body.duplicate_action
     # Compares each row only with transactions stored before this save.
-    tx_dedup = TransactionDeduplicator(db)
+    tx_dedup = TransactionDeduplicator(db, body.claimed_transaction_ids)
 
     for tx in body.transactions:
         try:
@@ -1084,7 +1104,8 @@ def _save_import(
         bk_portfolio_ids.append(bk_portfolio_id)
     try:
         bk_matches = db.match_existing_bookings(
-            [_booking_row(bk, pid) for bk, pid in zip(body.bookings, bk_portfolio_ids)]
+            [_booking_row(bk, pid) for bk, pid in zip(body.bookings, bk_portfolio_ids)],
+            exclude_ids=set(body.claimed_booking_ids),
         )
     except Exception as e:
         # without a journal the failure stays a 500, as it always was
@@ -1427,11 +1448,17 @@ def _import_broker_file(
     near = [b for b in bookings if b.is_duplicate and b._near_match]
     selected_bk = [b for b in bookings if not b.is_duplicate]
 
+    # The stored rows the left-out duplicates were paired with can't match a
+    # selected row: two identical lines against one stored row add one.
     body = SaveRequest(
         transactions=selected_tx,
         bookings=selected_bk,
         portfolio_id=portfolio_id,
         duplicate_action="skip",
+        claimed_transaction_ids=[t.duplicate_of for t in tx_dups if t.duplicate_of],
+        claimed_booking_ids=[
+            b.duplicate_of for b in bookings if b.is_duplicate and b.duplicate_of
+        ],
     )
     journal = _ImportJournal()
     batch = ImportBatch("broker")

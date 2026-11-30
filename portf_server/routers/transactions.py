@@ -132,13 +132,59 @@ class TransactionCreateRequest(BaseModel):
         return check_tx_price(value, info.data.get("transaction_type"))
 
 
+def _possible_duplicate(
+    db: Database,
+    asset_id: int,
+    transaction_type: str,
+    quantity: float,
+    price: float,
+    transaction_date: str,
+    portfolio_id: Optional[int],
+) -> Optional[dict]:
+    """Return the stored transaction a new one would duplicate, or None.
+
+    Same rules as every import (``Database.find_duplicate_transaction``): the
+    cash amount within a cent for dividends and interest, quantity and price
+    (or a price within 0.1% at the same cash amount) for trades, same asset,
+    type, portfolio and date, whichever path wrote the stored row.
+
+    Returns:
+        ``{id, date, transaction_type, quantity, price, portfolio_id}`` of the
+        match, or None.
+    """
+    match = db.find_duplicate_transaction(
+        asset_id=asset_id,
+        transaction_type=transaction_type.lower(),
+        quantity=quantity,
+        price=price,
+        transaction_date=transaction_date,
+        portfolio_id=portfolio_id,
+    )
+    if not match:
+        return None
+    return {
+        "id": match["id"],
+        "date": match["transaction_date"],
+        "transaction_type": match["transaction_type"],
+        "quantity": match["quantity"],
+        "price": match["price"],
+        "portfolio_id": match["portfolio_id"],
+    }
+
+
 @router.post("/", response_model=dict)
 async def create_transaction(
     request: TransactionCreateRequest,
     db: Database = Depends(get_database),
     api_key_info: dict = Depends(get_api_key_auth_for_transactions),
 ) -> dict:
-    """Create a new transaction."""
+    """Create a new transaction.
+
+    Hand entry accepts anything, duplicates included (a second identical trade
+    can be real). When a matching transaction is already stored, the response
+    names it in ``possible_duplicate`` (None otherwise); the row is saved
+    either way. The web form asks ``GET /duplicate-check`` before saving.
+    """
     try:
         # Validate that the asset exists
         asset = db.get_asset(request.asset_id)
@@ -155,6 +201,17 @@ async def create_transaction(
                     status_code=404,
                     detail=f"Portfolio with ID {request.portfolio_id} not found",
                 )
+
+        # Checked before the insert, or the new row would match itself.
+        possible_duplicate = _possible_duplicate(
+            db,
+            request.asset_id,
+            request.transaction_type,
+            request.quantity,
+            request.price,
+            request.transaction_date,
+            request.portfolio_id,
+        )
 
         # Create the transaction
         transaction_id = db.create_transaction(
@@ -180,6 +237,7 @@ async def create_transaction(
             "quantity": request.quantity,
             "price": request.price,
             "transaction_date": request.transaction_date,
+            "possible_duplicate": possible_duplicate,
         }
 
     except (HTTPException, RequestValidationError):
@@ -237,6 +295,46 @@ async def reconcile_transactions(
     )
     result["dry_run"] = request.dry_run
     return result
+
+
+# Single-segment GET: registered before "/{transaction_id}".
+@router.get("/duplicate-check", response_model=dict)
+def duplicate_check(
+    asset_id: int = Query(...),
+    transaction_type: str = Query(...),
+    quantity: float = Query(...),
+    price: float = Query(...),
+    transaction_date: DateString = Query(...),
+    portfolio_id: Optional[int] = Query(None),
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(get_api_key_auth_for_transactions),
+) -> dict:
+    """Say whether a transaction about to be entered by hand is already stored.
+
+    Writes nothing. The web "Add transaction" form calls it before saving and
+    asks "Save anyway?" when it finds one; saving is never blocked.
+
+    Returns:
+        ``{"possible_duplicate": {id, date, transaction_type, quantity, price,
+        portfolio_id} | None}``.
+    """
+    try:
+        kind = check_tx_type(transaction_type)
+    except PydanticCustomError as e:
+        raise HTTPException(status_code=422, detail=e.message())
+    if not db.get_asset(asset_id):
+        raise HTTPException(status_code=404, detail=f"Asset {asset_id} not found")
+    return {
+        "possible_duplicate": _possible_duplicate(
+            db,
+            asset_id,
+            kind,
+            quantity,
+            price,
+            transaction_date,
+            portfolio_id,
+        )
+    }
 
 
 @router.get("/{transaction_id}")
