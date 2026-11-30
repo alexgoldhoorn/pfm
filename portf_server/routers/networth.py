@@ -504,12 +504,18 @@ def create_valuation(
     )
     token = get_settings().indexa_token
     refreshed = False
+    fees_added = 0
     if token and body.provider == "indexa":
         results = refresh_account_valuations(
             db, token, only_portfolio=body.portfolio_id
         )
         refreshed = bool(results and results[0]["ok"])
-    return {**db.get_account_valuation(body.portfolio_id), "refreshed": refreshed}
+        fees_added = results[0].get("fees_added", 0) if results else 0
+    return {
+        **db.get_account_valuation(body.portfolio_id),
+        "refreshed": refreshed,
+        "fees_added": fees_added,
+    }
 
 
 @router.post("/valuations/refresh")
