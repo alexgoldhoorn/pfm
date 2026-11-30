@@ -433,6 +433,73 @@ def twr_from(
     return _chained_twr(ordered, realised)
 
 
+def early_period(
+    snapshots: list[dict],
+    realised: dict[str, float],
+    transactions: list[dict],
+    inception: Optional[str],
+    funded: Optional[str],
+    fx_on: Optional[Any] = None,
+    asset_names: Optional[dict] = None,
+) -> Optional[dict[str, Any]]:
+    """The small early stretch from *inception* to *funded*, explained.
+
+    A since-inception TWR weights the first months as fully as the rest even
+    when little money was in. When that stretch is long (more than
+    :data:`FUNDED_MIN_GAP_DAYS`), this returns its own time-weighted return
+    and the largest holding bought in it (share of the money invested then),
+    so the UI can say which period and which holding drive the headline.
+
+    Args:
+        snapshots: daily snapshots.
+        realised: realised EUR gain per day.
+        transactions: all transactions (``asset_id``, ``transaction_type``,
+            ``transaction_date``, ``total_amount``, ``currency``).
+        inception: first trade day ``YYYY-MM-DD``.
+        funded: first day the value reached the funded threshold.
+        fx_on: ``fx_on(currency, day) -> rate`` to EUR; None treats amounts as EUR.
+        asset_names: ``{asset_id: name}`` for the largest holding.
+
+    Returns:
+        ``{start, end, twr_pct, top_holding, top_share_pct}`` or None.
+    """
+    if not inception or not funded:
+        return None
+    gap = (date.fromisoformat(funded) - date.fromisoformat(inception)).days
+    if gap <= FUNDED_MIN_GAP_DAYS:
+        return None
+    ordered = sorted(
+        (s for s in snapshots if inception <= _d10(s["snapshot_date"]) <= funded),
+        key=lambda s: _d10(s["snapshot_date"]),
+    )
+    total, _annual = _chained_twr(ordered, realised)
+    if total is None:
+        return None
+    bought: dict[Any, float] = {}
+    for tx in transactions:
+        day = _d10(tx.get("transaction_date") or "")
+        if (tx.get("transaction_type") or "").lower() != "buy" or day >= funded:
+            continue
+        amount = float(tx.get("total_amount") or 0)
+        cur = (tx.get("currency") or "EUR").upper()
+        rate = fx_on(cur, day) if fx_on and cur != "EUR" else 1.0
+        bought[tx.get("asset_id")] = bought.get(tx.get("asset_id"), 0.0) + amount * rate
+    invested = sum(v for v in bought.values() if v > 0)
+    top_id = max(bought, key=bought.get) if bought else None
+    top_share = (
+        round(bought[top_id] / invested * 100, 1)
+        if top_id is not None and invested
+        else None
+    )
+    return {
+        "start": inception,
+        "end": funded,
+        "twr_pct": total,
+        "top_holding": (asset_names or {}).get(top_id) if top_id is not None else None,
+        "top_share_pct": top_share,
+    }
+
+
 def benchmark_return_from(
     closes: list[tuple[str, float]], start: str, end: Optional[str] = None
 ) -> Optional[float]:

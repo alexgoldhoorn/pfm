@@ -1074,6 +1074,23 @@ test("performanceTimingNote: a gap over 5 points names a small early base first,
     assert.doesNotMatch(small, /early months|misses a deposit/);
 });
 
+test("performanceTimingNote: with early_period it names the stretch, its return and the holding", () => {
+    const c = loadAppIntoContext();
+    const t = c.performanceTimingNote({
+        money_weighted_irr_pct: 8.8, annualised_twr_pct: -11.0,
+        early_period: { start: "2025-01-05", end: "2025-07-15", twr_pct: -37.2, top_holding: "Example Corp", top_share_pct: 53.4 },
+    });
+    assert.match(t, /the portfolio was small, largest holding Example Corp \(53% of the money invested then\)/);
+    assert.match(t, /returned −37\.2% in that stretch/);
+    assert.doesNotMatch(t, /misses a deposit/);
+    // Without a holding name the sentence still reads.
+    const bare = c.performanceTimingNote({
+        money_weighted_irr_pct: 8.8, annualised_twr_pct: -11.0,
+        early_period: { start: "2025-01-05", end: "2025-07-15", twr_pct: -37.2, top_holding: null },
+    });
+    assert.match(bare, /the portfolio was small, and it returned/);
+});
+
 test("dashFoldedIds: visible blocks past the first N, hidden ones skipped", () => {
     const c = loadAppIntoContext();
     const layout = { order: ["a", "b", "c", "d", "e"], hidden: ["b"] };
