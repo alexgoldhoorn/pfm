@@ -104,9 +104,15 @@ def check_data_quality(db: Any, today: date | None = None) -> list[dict]:
     A duplicate pair or suspicious row marked checked/snoozed on the
     Diagnostics page (ack id ``dq:{finding_key}``) no longer counts, so the
     item disappears once every finding has been looked at, and its detail
-    says how many were already checked.
+    says how many were already checked. Broker cash gaps (``dq:cash``, from
+    ``services/broker_cash.py``) follow the same rule.
     """
-    from portf_server.routers.analytics import dq_duplicates, dq_suspicious
+    from portf_server.routers.analytics import (
+        dq_duplicates,
+        dq_reconciliation,
+        dq_suspicious,
+    )
+    from portf_manager.services import broker_cash
     from portf_manager.services.action_item_acks import ack_is_active, list_acks
 
     acks = list_acks(db)
@@ -164,6 +170,44 @@ def check_data_quality(db: Any, today: date | None = None) -> list[dict]:
                     "checked": issues_checked,
                     "tab": "dq",
                     "finding_ids": [f"dq:{i['key']}" for i in issues],
+                },
+            }
+        )
+
+    # The reconciliation prices every position: skip it without a figure.
+    recon = (
+        dq_reconciliation(db=db, api_key_info={})
+        if broker_cash.has_any_figure(db)
+        else {}
+    )
+    gaps, gaps_checked = _open(recon.get("cash_findings") or [])
+    if gaps:
+        fresh = [g for g in gaps if not g["stale"]]
+        names = ", ".join(sorted({g["portfolio_name"] or "?" for g in gaps}))
+        stale_note = (
+            f" {len(gaps) - len(fresh)} broker figure(s) predate later trades."
+            if len(fresh) < len(gaps)
+            else ""
+        )
+        items.append(
+            {
+                "id": "dq:cash",
+                "category": "data_quality",
+                # A broker figure older than the latest trade never raises it.
+                "severity": "high" if fresh else "medium",
+                "title": (f"{len(gaps)} broker cash balance(s) differ from the ledger"),
+                "detail": (
+                    f"{names}: the implied cash is off from the broker's own "
+                    "figure by more than max(€50, 1% of invested)."
+                    + stale_note
+                    + _checked_note(gaps_checked)
+                ),
+                "link_page": "diagnostics",
+                "context": {
+                    "count": len(gaps),
+                    "checked": gaps_checked,
+                    "tab": "dq",
+                    "finding_ids": [f"dq:{g['key']}" for g in gaps],
                 },
             }
         )

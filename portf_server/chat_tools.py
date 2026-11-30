@@ -776,6 +776,7 @@ def _search_spending_transactions(
 def _get_tax_estimate(db: Database, year: Optional[int] = None) -> str:
     from portf_manager.tax_calculator import TaxCalculator
     from portf_manager.services.analytics_service import dividend_income
+    from portf_manager.services.fx_convert import amount_eur, fx_on_for
 
     yr = int(year) if year else date.today().year
     start = date(yr, 1, 1)
@@ -791,7 +792,8 @@ def _get_tax_estimate(db: Database, year: Optional[int] = None) -> str:
         pass
 
     all_txns = db.get_all_transactions()
-    div = dividend_income(all_txns)
+    fx_on = fx_on_for(db, _fx)
+    div = dividend_income(all_txns, fx_on)
     div_this_year = div["by_year"].get(str(yr), 0.0)
 
     interest_this_year = 0.0
@@ -801,9 +803,7 @@ def _get_tax_estimate(db: Database, year: Optional[int] = None) -> str:
         tx_date = str(tx.get("transaction_date", ""))[:4]
         if tx_date != str(yr):
             continue
-        interest_this_year += float(tx.get("price", 0) or 0) * float(
-            tx.get("quantity", 1) or 1
-        )
+        interest_this_year += amount_eur(tx, fx_on)
 
     return _j(
         {

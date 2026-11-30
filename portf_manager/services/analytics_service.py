@@ -17,6 +17,7 @@ from typing import Any, Optional
 
 # Re-exported: the IRR lives with the rest of the lifetime performance figures.
 from portf_manager.services.performance import money_weighted_irr  # noqa: F401,E402
+from portf_manager.services.fx_convert import FxOn, amount_eur
 
 logger = logging.getLogger(__name__)
 
@@ -144,8 +145,14 @@ def _parse_date(value: Any) -> Optional[date]:
 # ── Dividends ────────────────────────────────────────────────────────────────
 
 
-def dividend_income(transactions: list[dict]) -> dict[str, Any]:
-    """Aggregate dividend transactions into per-year, per-month, per-symbol income."""
+def dividend_income(transactions: list[dict], fx_on: FxOn) -> dict[str, Any]:
+    """Aggregate dividend transactions into per-year, per-month, per-symbol income.
+
+    Args:
+        transactions: Transaction rows (non-dividend rows are ignored).
+        fx_on: ``(currency, date) -> EUR rate``; every amount is converted at
+            its payment date, so the totals are EUR.
+    """
     by_year: dict[int, float] = defaultdict(float)
     by_month: dict[str, float] = defaultdict(float)
     by_symbol: dict[str, float] = defaultdict(float)
@@ -157,7 +164,7 @@ def dividend_income(transactions: list[dict]) -> dict[str, Any]:
         d = _parse_date(tx.get("transaction_date"))
         if not d:
             continue
-        amount = float(tx.get("total_amount") or 0)
+        amount = amount_eur(tx, fx_on)
         total += amount
         by_year[d.year] += amount
         by_month[f"{d.year}-{d.month:02d}"] += amount
@@ -176,12 +183,14 @@ def dividend_income(transactions: list[dict]) -> dict[str, Any]:
 def dividend_ttm_enrichment(
     transactions: list[dict],
     cost_by_symbol: dict[str, float],
+    fx_on: FxOn,
 ) -> dict:
     """Trailing-12-month dividend income per symbol, projected annual, and yield-on-cost.
 
     Args:
         transactions: All transactions (non-dividend rows are ignored).
-        cost_by_symbol: Current cost basis per symbol (for yield-on-cost calc).
+        cost_by_symbol: Current cost basis per symbol in EUR (yield-on-cost).
+        fx_on: ``(currency, date) -> EUR rate`` for each payment.
 
     Returns:
         dict with keys: ttm, ttm_by_symbol, projected_annual, yield_on_cost.
@@ -196,9 +205,7 @@ def dividend_ttm_enrichment(
         if d is None or d < cutoff:
             continue
         sym = tx.get("symbol", "?")
-        ttm_by_symbol[sym] = ttm_by_symbol.get(sym, 0) + float(
-            tx.get("total_amount") or 0
-        )
+        ttm_by_symbol[sym] = ttm_by_symbol.get(sym, 0) + amount_eur(tx, fx_on)
 
     yield_on_cost = {}
     for sym, ttm in ttm_by_symbol.items():

@@ -4138,7 +4138,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
                                     <span>
                                         <i class="bi bi-calculator me-2"></i>Cash &amp; Position Reconciliation
-                                        <span class="ms-1 text-muted" style="cursor:help" title="Implied cash = deposits − withdrawals − buys + sells + dividends + interest. Compare against your broker's cash balance."><i class="bi bi-info-circle"></i></span>
+                                        <span class="ms-1 text-muted" style="cursor:help" title="Implied cash = deposits − withdrawals − buys + sells + dividends + interest, in euros at each day's rate. Broker says: the cash your broker shows (typed in here, or from the Account API). Gap = implied − broker; it counts when it is over €50 or 1% of the positions value, whichever is more."><i class="bi bi-info-circle"></i></span>
                                     </span>
                                     <button class="btn btn-sm btn-outline-secondary" id="dqRerunRecon" title="Re-run"><i class="bi bi-arrow-clockwise"></i></button>
                                 </div>
@@ -4148,11 +4148,13 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                             <thead><tr>
                                                 <th>Portfolio</th>
                                                 <th class="text-end">Implied Cash</th>
+                                                <th class="text-end">Broker says</th>
+                                                <th class="text-end">Gap</th>
                                                 <th class="text-end">Positions value</th>
                                                 <th class="text-end">Total Accounted</th>
                                                 <th class="text-end">Net Bookings</th>
                                             </tr></thead>
-                                            <tbody id="dqReconBody"><tr><td colspan="5" class="text-muted small p-3">Load the Data quality tab to run checks.</td></tr></tbody>
+                                            <tbody id="dqReconBody"><tr><td colspan="7" class="text-muted small p-3">Load the Data quality tab to run checks.</td></tr></tbody>
                                         </table>
                                     </div>
                                 </div>

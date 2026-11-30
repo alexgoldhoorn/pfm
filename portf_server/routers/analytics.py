@@ -15,7 +15,7 @@ from typing import Literal, Optional
 import pandas as pd
 import yfinance as yf
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from portf_manager.services.analytics_service import (
     compute_beta_alpha,
@@ -65,7 +65,11 @@ from portf_manager.services.price_updater import (
     _CRYPTO_YF_OVERRIDES,
     yahoo_priceable,
 )
-from portf_manager import market
+
+# Tests patch market.get_fx_eur_on through this module.
+from portf_manager import market  # noqa: F401
+from portf_manager.services import broker_cash, fx_convert
+from portf_manager.services.fx_convert import amount_eur
 
 from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager, get_database, reuses_connection
@@ -86,38 +90,18 @@ def _d10(value) -> str:
     return str(value or "")[:10]
 
 
-# Historical rates are immutable — memoise per (currency, date) for the
-# lifetime of the worker so per-lot loops don't re-hit the kv_cache.
-_FX_HIST_MEMO: dict[tuple[str, str], float] = {}
+# Historical rates are memoised per worker in services.fx_convert; this alias
+# keeps the name tests clear between cases.
+_FX_HIST_MEMO = fx_convert.FX_HIST_MEMO
 
 
 def _fx_on(db, currency: str, on_date) -> float:
     """EUR rate at *on_date* (transaction-date FX); current rate as fallback.
 
-    Accepts a date, a 'YYYY-MM-DD...' string, or None. Only genuinely
-    historical (non-stale) rates are memoised.
+    Accepts a date, a 'YYYY-MM-DD...' string, or None. Delegates to
+    ``fx_convert.fx_on`` with this request's pinned current rate (``_fx``).
     """
-    cur = (currency or "EUR").strip().upper()
-    if cur == "EUR":
-        return 1.0
-    if isinstance(on_date, str):
-        try:
-            on_date = datetime.strptime(on_date[:10], "%Y-%m-%d").date()
-        except ValueError:
-            on_date = None
-    if isinstance(on_date, datetime):
-        on_date = on_date.date()
-    # Today (or later) is "now": the request's pinned current rate, never a
-    # second lookup that could disagree with it or be memoised for good.
-    if on_date is None or on_date >= date.today():
-        return _fx(cur)
-    memo_key = (cur, on_date.isoformat())
-    if memo_key in _FX_HIST_MEMO:
-        return _FX_HIST_MEMO[memo_key]
-    rate, stale = market.get_fx_eur_on(db, cur, on_date)
-    if not stale:
-        _FX_HIST_MEMO[memo_key] = rate
-    return rate
+    return fx_convert.fx_on(db, currency, on_date, current_rate=_fx)
 
 
 def _savings_income_eur(db, transactions: list, yr: int) -> tuple[float, float]:
@@ -128,6 +112,7 @@ def _savings_income_eur(db, transactions: list, yr: int) -> tuple[float, float]:
     """
     dividends = 0.0
     interest = 0.0
+    fx_on = _fx_on_db(db)
     for tx in transactions:
         tx_type = (tx.get("transaction_type") or "").lower()
         if tx_type not in ("dividend", "interest"):
@@ -135,12 +120,11 @@ def _savings_income_eur(db, transactions: list, yr: int) -> tuple[float, float]:
         d = str(tx.get("transaction_date", ""))[:10]
         if d[:4] != str(yr):
             continue
-        cur = (tx.get("currency") or "EUR").upper()
-        amount_eur = float(tx.get("total_amount") or 0) * _fx_on(db, cur, d)
+        amt = amount_eur(tx, fx_on)
         if tx_type == "dividend":
-            dividends += amount_eur
+            dividends += amt
         else:
-            interest += amount_eur
+            interest += amt
     return dividends, interest
 
 
@@ -159,6 +143,7 @@ def _year_withholding_eur(
     dividends_gross = 0.0
     dividend_wh = 0.0
     interest_wh = 0.0
+    fx_on = _fx_on_db(db)
     for tx in transactions:
         tx_type = (tx.get("transaction_type") or "").lower()
         if tx_type not in ("dividend", "interest"):
@@ -171,11 +156,9 @@ def _year_withholding_eur(
             continue
         if not (start <= dd <= end):
             continue
-        cur = (tx.get("currency") or "EUR").upper()
-        fx = _fx_on(db, cur, dd)
-        withheld = float(tx.get("tax") or 0) * fx
+        withheld = amount_eur(tx, fx_on, "tax")
         if tx_type == "dividend":
-            dividends_gross += float(tx.get("total_amount") or 0) * fx
+            dividends_gross += amount_eur(tx, fx_on)
             dividend_wh += withheld
         else:
             interest_wh += withheld
@@ -324,8 +307,9 @@ async def get_dividends(
     yield-on-cost divides by the EUR cost basis at purchase-date rates — so a
     USD dividend and a EUR one add up, and neither ratio moves with today's FX.
     """
-    txns = to_eur_transactions(db.get_all_transactions(), _fx_on_db(db))
-    income = dividend_income(txns)
+    fx_on = _fx_on_db(db)
+    txns = to_eur_transactions(db.get_all_transactions(), fx_on)
+    income = dividend_income(txns, fx_on)
 
     # Build cost_by_symbol from current open positions (for yield-on-cost)
     positions, _ = compute_positions(txns)
@@ -338,7 +322,7 @@ async def get_dividends(
             sym = asset["symbol"]
             cost_by_symbol[sym] = cost_by_symbol.get(sym, 0) + pos["cost"]
 
-    ttm_data = dividend_ttm_enrichment(txns, cost_by_symbol)
+    ttm_data = dividend_ttm_enrichment(txns, cost_by_symbol, fx_on)
 
     names = {a["symbol"]: a.get("name", a["symbol"]) for a in db.get_all_assets()}
 
@@ -1863,6 +1847,9 @@ def dq_reconciliation(
     """
     portfolios = db.get_all_portfolios()
     result = []
+    cash_findings = []
+    fx_on = _fx_on_db(db)
+    actual_by_pid = broker_cash.actual_cash(db, fx_on)
 
     for p in portfolios:
         pid = p["id"]
@@ -1870,10 +1857,14 @@ def dq_reconciliation(
         bookings = db.get_all_bookings(portfolio_id=pid)
 
         deposits = sum(
-            float(b["amount"] or 0) for b in bookings if b["action"] == "Deposit"
+            float(b["amount"] or 0) * fx_on(b.get("currency") or "EUR", b["date"])
+            for b in bookings
+            if b["action"] == "Deposit"
         )
         withdrawals = sum(
-            float(b["amount"] or 0) for b in bookings if b["action"] == "Withdrawal"
+            float(b["amount"] or 0) * fx_on(b.get("currency") or "EUR", b["date"])
+            for b in bookings
+            if b["action"] == "Withdrawal"
         )
         net_bookings = deposits - withdrawals
 
@@ -1884,9 +1875,7 @@ def dq_reconciliation(
         for tx in txns:
             # total_amount is in the trade's own currency; a USD or SEK trade
             # added as euros made a broker's implied cash thousands off.
-            amt = float(tx["total_amount"] or 0) * _fx_on(
-                db, tx.get("currency") or "EUR", tx.get("transaction_date")
-            )
+            amt = amount_eur(tx, fx_on)
             tx_type = tx["transaction_type"]
             if tx_type == "buy":
                 buy_costs += amt
@@ -1921,22 +1910,66 @@ def dq_reconciliation(
             else:
                 invested_value += pos["cost"] * _fx(currency)
 
-        result.append(
-            {
-                "portfolio_id": pid,
-                "portfolio_name": p["name"],
-                "net_bookings": round(net_bookings, 2),
-                "buy_costs": round(buy_costs, 2),
-                "sell_proceeds": round(sell_proceeds, 2),
-                "dividend_income": round(dividend_income_total, 2),
-                "interest_income": round(interest_income_total, 2),
-                "implied_cash": round(implied_cash, 2),
-                "invested_value": round(invested_value, 2),
-                "total_accounted": round(implied_cash + invested_value, 2),
-            }
-        )
+        row = {
+            "portfolio_id": pid,
+            "portfolio_name": p["name"],
+            "account_type": p.get("account_type") or "brokerage",
+            "net_bookings": round(net_bookings, 2),
+            "buy_costs": round(buy_costs, 2),
+            "sell_proceeds": round(sell_proceeds, 2),
+            "dividend_income": round(dividend_income_total, 2),
+            "interest_income": round(interest_income_total, 2),
+            "implied_cash": round(implied_cash, 2),
+            "invested_value": round(invested_value, 2),
+            "total_accounted": round(implied_cash + invested_value, 2),
+        }
+        dates = [_d10(t.get("transaction_date")) for t in txns]
+        dates += [_d10(b.get("date")) for b in bookings]
+        latest = max((d for d in dates if d), default=None)
+        row.update(broker_cash.check_portfolio(row, actual_by_pid.get(pid), latest))
+        if row["cash_finding"]:
+            cash_findings.append(row["cash_finding"])
+        result.append(row)
 
-    return {"portfolios": result}
+    return {"portfolios": result, "cash_findings": cash_findings}
+
+
+class BrokerCashIn(BaseModel):
+    """The broker's own cash balance for one portfolio, as read off its app."""
+
+    amount: float = Field(..., ge=-1e12, le=1e12)
+    currency: str = Field("EUR", pattern=r"^[A-Za-z]{3}$")
+    as_of: str = Field(..., description="YYYY-MM-DD the broker showed it")
+
+
+@router.put("/dq/broker-cash/{portfolio_id}")
+def put_broker_cash(
+    portfolio_id: int,
+    body: BrokerCashIn,
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(_auth),
+) -> dict:
+    """Store the broker's real cash balance used by the cash check."""
+    if not db.get_portfolio(portfolio_id):
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    try:
+        row = broker_cash.set_manual(
+            db, portfolio_id, body.amount, body.currency, body.as_of
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return {"portfolio_id": portfolio_id, **row, "source": "manual"}
+
+
+@router.delete("/dq/broker-cash/{portfolio_id}")
+def delete_broker_cash(
+    portfolio_id: int,
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(_auth),
+) -> dict:
+    """Forget the hand-entered broker cash of one portfolio."""
+    broker_cash.delete_manual(db, portfolio_id)
+    return {"portfolio_id": portfolio_id, "deleted": True}
 
 
 def _within_pct(a: float, b: float, pct: float) -> bool:

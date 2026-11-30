@@ -14,6 +14,7 @@ from portf_manager.services.analytics_service import (
     dividend_income,
     irpf_savings_tax,
 )
+from portf_manager.services.fx_convert import amount_eur, fx_on_for
 from portf_manager.services.performance import compute_performance
 from portf_manager.services.risk_metrics import compute_portfolio_risk
 from portf_manager.tax_calculator import TaxCalculator
@@ -115,28 +116,27 @@ def gather_diversification(
 def gather_fees_and_dividends(
     db: Any, portfolio_id: Optional[int] = None
 ) -> dict[str, Any]:
-    """Fee drag % and trailing-12m dividend income."""
+    """Fee drag % and trailing-12m dividend income, in EUR at trade-date FX."""
     txns = db.get_all_transactions(portfolio_id=portfolio_id)
     portfolios = {p["id"]: p["name"] for p in db.get_all_portfolios()}
     total_fees = total_invested = 0.0
     by_broker: dict[str, dict] = {}
+    fx_on = fx_on_for(db, _fx)
 
     for tx in txns:
-        asset = db.get_asset(tx["asset_id"])
-        cur = asset.get("currency", "EUR") if asset else "EUR"
-        fees = float(tx.get("fees") or 0) * _fx(cur)
+        fees = amount_eur(tx, fx_on, "fees")
         pname = portfolios.get(tx.get("portfolio_id"), "Unassigned")
         entry = by_broker.setdefault(pname, {"fees_eur": 0.0, "invested_eur": 0.0})
         entry["fees_eur"] += fees
         total_fees += fees
         if tx["transaction_type"].lower() == "buy":
-            amt = float(tx["total_amount"] or 0) * _fx(cur)
+            amt = amount_eur(tx, fx_on)
             entry["invested_eur"] += amt
             total_invested += amt
 
     cutoff = date.today().replace(year=date.today().year - 1).isoformat()
     ttm = sum(
-        float(tx.get("total_amount") or 0)
+        amount_eur(tx, fx_on)
         for tx in txns
         if tx.get("transaction_type", "").lower() == "dividend"
         and str(tx.get("transaction_date", ""))[:10] >= cutoff
@@ -181,7 +181,8 @@ def gather_tax(db: Any, portfolio_id: Optional[int] = None) -> dict[str, Any]:
         logger.warning(f"Tax calc failed: {e}")
 
     txns = db.get_all_transactions(portfolio_id=portfolio_id)
-    div = dividend_income(txns)
+    fx_on = fx_on_for(db, _fx)
+    div = dividend_income(txns, fx_on)
 
     # Interest income this year (P2P / savings — taxed in the savings base too)
     interest_this_year = 0.0
@@ -190,7 +191,7 @@ def gather_tax(db: Any, portfolio_id: Optional[int] = None) -> dict[str, Any]:
             continue
         d = str(tx.get("transaction_date", ""))[:10]
         if d[:4] == str(yr):
-            interest_this_year += float(tx.get("total_amount") or 0)
+            interest_this_year += amount_eur(tx, fx_on)
 
     savings_base = realised_gain + div["by_year"].get(str(yr), 0.0) + interest_this_year
 

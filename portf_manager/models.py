@@ -8,7 +8,7 @@ for cash flows, position calculations, and portfolio analysis.
 
 from dataclasses import dataclass, field
 from datetime import datetime, date
-from typing import Dict, List, Optional, Any, Protocol, Tuple
+from typing import Any, Callable, Dict, List, Optional, Protocol, Tuple
 from decimal import Decimal
 from enum import Enum
 
@@ -737,9 +737,22 @@ class Portfolio:
         return unrealized_gain, unrealized_percent
 
     def calculate_cash_flows(
-        self, start_date: Optional[date] = None, end_date: Optional[date] = None
+        self,
+        start_date: Optional[date] = None,
+        end_date: Optional[date] = None,
+        fx_on: Optional[Callable[[str, Any], float]] = None,
     ) -> Dict[str, Decimal]:
-        """Calculate cash flows for a period."""
+        """Calculate cash flows for a period, in EUR.
+
+        Args:
+            start_date: First day counted (inclusive).
+            end_date: Last day counted (inclusive).
+            fx_on: ``(currency, date) -> EUR rate``; defaults to
+                transaction-date FX through this portfolio's database.
+        """
+        from portf_manager.services.fx_convert import amount_eur, fx_on_for
+
+        fx = fx_on or fx_on_for(self._db_adapter)
         transactions = self.get_all_transactions()
 
         cash_flows = {
@@ -757,7 +770,10 @@ class Portfolio:
             if end_date and transaction.transaction_date > end_date:
                 continue
 
-            cash_impact = transaction.get_cash_flow_impact()
+            # Rows may be in different currencies: add them up in EUR.
+            total_eur = Decimal(str(amount_eur(transaction, fx)))
+            net_eur = total_eur - Decimal(str(amount_eur(transaction, fx, "fees")))
+            cash_impact = net_eur if transaction.is_cash_flow_positive() else -net_eur
 
             if cash_impact > 0:
                 cash_flows["total_inflows"] += cash_impact
@@ -765,11 +781,11 @@ class Portfolio:
                 cash_flows["total_outflows"] += abs(cash_impact)
 
             if transaction.transaction_type == TransactionType.DIVIDEND:
-                cash_flows["dividends"] += transaction.total_amount
+                cash_flows["dividends"] += total_eur
             elif transaction.transaction_type == TransactionType.BUY:
-                cash_flows["buys"] += transaction.total_amount
+                cash_flows["buys"] += total_eur
             elif transaction.transaction_type == TransactionType.SELL:
-                cash_flows["sells"] += transaction.total_amount
+                cash_flows["sells"] += total_eur
 
         cash_flows["net_cash_flow"] = (
             cash_flows["total_inflows"] - cash_flows["total_outflows"]

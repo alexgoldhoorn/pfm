@@ -2056,6 +2056,49 @@ function actionItemsChatPrompt(items) {
 window.actionItemsChatPrompt = actionItemsChatPrompt;
 
 // kind: 'dup' | 'susp' | 'stale'
+// Pure: the "Broker says" cell of a reconciliation row: the broker's own
+// cash figure and its date, with Edit / Clear controls (Clear only for a
+// figure typed here; an Account API figure comes from the provider).
+function dqBrokerCashHtml(p) {
+    const pid = esc(p.portfolio_id);
+    const name = esc(p.portfolio_name || '');
+    // A bank account's balance comes from its statements, not this check.
+    if (p.account_type === 'bank') return '<span class="text-muted">—</span>';
+    if (p.actual_cash == null) {
+        return `<button type="button" class="btn btn-outline-secondary btn-sm dq-cash-edit" data-pid="${pid}" title="Add the cash balance your broker shows" aria-label="Add broker cash for ${name}"><i class="bi bi-plus-lg"></i><span class="d-none d-md-inline ms-1">Add</span></button>`;
+    }
+    const manual = p.actual_cash_source === 'manual';
+    const cur = p.actual_cash_currency || 'EUR';
+    const native = cur !== 'EUR'
+        ? `<div class="small text-muted">${Fmt.amt(Fmt.money(p.actual_cash, 'EUR'))}</div>` : '';
+    const src = manual ? 'typed in' : 'Account API';
+    const clear = manual
+        ? `<button type="button" class="btn btn-outline-secondary btn-sm dq-cash-clear" data-pid="${pid}" title="Clear" aria-label="Clear broker cash for ${name}"><i class="bi bi-x-lg"></i></button>` : '';
+    return `<div class="font-monospace">${Fmt.amt(Fmt.money(p.actual_cash_amount, cur))}</div>${native}`
+        + `<div class="small text-muted">on ${esc(Fmt.date(p.actual_cash_as_of))} · ${src}</div>`
+        + `<div class="btn-group btn-group-sm mt-1"><button type="button" class="btn btn-outline-secondary btn-sm dq-cash-edit" data-pid="${pid}" title="${manual ? 'Edit' : 'Type a newer figure'}" aria-label="Edit broker cash for ${name}"><i class="bi bi-pencil"></i></button>${clear}</div>`;
+}
+window.dqBrokerCashHtml = dqBrokerCashHtml;
+
+// Pure: the "Gap" cell (implied − broker, EUR). Over the threshold it is
+// coloured and says so in words; a broker figure older than the latest trade
+// says that instead of alarming. A checked finding reads neutral.
+function dqCashGapHtml(p, status) {
+    if (p.cash_gap == null) return '<span class="text-muted">—</span>';
+    const over = !!p.cash_gap_over;
+    const open = (status || 'open') === 'open';
+    let cls = '';
+    if (over && open) cls = p.cash_figure_stale ? 'text-warning-emphasis' : 'text-danger fw-semibold';
+    const label = !over
+        ? `within ${Fmt.money(p.cash_gap_threshold, 'EUR', 0)}`
+        : p.cash_figure_stale
+            ? `over ${Fmt.money(p.cash_gap_threshold, 'EUR', 0)}; cash figure dated ${Fmt.date(p.actual_cash_as_of)}, trades since then`
+            : `over ${Fmt.money(p.cash_gap_threshold, 'EUR', 0)}`;
+    return `<div class="font-monospace ${cls}">${Fmt.amt(Fmt.money(p.cash_gap, 'EUR'))}</div>`
+        + `<div class="small text-muted">${esc(label)}</div>`;
+}
+window.dqCashGapHtml = dqCashGapHtml;
+
 function dqFindingChatPrompt(kind, f) {
     const tx = t => `#${t.id} ${Fmt.date(t.date)} ${t.type} ${Fmt.num(t.quantity, 0, 4)} @ ${Fmt.num(t.price, 0, 4)}`;
     if (kind === 'dup') {
@@ -2067,6 +2110,15 @@ function dqFindingChatPrompt(kind, f) {
             '',
             `Use get_transactions(symbol="${f.tx_a.asset}") to see the surrounding history and judge whether these are the same trade imported twice or two real fills. `
             + 'If one should be deleted, tell me which and why; if both are legitimate, offer to mark the finding checked with a note (set_action_item_status).',
+        ].join('\n');
+    }
+    if (kind === 'cash') {
+        return [
+            `Broker cash gap in ${f.portfolio_name}: the ledger implies ${Fmt.money(f.implied_cash, 'EUR')} of cash, the broker reported ${Fmt.money(f.actual_cash, 'EUR')} on ${f.actual_as_of} (gap ${Fmt.money(f.gap, 'EUR')}, threshold ${Fmt.money(f.threshold, 'EUR')}).${f.stale ? ' The broker figure is older than the latest trade.' : ''}`,
+            `Finding id: dq:${f.key}`,
+            '',
+            'Use get_transactions and the bookings of this portfolio to find what the ledger misses or double counts (missing deposits, fees, a foreign trade counted as euros). '
+            + 'Tell me what to fix, or offer to mark it checked with a note (set_action_item_status).',
         ].join('\n');
     }
     if (kind === 'susp') {
@@ -2136,9 +2188,12 @@ function diagOverviewModel(state, now) {
     const susp = s.susp || [];
     const openDups = dups.filter(d => findingStatus(acks, 'dq:' + d.key, nowDt) === 'open');
     const openSusp = susp.filter(i => findingStatus(acks, 'dq:' + i.key, nowDt) === 'open');
-    const dqOpen = openDups.length + openSusp.length;
-    const dqChecked = dups.length + susp.length - dqOpen;
-    const serious = openDups.some(d => d.label === 'likely') || openSusp.some(i => i.severity === 'warning');
+    const cash = s.cash || [];
+    const openCash = cash.filter(c => findingStatus(acks, 'dq:' + c.key, nowDt) === 'open');
+    const dqOpen = openDups.length + openSusp.length + openCash.length;
+    const dqChecked = dups.length + susp.length + cash.length - dqOpen;
+    const serious = openDups.some(d => d.label === 'likely') || openSusp.some(i => i.severity === 'warning')
+        || openCash.some(c => c.severity === 'warning');
     chips.push({ key: 'dq', tab: 'dq', tone: dqOpen ? (serious ? 'danger' : 'warning') : 'success', label: 'Data quality',
         value: dqOpen
             ? `${dqOpen} open finding${dqOpen === 1 ? '' : 's'}${dqChecked ? ` · ${dqChecked} checked` : ''}`
@@ -2189,7 +2244,7 @@ window.diagnosticsChatPrompt = diagnosticsChatPrompt;
 // ── Diagnostics page ────────────────────────────────────────────────────────
 // Everything the page fetched, so the overview, the tab badges and the DQ
 // cards work from one snapshot (Re-run buttons refetch their own part).
-let _diagState = { fresh: null, runs: [], dups: null, susp: null, logs: [], acks: {} };
+let _diagState = { fresh: null, runs: [], dups: null, susp: null, cash: null, logs: [], acks: {} };
 
 function _diagTone(tone) {
     return { success: 'var(--pfm-pos)', warning: 'var(--pfm-warn)', danger: 'var(--pfm-neg)' }[tone] || 'var(--viz-neutral)';
@@ -2484,27 +2539,139 @@ async function loadDataQualityTab(force = false) {
     async function _loadReconCard() {
         const el = document.getElementById('dqReconBody');
         if (!el) return;
-        el.innerHTML = '<tr><td colspan="5" class="text-muted small p-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
+        el.innerHTML = '<tr><td colspan="7" class="text-muted small p-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</td></tr>';
         let data = null;
         let loadErr = null;
         try { data = await window.apiClient.getDQReconciliation(); } catch (e) { loadErr = e; }
         if (!data) {
-            el.innerHTML = cardErrorRowHtml('the reconciliation', loadErr, () => loadDataQualityTab(true), 5);
+            el.innerHTML = cardErrorRowHtml('the reconciliation', loadErr, () => loadDataQualityTab(true), 7);
             return;
         }
+        _diagState.cash = data.cash_findings || [];
+        renderDiagOverview();
         const portfolios = Array.isArray(data) ? data : (data.portfolios || []);
         if (!portfolios.length) {
-            el.innerHTML = '<tr><td colspan="5" class="text-muted small p-3">No portfolios found.</td></tr>';
+            el.innerHTML = '<tr><td colspan="7" class="text-muted small p-3">No portfolios found.</td></tr>';
             return;
         }
-        el.innerHTML = portfolios.map(p => `
-            <tr>
+        el.innerHTML = portfolios.map(p => {
+            const f = p.cash_finding;
+            const id = f ? 'dq:' + f.key : '';
+            const status = f ? findingStatus(_diagState.acks, id) : 'open';
+            const ack = f ? _diagState.acks[id] : null;
+            const actions = f
+                ? `<div class="btn-group btn-group-sm flex-wrap mt-1">${_dqActionButtons(id, status, ack, '', `cash gap in ${p.portfolio_name}`)}</div>`
+                : '';
+            return `
+            <tr data-recon-pid="${esc(p.portfolio_id)}">
                 <td class="fw-semibold">${esc(p.portfolio_name)}</td>
                 <td class="text-end font-monospace">${Fmt.amt(Fmt.num(p.implied_cash, 2, 2))}</td>
+                <td class="text-end">${dqBrokerCashHtml(p)}</td>
+                <td class="text-end">${dqCashGapHtml(p, status)}${actions}</td>
                 <td class="text-end font-monospace">${Fmt.amt(Fmt.num(p.invested_value, 2, 2))}</td>
                 <td class="text-end font-monospace fw-semibold">${Fmt.amt(Fmt.num(p.total_accounted, 2, 2))}</td>
                 <td class="text-end small text-muted">${Fmt.amt(Fmt.num(p.net_bookings, 2, 2))}</td>
-            </tr>`).join('');
+            </tr>`;
+        }).join('');
+
+        el.querySelectorAll('.dq-cash-edit').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const p = portfolios.find(x => String(x.portfolio_id) === btn.dataset.pid);
+                if (p) _openBrokerCashForm(btn.closest('tr'), p);
+            });
+        });
+        el.querySelectorAll('.dq-cash-clear').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const p = portfolios.find(x => String(x.portfolio_id) === btn.dataset.pid);
+                if (!p) return;
+                if (!(await confirmDialog({ title: 'Clear broker cash', message: `Forget the cash figure you typed for ${p.portfolio_name}? The cash check stops for it until you add one again.`, confirmLabel: 'Clear' }))) return;
+                try {
+                    await window.apiClient.deleteBrokerCash(p.portfolio_id);
+                    notify('Broker cash cleared', 'success');
+                    await _loadReconCard();
+                } catch (e) {
+                    notify('Could not clear: ' + errText(e), 'danger');
+                }
+            });
+        });
+        el.querySelectorAll('.dq-ack').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const f = (_diagState.cash || []).find(x => 'dq:' + x.key === btn.dataset.id);
+                const title = f ? `Cash gap in ${f.portfolio_name}` : btn.dataset.id;
+                if (await _dqApplyAck(btn, title)) await _loadReconCard();
+            });
+        });
+        el.querySelectorAll('.dq-chat').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const f = (_diagState.cash || []).find(x => 'dq:' + x.key === btn.dataset.id);
+                if (f) openChatWithContext(`Cash gap: ${f.portfolio_name}`, dqFindingChatPrompt('cash', f));
+            });
+        });
+    }
+
+    // Inline form under a reconciliation row: the broker's cash, its
+    // currency and the day the broker showed it.
+    function _openBrokerCashForm(row, p) {
+        const next = row.nextElementSibling;
+        if (next && next.classList.contains('dq-cash-form-row')) { next.remove(); return; }
+        const pid = String(p.portfolio_id).replace(/\W/g, '');
+        const manual = p.actual_cash_source === 'manual';
+        const amount = manual && p.actual_cash_amount != null ? pfmFormatNumberText(p.actual_cash_amount, { money: true }) : '';
+        const cur = manual && p.actual_cash_currency ? p.actual_cash_currency : 'EUR';
+        const day = manual && p.actual_cash_as_of ? p.actual_cash_as_of : pfmLocalDate();
+        const tr = document.createElement('tr');
+        tr.className = 'dq-cash-form-row';
+        tr.innerHTML = `<td colspan="7">
+            <form class="row g-2 align-items-end" novalidate>
+                <div class="col-12 col-sm-4 pfm-w-amount">
+                    <label class="form-label small fw-semibold mb-1" for="dqCashAmt${pid}">Cash the broker shows</label>
+                    <input type="text" inputmode="decimal" autocomplete="off" class="form-control form-control-sm text-end" id="dqCashAmt${pid}" data-pfm-num="money" value="${esc(amount)}">
+                </div>
+                <div class="col-4 col-sm-2">
+                    <label class="form-label small fw-semibold mb-1" for="dqCashCur${pid}">Currency</label>
+                    <input type="text" maxlength="3" autocomplete="off" class="form-control form-control-sm text-uppercase" id="dqCashCur${pid}" value="${esc(cur)}">
+                </div>
+                <div class="col-8 col-sm-3 pfm-w-date">
+                    <label class="form-label small fw-semibold mb-1" for="dqCashDate${pid}">On</label>
+                    <input type="date" class="form-control form-control-sm" id="dqCashDate${pid}" value="${esc(day)}" max="${esc(pfmLocalDate())}">
+                </div>
+                <div class="col-12 col-sm-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm dq-cash-cancel">Cancel</button>
+                </div>
+                <div class="col-12 small text-muted">The cash balance your broker's app or statement shows for ${esc(p.portfolio_name)}. The check compares it with the implied cash.</div>
+                <div class="col-12 pfm-form-error" hidden></div>
+            </form></td>`;
+        row.insertAdjacentElement('afterend', tr);
+        const form = tr.querySelector('form');
+        const amtEl = tr.querySelector(`#dqCashAmt${pid}`);
+        const curEl = tr.querySelector(`#dqCashCur${pid}`);
+        const dateEl = tr.querySelector(`#dqCashDate${pid}`);
+        const cancel = () => { tr.remove(); const b = row.querySelector('.dq-cash-edit'); if (b) b.focus(); };
+        tr.querySelector('.dq-cash-cancel').addEventListener('click', cancel);
+        amtEl.focus();
+        form.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            pfmClearFieldErrors(form);
+            const raw = pfmNumText(amtEl);
+            const issue = pfmNumberIssue(raw, { required: true, kind: 'money' });
+            if (issue) { pfmSetFieldError(amtEl, issue); amtEl.focus(); return; }
+            const currency = String(curEl.value || '').trim().toUpperCase();
+            if (!/^[A-Z]{3}$/.test(currency)) { pfmSetFieldError(curEl, 'Use a three-letter code, for example EUR.'); curEl.focus(); return; }
+            if (!dateEl.value) { pfmSetFieldError(dateEl, 'Enter the day the broker showed this balance.'); dateEl.focus(); return; }
+            if (dateEl.value > pfmLocalDate()) { pfmSetFieldError(dateEl, 'The date cannot be in the future.'); dateEl.focus(); return; }
+            try {
+                await window.apiClient.putBrokerCash(p.portfolio_id, {
+                    amount: pfmParseNumber(raw).value, currency, as_of: dateEl.value,
+                });
+                notify(`Saved the broker cash for ${p.portfolio_name}`, 'success');
+                await _loadReconCard();
+                const again = document.querySelector(`#dqReconBody tr[data-recon-pid="${pid}"] .dq-cash-edit`);
+                if (again) again.focus();
+            } catch (e) {
+                pfmShowSaveError(form, e, { amount: amtEl.id, currency: curEl.id, as_of: dateEl.id }, 'the broker cash');
+            }
+        });
     }
 
     async function _loadDupsCard(refetch = false) {
@@ -4581,6 +4748,26 @@ function createAPIClient() {
                 headers: { 'X-API-Key': this.apiKey }
             });
             if (!resp.ok) throw pfmHttpError(resp, 'Failed to load reconciliation data');
+            return resp.json();
+        },
+
+        // The broker's own cash balance for the Data quality cash check.
+        async putBrokerCash(portfolioId, body) {
+            const resp = await fetch(this.baseURL + '/api/v1/analytics/dq/broker-cash/' + encodeURIComponent(portfolioId), {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
+                body: JSON.stringify(body)
+            });
+            if (!resp.ok) throw pfmHttpError(resp, errorDetailFromBody(await resp.text(), 'Failed to save the broker cash'));
+            return resp.json();
+        },
+
+        async deleteBrokerCash(portfolioId) {
+            const resp = await fetch(this.baseURL + '/api/v1/analytics/dq/broker-cash/' + encodeURIComponent(portfolioId), {
+                method: 'DELETE',
+                headers: { 'X-API-Key': this.apiKey }
+            });
+            if (!resp.ok) throw pfmHttpError(resp, 'Failed to clear the broker cash');
             return resp.json();
         },
 

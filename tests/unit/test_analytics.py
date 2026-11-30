@@ -46,7 +46,7 @@ class TestAnalyticsService:
                 "symbol": "BBB",
             },
         ]
-        result = dividend_income(txns)
+        result = dividend_income(txns, lambda cur, d: 1.0)
         assert result["total"] == 25
         assert result["by_year"]["2025"] == 25
         assert result["by_symbol"]["AAA"] == 25
@@ -349,7 +349,7 @@ def test_dividend_ttm_enrichment_basic():
         }
     ]
     cost_by_symbol = {"AAPL": 1000.0}
-    result = dividend_ttm_enrichment(txns, cost_by_symbol)
+    result = dividend_ttm_enrichment(txns, cost_by_symbol, lambda cur, d: 1.0)
     assert result["ttm"] == pytest.approx(100.0)
     assert result["ttm_by_symbol"]["AAPL"] == pytest.approx(100.0)
     assert result["projected_annual"] == pytest.approx(100.0)
@@ -369,7 +369,7 @@ def test_dividend_ttm_enrichment_excludes_old():
             "symbol": "OLD",
         }
     ]
-    result = dividend_ttm_enrichment(txns, {})
+    result = dividend_ttm_enrichment(txns, {}, lambda cur, d: 1.0)
     assert result["ttm"] == pytest.approx(0.0)
     assert result["ttm_by_symbol"] == {}
 

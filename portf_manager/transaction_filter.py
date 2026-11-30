@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from dataclasses import dataclass
 
 from .models import Transaction, DatabaseAdapter
+from .services.fx_convert import amount_eur, fx_on_for
 from .auth import AuthManager
 
 
@@ -216,6 +217,7 @@ class TransactionFilterService:
             }
 
         # Calculate summary statistics
+        fx_on = fx_on_for(self.db_adapter)
         symbols = set()
         transaction_types = {}
         total_value = 0.0
@@ -233,8 +235,8 @@ class TransactionFilterService:
             tx_type = tx.transaction_type.value
             transaction_types[tx_type] = transaction_types.get(tx_type, 0) + 1
 
-            # Sum total values
-            total_value += float(tx.total_amount)
+            # Sum total values in EUR: rows may be in different currencies.
+            total_value += amount_eur(tx, fx_on)
 
             # Track date range
             if earliest_date is None or tx.transaction_date < earliest_date:

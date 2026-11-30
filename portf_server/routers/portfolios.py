@@ -5,13 +5,14 @@ Handles portfolio management and analysis.
 """
 
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Literal, Optional
 from fastapi import APIRouter, HTTPException, status, Depends, Request, Query
 from pydantic import BaseModel, Field
 import logging
 
 from portf_manager import market
+from portf_manager.services import fx_convert
 from portf_manager.database import Database
 from portf_manager.positions import compute_positions, native_positions
 from portf_manager.services.cash_ledger import cash_by_portfolio
@@ -83,16 +84,15 @@ def _get_fx_rate(currency: str) -> float:
     return float(_get_fx_info(currency)["rate"])
 
 
-# Historical rates are immutable — memoise per (currency, date) for the
-# lifetime of the worker so per-transaction loops don't re-hit the kv_cache.
-_FX_HIST_MEMO: dict[tuple[str, str], float] = {}
+# Historical rates are memoised per worker in services.fx_convert (shared with
+# the analytics router); this alias keeps the name tests inspect.
+_FX_HIST_MEMO = fx_convert.FX_HIST_MEMO
 
 
 def _get_fx_rate_on(database: Database, currency: str, on_date) -> float:
     """EUR rate at *on_date* (transaction-date FX); current rate as fallback.
 
-    Mirrors ``_fx_on`` in analytics.py (not imported from there — that module
-    imports ``_get_fx_rate`` from this one, so importing back would cycle).
+    Delegates to ``fx_convert.fx_on`` with this request's pinned current rate.
     Accepts a date, a 'YYYY-MM-DD...' string, or None.
 
     Note: this is the *daily close* rate, not the broker's intraday
@@ -102,27 +102,7 @@ def _get_fx_rate_on(database: Database, currency: str, on_date) -> float:
     small residual gap"). That drift is inherent to reconstructing historical
     FX after the fact; don't chase it as a bug.
     """
-    cur = (currency or "EUR").strip().upper()
-    if cur == "EUR":
-        return 1.0
-    if isinstance(on_date, str):
-        try:
-            on_date = datetime.strptime(on_date[:10], "%Y-%m-%d").date()
-        except ValueError:
-            on_date = None
-    if isinstance(on_date, datetime):
-        on_date = on_date.date()
-    # Today (or later) is "now": the request's pinned current rate, never a
-    # second lookup that could disagree with it or be memoised for good.
-    if on_date is None or on_date >= date.today():
-        return _get_fx_rate(cur)
-    memo_key = (cur, on_date.isoformat())
-    if memo_key in _FX_HIST_MEMO:
-        return _FX_HIST_MEMO[memo_key]
-    rate, stale = market.get_fx_eur_on(database, cur, on_date)
-    if not stale:
-        _FX_HIST_MEMO[memo_key] = rate
-    return rate
+    return fx_convert.fx_on(database, currency, on_date, current_rate=_get_fx_rate)
 
 
 class PortfolioCreate(BaseModel):
