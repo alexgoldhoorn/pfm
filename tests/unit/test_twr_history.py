@@ -15,6 +15,7 @@ from portf_manager.services.performance import (
     FUNDED_THRESHOLD,
     benchmark_return_from,
     compute_performance,
+    early_period,
     funded_since,
     snapshot_history_check,
     standard_windows,
@@ -324,6 +325,76 @@ class TestFundedTwr:
         assert total == pytest.approx(10.0, abs=0.01)
         lifetime, _ = twr_from(snaps, {}, "2025-01-01")
         assert lifetime < 0
+
+    def test_early_period_names_the_small_start_and_its_holding(self):
+        # 80 days of one small holding that halves, then a big deposit.
+        start = date(2025, 1, 1)
+        values = [10 - 5 * i / 79 for i in range(80)] + [1005, 1105.5]
+        costs = [10] * 80 + [1010, 1010]
+        snaps = _snaps(values, costs, start)
+        funded = (start + timedelta(days=80)).isoformat()
+        txs = [
+            {
+                "asset_id": 1,
+                "transaction_type": "buy",
+                "transaction_date": "2025-01-01",
+                "total_amount": 10.0,
+                "currency": "EUR",
+            },
+            {
+                "asset_id": 2,
+                "transaction_type": "buy",
+                "transaction_date": funded,
+                "total_amount": 1000.0,
+                "currency": "EUR",
+            },
+        ]
+        out = early_period(
+            snaps, {}, txs, "2025-01-01", funded, asset_names={1: "Example Corp"}
+        )
+        assert out["start"] == "2025-01-01" and out["end"] == funded
+        assert out["twr_pct"] == pytest.approx(-50.0, abs=0.5)
+        # Only buys before the funded day count: Example Corp is all of them.
+        assert out["top_holding"] == "Example Corp"
+        assert out["top_share_pct"] == 100.0
+
+    def test_early_period_none_when_short_or_missing(self):
+        snaps = _snaps([10, 5, 1005], [10, 10, 1010], date(2025, 1, 1))
+        assert early_period(snaps, {}, [], "2025-01-01", "2025-01-03") is None
+        assert early_period(snaps, {}, [], "2025-01-01", None) is None
+
+    def test_early_period_converts_foreign_buys(self):
+        start = date(2025, 1, 1)
+        snaps = _snaps([10] * 70 + [1000], [10] * 70 + [1000], start)
+        funded = (start + timedelta(days=70)).isoformat()
+        txs = [
+            {
+                "asset_id": 1,
+                "transaction_type": "buy",
+                "transaction_date": "2025-01-01",
+                "total_amount": 30.0,
+                "currency": "USD",
+            },
+            {
+                "asset_id": 2,
+                "transaction_type": "buy",
+                "transaction_date": "2025-01-02",
+                "total_amount": 20.0,
+                "currency": "EUR",
+            },
+        ]
+        out = early_period(
+            snaps,
+            {},
+            txs,
+            "2025-01-01",
+            funded,
+            fx_on=lambda cur, day: 0.5,
+            asset_names={1: "A", 2: "B"},
+        )
+        # 30 USD x 0.5 = 15 EUR < 20 EUR: B is the larger holding.
+        assert out["top_holding"] == "B"
+        assert out["top_share_pct"] == pytest.approx(57.1, abs=0.1)
 
     def test_benchmark_return_from(self):
         closes = [("2025-01-01", 100.0), ("2025-01-03", 110.0), ("2025-01-05", 121.0)]

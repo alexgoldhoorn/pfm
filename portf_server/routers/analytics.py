@@ -34,6 +34,7 @@ from portf_manager.services.performance import (
     benchmark_info,
     benchmark_return_from,
     compute_performance,
+    early_period,
     funded_since,
     lifetime_twr,
     portfolio_totals,
@@ -340,7 +341,10 @@ async def get_dividends(
 
     ttm_data = dividend_ttm_enrichment(txns, cost_by_symbol)
 
-    names = {a["symbol"]: a.get("name", a["symbol"]) for a in db.get_all_assets()}
+    names = {
+        a["symbol"]: a.get("name", a["symbol"])
+        for a in db.get_all_assets(active_only=False)
+    }
 
     return {
         **income,
@@ -492,6 +496,24 @@ def get_performance(
 
     windows = standard_windows(snapshots, realised_by_day, inception, inception_closes)
 
+    # Which small early stretch drives the since-inception figure, and its
+    # largest holding, so the card can name it instead of a generic note.
+    early = None
+    if funded and inception is not None:
+        names = {
+            a["id"]: a.get("name") or a.get("symbol")
+            for a in db.get_all_assets(active_only=False)
+        }
+        early = early_period(
+            snapshots,
+            realised_by_day,
+            db.get_all_transactions(),
+            inception.isoformat(),
+            funded,
+            fx_on=lambda cur, day: _fx_on(db, cur, day),
+            asset_names=names,
+        )
+
     return {
         **perf,
         "period": period,
@@ -507,6 +529,7 @@ def get_performance(
         "funded_twr_annualised_pct": funded_annual,
         "funded_benchmark_return_pct": funded_bench,
         "standard_windows": windows,
+        "early_period": early,
     }
 
 

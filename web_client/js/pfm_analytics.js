@@ -2359,7 +2359,14 @@ function performanceTimingNote(d) {
     // money in, moved very differently and the time-weighted figure counts
     // them as fully as the rest. Less often the daily history misses a flow.
     // So past 5 points the note names that instead of crediting timing.
-    if (Math.abs(gap) > 5) {
+    const early = d.early_period;
+    if (Math.abs(gap) > 5 && early && early.twr_pct != null && early.start && early.end) {
+        // Name the stretch and the holding instead of the generic cause.
+        const held = early.top_holding
+            ? `, largest holding ${early.top_holding}${early.top_share_pct != null ? ` (${Math.round(early.top_share_pct)}% of the money invested then)` : ''}`
+            : '';
+        text += `. From ${Fmt.date(early.start)} to ${Fmt.date(early.end)} the portfolio was small${held}, and it returned ${Fmt.pct(early.twr_pct, 1, { plus: true })} in that stretch. The time-weighted figure counts those months as fully as the later ones, when most of your money was in.`;
+    } else if (Math.abs(gap) > 5) {
         text += '. A gap this large usually means the early months, when little money was invested, moved very differently from later ones: the time-weighted figure counts those months as fully as the rest. It can also mean the daily history misses a deposit or transfer.';
     } else {
         const why = gap > 0
