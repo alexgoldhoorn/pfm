@@ -20,6 +20,12 @@ from portf_manager.services.merchant import fold_for_search, normalize_merchant
 # Database version for migration tracking
 DATABASE_VERSION = 47
 
+# Two import paths can round one cash amount differently (a statement's cents
+# vs quantity x a rounded price); a stored transaction within this many units
+# of the incoming cash amount is the same row. The extra 1e-7 absorbs float
+# error so that exactly one cent still matches.
+CASH_MATCH_TOLERANCE = 0.0100001
+
 
 # black
 def _add_column_if_missing(conn, table, column, ddl):
@@ -4629,8 +4635,12 @@ class Database:
         distinct same-day trades (different times) aren't treated as duplicates,
         while date-only data keeps matching on the date alone.
 
-        Dividends and interest match on their cash amount (quantity x price)
-        rather than on quantity and price separately.
+        Dividends and interest match on their cash amount (quantity x price,
+        ±0.01) rather than on quantity and price separately. Buys and sells
+        match on quantity (±0.0001) and price (±0.001%), or, when two import
+        paths round the price differently (the Indexa API quotes 3 decimals, the
+        CSV gives total / quantity), on a price within 0.1% whose cash amount
+        is within ±0.01. The match ignores which path wrote the stored row.
 
         ``exclude_ids`` skips those rows: an import passes the ids it has
         already matched or inserted, so each stored row matches at most one
@@ -4642,18 +4652,30 @@ class Database:
         # A dividend or interest payment is one cash amount, which parsers
         # store either as 1 x amount or as shares x per-share amount. Compare
         # the cash (quantity x price) so both forms match each other.
+        cash = quantity * price
         if str(transaction_type).lower() in ("dividend", "interest"):
-            amount_clause = "ABS(quantity * price - ?) < 0.005"
-            amount_params: tuple = (quantity * price,)
+            amount_clause = "ABS(quantity * price - ?) <= ?"
+            amount_params: tuple = (cash, CASH_MATCH_TOLERANCE)
         else:
             # A zero price (dust sales) has no ratio, so match it exactly;
-            # NULLIF alone made such a row never a duplicate
+            # NULLIF alone made such a row never a duplicate. The third branch
+            # accepts a price rounded differently by another import path as
+            # long as the cash amount agrees to the cent.
             amount_clause = (
                 "ABS(quantity - ?) < 0.0001"
                 " AND (ABS((price - ?) / NULLIF(price, 0)) < 0.00001"
-                " OR (price = 0 AND ? = 0))"
+                " OR (price = 0 AND ? = 0)"
+                " OR (ABS((price - ?) / NULLIF(price, 0)) < 0.001"
+                " AND ABS(quantity * price - ?) <= ?))"
             )
-            amount_params = (quantity, price, price)
+            amount_params = (
+                quantity,
+                price,
+                price,
+                price,
+                cash,
+                CASH_MATCH_TOLERANCE,
+            )
         with self.get_connection() as conn:
             cursor = conn.execute(
                 f"""

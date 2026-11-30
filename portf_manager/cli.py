@@ -1270,6 +1270,8 @@ class PortfolioManagerCLI:
                 if lines and "Fecha de operación" in lines[0]:
                     lines = lines[1:]
 
+                # Matches rows stored by any import path, never this file's own
+                dedup = TransactionDeduplicator(self.db_manager)
                 for line_num, line in enumerate(lines, 2):
                     if not line.strip():
                         continue
@@ -1323,8 +1325,13 @@ class PortfolioManagerCLI:
                         )
 
                         # Check if transaction already exists
-                        if self._transaction_exists(
-                            asset_data["id"], transaction_date, shares, price_per_share
+                        if dedup.find(
+                            asset_id=asset_data["id"],
+                            transaction_type="buy",
+                            quantity=shares,
+                            price=price_per_share,
+                            transaction_date=transaction_date,
+                            portfolio_id=portfolio_id,
                         ):
                             print(
                                 f"⚠️  Transaction already exists for {asset_name} on {transaction_date}"
@@ -1333,7 +1340,7 @@ class PortfolioManagerCLI:
                             continue
 
                         # Create transaction
-                        self.db_manager.create_transaction(
+                        new_id = self.db_manager.create_transaction(
                             asset_id=asset_data["id"],
                             # All negative amounts are purchases
                             transaction_type="buy",
@@ -1349,6 +1356,7 @@ class PortfolioManagerCLI:
                                 else None
                             ),
                         )
+                        dedup.inserted(new_id)
 
                         print(
                             f"✅ Added: {asset_name} - {shares} shares @ {price_per_share:.2f} {divisa}"
@@ -1477,23 +1485,6 @@ class PortfolioManagerCLI:
             return f"{year}-{month.zfill(2)}-{day.zfill(2)}"
         except Exception:
             return date_str
-
-    def _transaction_exists(
-        self, asset_id: int, transaction_date: str, quantity: float, price: float
-    ) -> bool:
-        """Check if a similar transaction already exists."""
-        try:
-            transactions = self.db_manager.get_transactions_by_asset(asset_id)
-            for tx in transactions:
-                if (
-                    tx["transaction_date"] == transaction_date
-                    and abs(float(tx["quantity"]) - quantity) < 0.01
-                    and abs(float(tx["price"]) - price) < 0.01
-                ):
-                    return True
-            return False
-        except Exception:
-            return False
 
     def list_portfolios(self) -> None:
         """List all portfolios."""
@@ -1842,6 +1833,8 @@ class PortfolioManagerCLI:
 
             import_all = False
             imported_count = 0
+            # Matches rows stored by any import path, never this file's own
+            dedup = TransactionDeduplicator(self.db_manager)
             for i, transaction in enumerate(result.importable, 1):
                 print(f"\n📋 Transaction {i}/{len(result.importable)}:")
                 print(f"   Symbol:   {transaction.symbol}")
@@ -1906,7 +1899,17 @@ class PortfolioManagerCLI:
                     asset_data = self.db_manager.get_asset_by_symbol(
                         transaction.symbol.upper()
                     )
-                    self.db_manager.create_transaction(
+                    if dedup.find(
+                        asset_id=asset_data["id"],
+                        transaction_type=transaction.tx_type,
+                        quantity=transaction.quantity,
+                        price=transaction.price,
+                        transaction_date=transaction.date,
+                        portfolio_id=portfolio_id,
+                    ):
+                        print("⏭️  Already in the DB, skipped.")
+                        continue
+                    new_id = self.db_manager.create_transaction(
                         asset_id=asset_data["id"],
                         transaction_type=transaction.tx_type,
                         quantity=transaction.quantity,
@@ -1919,6 +1922,7 @@ class PortfolioManagerCLI:
                             current_user["id"] if self.config.is_local_mode else None
                         ),
                     )
+                    dedup.inserted(new_id)
                     imported_count += 1
                     print("✅ Transaction imported successfully!")
                 except Exception as e:

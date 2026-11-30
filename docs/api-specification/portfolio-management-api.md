@@ -321,6 +321,13 @@ Creates a new transaction.
 
 ---
 
+### Reconcile Statement Rows
+**POST** `/api/v1/transactions/reconcile`
+
+Adds only the statement rows not stored yet, matching every stored row of the same portfolio/asset/type/date (cash ±0.01) whichever import path wrote it; idempotent. Body: `{"rows": [<transaction fields + required portfolio_id, optional source_ref>], "dry_run": true}` (`dry_run` defaults to true). Response: `added`, `matched`, `repeated_source`, `undo`, `dry_run`. Use this instead of one `POST /transactions` per row. See `docs/features/imports-exports.md`.
+
+---
+
 ### 3. Get Transaction by ID
 **GET** `/api/v1/transactions/{transaction_id}`
 

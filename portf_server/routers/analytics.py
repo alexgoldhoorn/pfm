@@ -59,6 +59,7 @@ from portf_manager.services.risk_metrics import (
 )
 from portf_manager.tax_calculator import TaxCalculator
 from portf_manager.positions import compute_positions, native_positions
+from portf_manager.import_dedup import transaction_source
 from portf_manager.cache import cached
 from portf_manager.services.price_updater import (
     _CRYPTO_YF_OVERRIDES,
@@ -1952,6 +1953,9 @@ def dq_duplicates(
             "quantity": float(tx.get("quantity") or 0),
             "price": float(tx.get("price") or 0),
             "portfolio": tx.get("portfolio_name") or "",
+            # Which import path wrote the row, so a pair from two paths reads
+            # as "bank statement import" vs "statement reconciliation".
+            "source": transaction_source(tx.get("description")),
         }
 
     duplicates = []

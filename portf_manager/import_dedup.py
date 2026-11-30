@@ -14,7 +14,20 @@ Bookings get the same treatment from ``Database.match_existing_bookings``,
 which matches a whole import at once.
 """
 
+import re
 from typing import Any, Dict, Optional, Set
+
+# Description prefixes the import paths write, in match order: the first
+# pattern found names the path that stored a row.
+_SOURCE_PATTERNS = (
+    (re.compile(r"statement reconciliation", re.I), "statement reconciliation"),
+    (re.compile(r"indexa api", re.I), "Indexa API"),
+    (re.compile(r"PDT Sheets sync", re.I), "PDT Sheets sync"),
+    (re.compile(r"Coinbase CSV", re.I), "Coinbase CSV"),
+    (re.compile(r"^Imported from CSV", re.I), "CLI CSV import"),
+    # A MyInvestor/Indexa statement row keeps its raw "dd/mm/yyyy;..." line.
+    (re.compile(r"^\d{2}/\d{2}/\d{4};"), "bank statement import"),
+)
 
 
 class TransactionDeduplicator:
@@ -49,3 +62,20 @@ class TransactionDeduplicator:
     def inserted(self, transaction_id: int) -> None:
         """Record a row this import created so later rows can't match it."""
         self._seen.add(transaction_id)
+
+
+def transaction_source(description: Optional[str]) -> str:
+    """Name the import path that wrote a transaction, from its description.
+
+    Args:
+        description: The stored transaction description.
+
+    Returns:
+        A short label such as "bank statement import" or "statement
+        reconciliation"; "manual / other" when no known prefix matches.
+    """
+    text = (description or "").strip()
+    for pattern, label in _SOURCE_PATTERNS:
+        if pattern.search(text):
+            return label
+    return "manual / other"

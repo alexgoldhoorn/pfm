@@ -14,6 +14,7 @@ from ..dependencies import get_database
 from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager
 from portf_manager.database import Database
+from portf_manager.services import statement_reconcile
 from ..schemas.bounds import (
     DateString,
     Finite,
@@ -187,6 +188,55 @@ async def create_transaction(
         raise HTTPException(
             status_code=500, detail=f"Failed to create transaction: {str(e)}"
         )
+
+
+class ReconcileRow(TransactionCreateRequest):
+    """One statement row to reconcile; a broker account is required."""
+
+    portfolio_id: int
+    # The raw statement line or another id of the source row. The same
+    # source_ref twice in one request is one row fed twice.
+    source_ref: Optional[str] = None
+
+
+class ReconcileRequest(BaseModel):
+    """Statement rows to reconcile against the stored transactions."""
+
+    rows: List[ReconcileRow]
+    # Preview by default: the caller sees what would be added first.
+    dry_run: bool = True
+
+
+@router.post("/reconcile", response_model=dict)
+async def reconcile_transactions(
+    request: ReconcileRequest,
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(get_api_key_auth_for_transactions),
+) -> dict:
+    """Add the statement rows that are not stored yet (idempotent).
+
+    Every row is matched against all stored rows of its portfolio, asset, type
+    and date, whichever import path wrote them; see
+    ``portf_manager.services.statement_reconcile``. Use this, not one
+    ``POST /transactions`` per row, to back-fill rows after a reconciliation.
+    """
+    for i, row in enumerate(request.rows):
+        if not db.get_asset(row.asset_id):
+            raise HTTPException(
+                status_code=404, detail=f"row {i}: asset {row.asset_id} not found"
+            )
+        if not db.get_portfolio(row.portfolio_id):
+            raise HTTPException(
+                status_code=404,
+                detail=f"row {i}: portfolio {row.portfolio_id} not found",
+            )
+    result = statement_reconcile.reconcile_transactions(
+        db,
+        [r.model_dump(exclude={"user_id"}) for r in request.rows],
+        dry_run=request.dry_run,
+    )
+    result["dry_run"] = request.dry_run
+    return result
 
 
 @router.get("/{transaction_id}")
