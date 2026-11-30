@@ -1882,7 +1882,11 @@ def dq_reconciliation(
         dividend_income_total = 0.0
         interest_income_total = 0.0
         for tx in txns:
-            amt = float(tx["total_amount"] or 0)
+            # total_amount is in the trade's own currency; a USD or SEK trade
+            # added as euros made a broker's implied cash thousands off.
+            amt = float(tx["total_amount"] or 0) * _fx_on(
+                db, tx.get("currency") or "EUR", tx.get("transaction_date")
+            )
             tx_type = tx["transaction_type"]
             if tx_type == "buy":
                 buy_costs += amt

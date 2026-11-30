@@ -120,6 +120,50 @@ class TestDQReconciliation:
         assert p["interest_income"] == pytest.approx(50.0)
 
     @pytest.mark.asyncio
+    async def test_reconciliation_converts_foreign_trades_to_eur(
+        self, async_test_client: AsyncClient, auth_headers, test_database, monkeypatch
+    ):
+        from portf_server.routers import analytics
+
+        # USD trades count at their trade-date rate, not as euros
+        monkeypatch.setattr(
+            analytics, "_fx_on", lambda db, cur, d: 0.5 if cur == "USD" else 1.0
+        )
+        pid, _ = _setup_portfolio_with_data(test_database)
+        uid = test_database.create_asset(
+            "EXMPL", "Example Corp", "stock", currency="USD"
+        )
+        test_database.create_transaction(
+            asset_id=uid,
+            transaction_type="buy",
+            quantity=10.0,
+            price=100.0,
+            total_amount=1000.0,
+            transaction_date="2025-02-01",
+            portfolio_id=pid,
+            currency="USD",
+        )
+        test_database.create_transaction(
+            asset_id=uid,
+            transaction_type="dividend",
+            quantity=1.0,
+            price=20.0,
+            total_amount=20.0,
+            transaction_date="2025-03-01",
+            portfolio_id=pid,
+            currency="USD",
+        )
+        resp = await async_test_client.get(
+            "/api/v1/analytics/dq/reconciliation", headers=auth_headers
+        )
+        p = next(x for x in resp.json()["portfolios"] if x["portfolio_id"] == pid)
+        # 8000 EUR + 1000 USD x 0.5 = 8500; dividend 20 USD x 0.5 = 10
+        assert p["buy_costs"] == pytest.approx(8500.0)
+        assert p["dividend_income"] == pytest.approx(10.0)
+        # 10000 - 8500 + 10 = 1510
+        assert p["implied_cash"] == pytest.approx(1510.0)
+
+    @pytest.mark.asyncio
     async def test_reconciliation_empty_portfolio(
         self, async_test_client: AsyncClient, auth_headers, test_database
     ):
