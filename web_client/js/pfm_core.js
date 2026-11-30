@@ -3606,11 +3606,13 @@ function createAPIClient() {
             return response.json();
         },
 
-        async saveImportedTransactions(transactions, bookings = [], portfolioId = null, duplicateAction = 'skip', deposits = []) {
+        // claimed: importClaimedIds(...), the stored rows paired with
+        // preview rows left out of this save.
+        async saveImportedTransactions(transactions, bookings = [], portfolioId = null, duplicateAction = 'skip', deposits = [], claimed = {}) {
             const response = await fetch(this.baseURL + '/api/v1/import/save', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
-                body: JSON.stringify({ transactions, bookings, deposits, portfolio_id: portfolioId, duplicate_action: duplicateAction })
+                body: JSON.stringify({ transactions, bookings, deposits, portfolio_id: portfolioId, duplicate_action: duplicateAction, ...claimed })
             });
             if (!response.ok) {
                 const err = await response.text();
@@ -4910,6 +4912,21 @@ function createAPIClient() {
             return resp.json();
         },
 
+        // GET /transactions/duplicate-check: {possible_duplicate} for a
+        // transaction about to be entered by hand. Writes nothing.
+        async checkTransactionDuplicate(payload) {
+            const q = new URLSearchParams();
+            ['asset_id', 'portfolio_id', 'transaction_type', 'quantity', 'price', 'transaction_date'].forEach(k => {
+                const v = payload[k];
+                if (v !== null && v !== undefined && !(typeof v === 'number' && isNaN(v))) q.set(k, String(v));
+            });
+            const resp = await fetch(this.baseURL + '/api/v1/transactions/duplicate-check?' + q.toString(), {
+                headers: { 'X-API-Key': this.apiKey }
+            });
+            if (!resp.ok) throw pfmHttpError(resp, 'Duplicate check failed');
+            return resp.json();
+        },
+
         async setAssetPrice(assetId, price) {
             const today = new Date().toISOString().slice(0, 10);
             const resp = await fetch(this.baseURL + `/api/v1/assets/${assetId}/prices`, {
@@ -5748,6 +5765,30 @@ function _selectedBookings(root, selector, bookings) {
 }
 window._selectedBookings = _selectedBookings;
 
+// Pure: the stored rows the preview paired with rows left out of this save,
+// for /import/save (claimed_transaction_ids, claimed_booking_ids). Of two
+// identical statement lines against one stored row the preview flags one;
+// left unticked it keeps the stored row, so the ticked twin is saved as new.
+// txIdxs / bkIdxs: preview indices of the rows being saved.
+function importClaimedIds(transactions, txIdxs, bookings, bkIdxs) {
+    const pick = (rows, idxs) => {
+        const sent = new Set(idxs || []);
+        return (rows || [])
+            .map((r, i) => (r && r.is_duplicate && r.duplicate_of != null && !sent.has(i) ? r.duplicate_of : null))
+            .filter(id => id !== null);
+    };
+    return {
+        claimed_transaction_ids: pick(transactions, txIdxs),
+        claimed_booking_ids: pick(bookings, bkIdxs),
+    };
+}
+window.importClaimedIds = importClaimedIds;
+
+// Preview indices of the ticked checkboxes matching selector.
+function _checkedIdxs(root, selector) {
+    return Array.from(root.querySelectorAll(selector + ':checked')).map(cb => parseInt(cb.dataset.idx));
+}
+
 function _dupAction() {
     const el = document.getElementById('ioDupAction');
     return el ? el.value : 'skip';
@@ -6010,7 +6051,9 @@ function setupFileImportModal() {
         saveBtn.disabled = true;
         saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving…';
         try {
-            const result = await window.apiClient.saveImportedTransactions(selected, selectedBookings, null, _dupAction(), selectedDeps);
+            const claimed = importClaimedIds(parsedTransactions, _checkedIdxs(document, '.file-tx-select'),
+                parsedBookings, _checkedIdxs(document, '.file-bk-select'));
+            const result = await window.apiClient.saveImportedTransactions(selected, selectedBookings, null, _dupAction(), selectedDeps, claimed);
             saveBtn.disabled = false;
             saveBtn.innerHTML = '<i class="bi bi-check-lg me-2"></i>Save selected';
             showImportResult(result, { afterModal: modal, actions: [_VIEW_TX_ACTION] });

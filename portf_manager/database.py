@@ -4967,7 +4967,10 @@ class Database:
             return dict(row) if row else None
 
     def match_existing_bookings(
-        self, rows: List[Dict], window_days: int = 3
+        self,
+        rows: List[Dict],
+        window_days: int = 3,
+        exclude_ids: Optional[Set[int]] = None,
     ) -> List[Optional[Dict]]:
         """Match incoming bookings to ones already stored, one to one.
 
@@ -4993,6 +4996,8 @@ class Database:
         Args:
             rows: Incoming bookings.
             window_days: Largest date gap for a near match.
+            exclude_ids: Stored bookings that match no row (a preview already
+                paired them with rows the user left out of this save).
 
         Returns:
             One matched booking dict or None per row.
@@ -5040,7 +5045,7 @@ class Database:
                 candidates.append([dict(c) for c in cursor.fetchall()])
 
         result: List[Optional[Dict]] = [None] * len(rows)
-        used: Set[int] = set()
+        used: Set[int] = set(exclude_ids or ())
         # Exact dates first, so a near match can't take a booking that another
         # row matches exactly.
         for i, cands in enumerate(candidates):

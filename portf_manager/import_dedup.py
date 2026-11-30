@@ -15,7 +15,7 @@ which matches a whole import at once.
 """
 
 import re
-from typing import Any, Dict, Optional, Set
+from typing import Any, Dict, Iterable, Optional, Set
 
 # Description prefixes the import paths write, in match order: the first
 # pattern found names the path that stored a row.
@@ -35,11 +35,16 @@ class TransactionDeduplicator:
 
     Args:
         db: The database adapter.
+        claimed_ids: Stored transaction ids that are already spoken for, so
+            they match no row of this run. A preview pairs some file rows with
+            stored rows; when the user leaves those file rows out of the save,
+            their stored rows must not match the rows that are saved instead
+            (two identical lines against one stored row add exactly one).
     """
 
-    def __init__(self, db) -> None:
+    def __init__(self, db, claimed_ids: Optional[Iterable[int]] = None) -> None:
         self.db = db
-        self._seen: Set[int] = set()
+        self._seen: Set[int] = set(claimed_ids or ())
         self.skipped = 0
 
     def find(self, **fields: Any) -> Optional[Dict]:
