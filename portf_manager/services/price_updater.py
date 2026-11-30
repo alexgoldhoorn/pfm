@@ -97,7 +97,9 @@ def _refresh_valuations(db) -> tuple[int, list[str]]:
         logger.warning("Account valuation refresh failed: %s", e)
         return 0, [str(e)]
     refreshed = sum(1 for r in results if r["ok"])
-    return refreshed, [r["error"] for r in results if not r["ok"]]
+    errors = [r["error"] for r in results if not r["ok"]]
+    errors += [f"fees: {r['fee_error']}" for r in results if r.get("fee_error")]
+    return refreshed, errors
 
 
 def _apply_price_guard(db, asset: dict, new_price: float, source: str) -> tuple:

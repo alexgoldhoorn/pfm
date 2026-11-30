@@ -38,6 +38,7 @@ from portf_manager.services import import_undo
 from portf_manager.services.import_undo import ImportBatch
 from portf_manager.models import AssetType
 from portf_manager.parsers.indexacapital_csv_parser import parse_indexacapital_csv
+from portf_manager.services.indexa import is_fee_operation
 from portf_manager.parsers.coinbase_csv_parser import parse_coinbase_csv
 from portf_manager.parsers.bookings_csv_parser import parse_bookings_csv
 from portf_manager.parsers.deposits_csv_parser import parse_deposits_csv
@@ -284,8 +285,11 @@ def _parse_indexacapital_movimientos(
     content: str,
 ) -> tuple[List[PreviewBooking], List[dict]]:
     """IndexaCapital 'Movimientos' cash statement (Fecha;Movimiento;Importe;Saldo):
-    SEPA transfers → deposit/withdrawal bookings. Fund subscriptions carry no
-    unit/fund detail (the funds export has that), so they're skipped."""
+    SEPA transfers → deposit/withdrawal bookings. Fee charges (management,
+    custody) and rounding differences → withdrawal/deposit bookings too, the
+    same rows the API fee sync books (``indexa.fee_bookings``), so cash
+    reconciles. Fund subscriptions carry no unit/fund detail (the funds export
+    has that), so they're skipped."""
     bookings: List[PreviewBooking] = []
     skipped: List[dict] = []
     reader = csv.reader(StringIO(content.strip()), delimiter=";")
@@ -295,8 +299,14 @@ def _parse_indexacapital_movimientos(
         if len(row) < 3:
             continue
         date, movimiento, importe_raw = row[0].strip(), row[1].strip(), row[2]
-        if "SEPA" in movimiento.upper() or "TRANSFEREN" in movimiento.upper():
+        if (
+            "SEPA" in movimiento.upper()
+            or "TRANSFEREN" in movimiento.upper()
+            or is_fee_operation(movimiento)
+        ):
             amt = _eur_amount(importe_raw)
+            if not amt:
+                continue
             bookings.append(
                 PreviewBooking(
                     broker="Indexa Capital",

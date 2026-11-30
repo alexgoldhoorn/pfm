@@ -94,19 +94,37 @@ def test_valuation_create_refreshes(tmp_path, monkeypatch):
         "portf_server.routers.networth.get_settings",
         lambda: type("S", (), {"indexa_token": "tok"})(),
     )
-    monkeypatch.setattr(
-        indexa,
-        "_get",
-        lambda p, t: {"portfolio": {"total_amount": 7000, "cash_amount": 10}},
-    )
+    fee = {
+        "date": "2026-04-01",
+        "amount": -5.0,
+        "currency": "EUR",
+        "operation_type": "CARGO COMISION GESTION",
+        "status": "closed",
+    }
+
+    def fake_get(path, token):
+        if path.endswith("/cash-transactions"):
+            return [fee]
+        return {"portfolio": {"total_amount": 7000, "cash_amount": 10}}
+
+    monkeypatch.setattr(indexa, "_get", fake_get)
     body = {"portfolio_id": pid, "provider": "indexa", "account_ref": "EXAMPLE1"}
     r = client.post("/api/v1/networth/valuations", json=body, headers=HEADERS)
     assert r.status_code == 200
     assert r.json()["refreshed"] is True and r.json()["value"] == 7000.0
+    assert r.json()["fees_added"] == 1
     listed = client.get("/api/v1/networth/valuations", headers=HEADERS).json()
     assert [v["portfolio_id"] for v in listed] == [pid]
     refresh = client.post("/api/v1/networth/valuations/refresh", headers=HEADERS)
-    assert refresh.json() == [{"portfolio_id": pid, "ok": True, "error": None}]
+    assert refresh.json() == [
+        {
+            "portfolio_id": pid,
+            "ok": True,
+            "error": None,
+            "fees_added": 0,
+            "fee_error": None,
+        }
+    ]
     assert (
         client.delete(f"/api/v1/networth/valuations/{pid}", headers=HEADERS).status_code
         == 200

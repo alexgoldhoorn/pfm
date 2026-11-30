@@ -101,7 +101,8 @@ GIPS 2020.
 - **Total return** = `(unrealised + realised + dividends + interest) ÷
   capital_invested_eur` (all purchases). Not annualised. Trade fees are inside
   the buy/sell amounts; ongoing fund costs are inside fund prices; platform
-  fees charged in cash (e.g. Indexa management/custody) are not modelled.
+  fees charged in cash (Indexa management/custody, MyInvestor premium) are
+  Withdrawal bookings, so they lower implied cash but not total return.
 - **IRR** (money-weighted): buys negative, sells/dividends/interest positive,
   current value as the final inflow; bisection.
 - **TWR since inception** (`lifetime_twr`): chained flow-adjusted daily returns,
