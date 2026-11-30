@@ -358,7 +358,7 @@ the Net Worth chart; the snapshot calls have their own names on purpose.)
   *Recent activity*: the first screen is the KPI tiles and the strip.
 - **Dashboard layout (Customize):** everything below the KPI tiles is a
   `.dash-block[data-block]` directly inside `#dashBlocks` (attention, progress,
-  risk, networth, investments, movers, cashflow, upcoming, cash, subscriptions,
+  risk, retirement, networth, investments, movers, cashflow, upcoming, cash, subscriptions,
   loans, goals, budget, monthclose, thisweek, activity). *Customize* (`#dashCustomizeBtn`, `setDashEditing`) collapses every
   block to a bar (grip, up/down arrows, eye); dragging uses SortableJS from the
   CDN and the arrows work without it. The layout `{order, hidden}` is stored on

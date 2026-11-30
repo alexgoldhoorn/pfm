@@ -959,6 +959,61 @@ function retirementVerdictHtml(readiness) {
 }
 window.retirementVerdictHtml = retirementVerdictHtml;
 
+// Pure: the Dashboard's Retirement tiles, one per retirement age in the plan
+// (base case): how long the money lasts, the verdict, and the monthly gap or
+// surplus. Built here rather than with metricTile because the amounts go
+// through Fmt.money (its span carries the privacy blur). '' unless status ok.
+function retirementTilesHtml(readiness) {
+    const r = readiness || {};
+    if (r.status !== 'ok') return '';
+    const horizon = (r.plan || {}).horizon_age;
+    const levels = { on_track: 'good', short: 'ok', at_risk: 'bad' };
+    const ages = [];
+    (r.scenarios || []).forEach(s => {
+        if (s.case === 'base' && !ages.includes(s.retirement_age)) ages.push(s.retirement_age);
+    });
+    const tip = (window.METRIC_HELP || {}).rt_verdict || '';
+    return ages.map(age => {
+        const b = _rtScenario(r, age, 'base');
+        const p = _rtScenario(r, age, 'pessimistic');
+        const v = RT_VERDICTS[b.verdict] || { label: sentenceCase(b.verdict || '') };
+        const value = (b.verdict === 'on_track' && horizon != null)
+            ? `past ${horizon}` : `to age ${b.lasts_until_age}`;
+        const gap = Number(b.gap_monthly_eur);
+        let sub;
+        if (!Number.isFinite(gap) || gap === 0) {
+            sub = 'spending is covered';
+        } else if (gap < 0) {
+            sub = `surplus ${Fmt.money(-gap, 'EUR', 0)}/mo`;
+        } else {
+            sub = `short ${Fmt.money(gap, 'EUR', 0)}/mo`;
+        }
+        if (p && p.lasts_until_age != null) sub += ` · pessimistic: to ${esc(p.lasts_until_age)}`;
+        return `<div class="col"><div class="pfm-metric pfm-metric-${levels[b.verdict] || 'neutral'}">
+            <div class="pfm-metric-label" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="${esc(tip)}">Retire at ${esc(age)} · money lasts</div>
+            <div class="pfm-metric-value">${esc(value)}</div>
+            <div class="pfm-metric-rating">${esc(v.label)}</div>
+            <div class="pfm-metric-sub">${sub}</div>
+        </div></div>`;
+    }).join('');
+}
+window.retirementTilesHtml = retirementTilesHtml;
+
+// Pure: the line under the Dashboard's Retirement tiles: the spending target
+// and the pensions assumed, so the main assumptions sit next to the verdict.
+function retirementTilesNoteHtml(readiness) {
+    const r = readiness || {};
+    if (r.status === 'needs_setup') return esc(RT_SETUP_COPY);
+    if (r.status !== 'ok') return esc(r.reason || 'Not enough data yet for a retirement verdict.');
+    const i = r.inputs || {};
+    const incomes = i.incomes || [];
+    const pens = incomes.length
+        ? incomes.map(x => `${esc(x.name)} from ${esc(x.from_age)}`).join(', ')
+        : 'none entered';
+    return `Spending target ${Fmt.money(i.spending_target_monthly_eur, 'EUR', 0)}/month, before tax. Pensions: ${pens}.`;
+}
+window.retirementTilesNoteHtml = retirementTilesNoteHtml;
+
 // Pure: the savings the projection adds until retirement, and which
 // spending categories it leaves out (the API's inputs.savings_excluded:
 // Invest, House purchase, Building), so the verdict's main assumption is on
@@ -4365,6 +4420,39 @@ async function loadDashboardRisk() {
     }
 }
 window.loadDashboardRisk = loadDashboardRisk;
+
+// Dashboard row: the retirement verdict per retirement age (same readiness
+// call as the Net Worth card). Hidden only by the block switch; set-up and
+// too-little-data states say so instead of hiding.
+async function loadDashboardRetirement() {
+    const wrap = document.getElementById('dashRetirement');
+    const tilesEl = document.getElementById('dashRetirementTiles');
+    const noteEl = document.getElementById('dashRetirementNote');
+    if (!wrap || !tilesEl) return;
+    try {
+        const d = await window.apiClient.getRetirementReadiness();
+        wrap.removeAttribute('aria-busy');
+        tilesEl.innerHTML = retirementTilesHtml(d);
+        if (noteEl) noteEl.innerHTML = retirementTilesNoteHtml(d);
+        initTooltips();
+    } catch (err) {
+        wrap.removeAttribute('aria-busy');
+        tilesEl.innerHTML = '';
+        if (noteEl) noteEl.innerHTML = cardErrorHtml('the retirement verdict', err, 'loadDashboardRetirement');
+    }
+}
+window.loadDashboardRetirement = loadDashboardRetirement;
+
+// Dashboard → Net Worth, Overview tab, scrolled to the Retirement card.
+function openNetWorthRetirement() {
+    if (window.navigationManager) window.navigationManager.showPage('networth');
+    if (typeof pfmShowTab === 'function') pfmShowTab('networth', 'nwPaneOverview');
+    setTimeout(() => {
+        const card = document.getElementById('nwRetirement');
+        if (card) card.scrollIntoView({ behavior: pfmScrollBehavior(), block: 'start' });
+    }, 300);
+}
+window.openNetWorthRetirement = openNetWorthRetirement;
 
 // "risk-free rate 2.15% (€STR, ECB)" — says when the published rate wasn't used.
 function fmtRiskFree(d) {

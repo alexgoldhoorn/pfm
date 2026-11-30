@@ -213,7 +213,7 @@ test("Dashboard: the summary goes first, then the blocks load when shown", () =>
     const shown = src.indexOf("whenShown('progress', loadDashboardProgress)", start);
     assert.ok(holdings > start && shown > holdings, "block loads start after the summary");
     // "upcoming" is part of "cashflow" (Coming up) since UX round 8.
-    for (const id of ["risk", "networth", "investments", "movers", "cashflow", "cash", "subscriptions", "loans", "goals", "budget", "monthclose", "activity"]) {
+    for (const id of ["risk", "networth", "investments", "movers", "cashflow", "cash", "subscriptions", "loans", "goals", "retirement", "budget", "monthclose", "activity"]) {
         assert.match(src, new RegExp(`whenShown\\('${id}'`), id);
     }
     // Each block's loader is called once per load, from whenShown only.

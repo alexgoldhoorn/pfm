@@ -145,7 +145,7 @@ test("default order: Risk is the sixth block and above the desktop fold", () => 
     const layout = w.dashLayoutResolve(ids, null);
     const folded = plain(w.dashFoldedIds(layout, w.dashFoldKeep({})));
     assert.ok(!folded.includes("risk"));
-    assert.equal(folded[0], "goals");
+    assert.equal(folded[0], "retirement");
 });
 
 test("a saved layout keeps its order", () => {

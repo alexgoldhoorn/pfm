@@ -28,7 +28,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 
     <!-- Custom CSS -->
-    <link href="css/styles.css?v=1792000016" rel="stylesheet">
+    <link href="css/styles.css?v=1792000017" rel="stylesheet">
     <style>
         /* Privacy mode: blur monetary amounts until hovered */
         body.pfm-privacy .pfm-amt { filter: blur(0.45em); transition: filter .12s ease; user-select: none; }
@@ -530,6 +530,19 @@
                         </div>
                         <div class="row g-3 row-cols-2 row-cols-md-4" id="dashRiskTiles"><!-- Skeleton tiles of the final size, so the row does not push the page down when it arrives. --><div class="col"><div class="pfm-metric pfm-metric-skel" aria-hidden="true"><div class="pfm-metric-label"><span class="pfm-skel" style="width:60%"></span></div><div class="pfm-metric-value"><span class="pfm-skel" style="width:45%"></span></div><div class="pfm-metric-rating"><span class="pfm-skel" style="width:35%"></span></div><div class="pfm-metric-sub"><span class="pfm-skel" style="width:75%"></span></div></div></div><div class="col"><div class="pfm-metric pfm-metric-skel" aria-hidden="true"><div class="pfm-metric-label"><span class="pfm-skel" style="width:60%"></span></div><div class="pfm-metric-value"><span class="pfm-skel" style="width:45%"></span></div><div class="pfm-metric-rating"><span class="pfm-skel" style="width:35%"></span></div><div class="pfm-metric-sub"><span class="pfm-skel" style="width:75%"></span></div></div></div><div class="col"><div class="pfm-metric pfm-metric-skel" aria-hidden="true"><div class="pfm-metric-label"><span class="pfm-skel" style="width:60%"></span></div><div class="pfm-metric-value"><span class="pfm-skel" style="width:45%"></span></div><div class="pfm-metric-rating"><span class="pfm-skel" style="width:35%"></span></div><div class="pfm-metric-sub"><span class="pfm-skel" style="width:75%"></span></div></div></div><div class="col"><div class="pfm-metric pfm-metric-skel" aria-hidden="true"><div class="pfm-metric-label"><span class="pfm-skel" style="width:60%"></span></div><div class="pfm-metric-value"><span class="pfm-skel" style="width:45%"></span></div><div class="pfm-metric-rating"><span class="pfm-skel" style="width:35%"></span></div><div class="pfm-metric-sub"><span class="pfm-skel" style="width:75%"></span></div></div></div><span class="visually-hidden"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading risk metrics…</span></div>
                         <div class="small text-muted mt-2" id="dashRiskNote"></div>
+                    </div>
+                    </div>
+
+                    <div class="dash-block" data-block="retirement" data-block-title="Retirement">
+                    <!-- Retirement: the readiness verdict per retirement age, filled by
+                         loadDashboardRetirement; the full card is on Net Worth → Overview. -->
+                    <div id="dashRetirement" class="mb-4" aria-busy="true">
+                        <div class="dash-section-label">
+                            Retirement
+                            <a href="#" class="ms-2 text-decoration-none text-lowercase fw-normal" onclick="openNetWorthRetirement(); return false;" aria-label="Retirement details">details <i class="bi bi-arrow-right-short"></i></a>
+                        </div>
+                        <div class="row g-3 row-cols-2 row-cols-md-4" id="dashRetirementTiles"><div class="col"><div class="pfm-metric pfm-metric-skel" aria-hidden="true"><div class="pfm-metric-label"><span class="pfm-skel" style="width:60%"></span></div><div class="pfm-metric-value"><span class="pfm-skel" style="width:45%"></span></div><div class="pfm-metric-rating"><span class="pfm-skel" style="width:35%"></span></div><div class="pfm-metric-sub"><span class="pfm-skel" style="width:75%"></span></div></div></div><div class="col"><div class="pfm-metric pfm-metric-skel" aria-hidden="true"><div class="pfm-metric-label"><span class="pfm-skel" style="width:60%"></span></div><div class="pfm-metric-value"><span class="pfm-skel" style="width:45%"></span></div><div class="pfm-metric-rating"><span class="pfm-skel" style="width:35%"></span></div><div class="pfm-metric-sub"><span class="pfm-skel" style="width:75%"></span></div></div></div><span class="visually-hidden"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading retirement…</span></div>
+                        <div class="small text-muted mt-2" id="dashRetirementNote"></div>
                     </div>
                     </div>
 
@@ -6083,7 +6096,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 
     <!-- Centralized help text (must load before the app scripts) -->
-    <script src="js/help_text.js?v=1792000016"></script>
+    <script src="js/help_text.js?v=1792000017"></script>
 
     <!-- App scripts: portfolio_debug.js was split into these four classic
          scripts. They share one global scope and MUST load in this order:
@@ -6242,10 +6255,10 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
       </div>
     </div>
 
-    <script src="js/pfm_core.js?v=1792000016"></script>
-    <script src="js/pfm_pages.js?v=1792000016"></script>
-    <script src="js/pfm_analytics.js?v=1792000016"></script>
-    <script src="js/pfm_features.js?v=1792000016"></script>
+    <script src="js/pfm_core.js?v=1792000017"></script>
+    <script src="js/pfm_pages.js?v=1792000017"></script>
+    <script src="js/pfm_analytics.js?v=1792000017"></script>
+    <script src="js/pfm_features.js?v=1792000017"></script>
     <script>
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js');

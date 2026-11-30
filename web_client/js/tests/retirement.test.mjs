@@ -122,3 +122,39 @@ test("zero gap is not 'short by'", () => {
     assert.doesNotMatch(html, /short by/);
     assert.match(html, /no gap/);
 });
+
+// ── Dashboard Retirement tiles ─────────────────────────────────────────────
+
+test("dashboard tiles: one per retirement age, verdict level and gap", () => {
+    const r = ready();
+    r.scenarios[2] = scen(67, "base", {
+        verdict: "short", lasts_until_age: 84, gap_monthly_eur: 300,
+    });
+    const html = win.retirementTilesHtml(r);
+    assert.equal((html.match(/class="pfm-metric /g) || []).length, 2);
+    assert.match(html, /Retire at 65 · money lasts/);
+    assert.match(html, /past 95/);
+    assert.match(html, /pfm-metric-good/);
+    assert.match(html, /surplus/);
+    assert.match(html, /pessimistic: to 88/);
+    assert.match(html, /Retire at 67/);
+    assert.match(html, /to age 84/);
+    assert.match(html, /pfm-metric-ok/);
+    assert.match(html, /short /);
+});
+
+test("dashboard tiles: nothing for set-up or too little data; the note says why", () => {
+    assert.equal(win.retirementTilesHtml({ status: "needs_setup" }), "");
+    assert.equal(win.retirementTilesHtml({ status: "insufficient_data", reason: "x" }), "");
+    assert.match(win.retirementTilesNoteHtml({ status: "needs_setup" }), /Enter your birth date/);
+    assert.match(win.retirementTilesNoteHtml({ status: "insufficient_data", reason: "No <rows>" }), /No &lt;rows&gt;/);
+});
+
+test("dashboard tiles note: spending target and pensions", () => {
+    const note = win.retirementTilesNoteHtml(ready());
+    assert.match(note, /Spending target/);
+    assert.match(note, /Example Pension from 67/);
+    const none = ready();
+    none.inputs.incomes = [];
+    assert.match(win.retirementTilesNoteHtml(none), /Pensions: none entered/);
+});

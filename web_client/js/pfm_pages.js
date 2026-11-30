@@ -742,6 +742,7 @@ function createPageManager() {
             const loaders = name => (window[name] ? [window[name]] : []);
             whenShown('progress', loadDashboardProgress);
             whenShown('risk', loadDashboardRisk);
+            whenShown('retirement', ...loaders('loadDashboardRetirement'));
             whenShown('networth', ...loaders('loadDashboardNetWorth'));
             whenShown('investments', ...loaders('loadDashboardNetworthHistory'), loadDashboardInvestments);
             whenShown('movers', ...loaders('loadDashboardMovers'));
