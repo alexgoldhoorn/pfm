@@ -37,11 +37,26 @@ def _fx_on(db, currency: str, on_date) -> float:
 
 
 def gather_performance(db: Any, portfolio_id: Optional[int] = None) -> dict[str, Any]:
-    """Invested, current value, total gain and return, IRR, inception date."""
+    """Invested, current value, total gain and return, IRR, inception date.
+
+    Over all portfolios, the ones marked "leave out of performance" are left
+    out (as on the Performance card, and as ``gather_risk`` does); they are
+    named in ``excluded_portfolios``.
+    """
+    excluded = (
+        []
+        if portfolio_id is not None
+        else list(getattr(db, "get_performance_excluded_portfolios", list)())
+    )
     perf = compute_performance(
-        db, _fx, lambda cur, d: _fx_on(db, cur, d), portfolio_id=portfolio_id
+        db,
+        _fx,
+        lambda cur, d: _fx_on(db, cur, d),
+        portfolio_id=portfolio_id,
+        exclude_portfolio_ids={p["id"] for p in excluded} or None,
     )
     return {
+        "excluded_portfolios": [p["name"] for p in excluded],
         "invested_eur": perf["invested_eur"],
         "current_value_eur": perf["current_value_eur"],
         "total_gain_eur": perf["total_gain_eur"],

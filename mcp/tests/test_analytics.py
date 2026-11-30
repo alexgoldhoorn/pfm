@@ -477,3 +477,25 @@ def test_data_freshness_reports_history_check():
         result = analytics.data_freshness()
     assert "12 of 700 days stale" in result
     assert "repair pending from 2025-09-01" in result
+
+
+def test_performance_names_the_excluded_portfolios():
+    payload = {
+        "excluded_portfolios": [{"id": 3, "name": "Example Employer"}],
+        "excluded_summary": {
+            "total_gain_eur": -500.0,
+            "inception_date": "2025-01-02",
+            "money_weighted_irr_pct": -12.5,
+            "current_value_eur": 500.0,
+        },
+    }
+    with patch("pfm_mcp.client._get", return_value=reply(payload)):
+        result = analytics.performance(period="ytd")
+    assert "Excludes:         Example Employer (left out of performance" in result
+    assert "since 2025-01-02, IRR -12.50%/yr" in result
+
+
+def test_performance_without_exclusions_has_no_excludes_line():
+    with patch("pfm_mcp.client._get", return_value=reply({})):
+        result = analytics.performance(period="ytd")
+    assert "Excludes" not in result

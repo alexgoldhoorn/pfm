@@ -24,7 +24,7 @@ from __future__ import annotations
 import logging
 import math
 from datetime import date, datetime, timedelta
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 from portf_manager.positions import compute_positions, positions_by_day
 
@@ -165,6 +165,52 @@ def portfolio_totals(
             value += pos["quantity"] * price * fx_value(currency_of(aid))
         cost += cost_eur
     return value, cost
+
+
+def portfolio_totals_by_portfolio(
+    transactions: list[dict],
+    eur_transactions: list[dict],
+    price_of: Callable[[int], Optional[float]],
+    currency_of: Callable[[int], str],
+    fx_value: Callable[[str], float],
+) -> dict[int, tuple[float, float]]:
+    """``{portfolio_id: (value_eur, cost_eur)}``, the per-portfolio split.
+
+    The same rules as :func:`portfolio_totals`, with positions kept per
+    (portfolio, asset): each portfolio's average cost and realised gains are
+    its own. Every portfolio with a transaction gets an entry, zero when it
+    holds nothing; rows without a ``portfolio_id`` are left out.
+
+    Args:
+        transactions: the transactions in their own currencies.
+        eur_transactions: the same rows from :func:`to_eur_transactions`.
+        price_of: asset id → price in the asset's currency, or None.
+        currency_of: asset id → the asset's (price) currency.
+        fx_value: currency → EUR rate on the valuation day.
+    """
+
+    def key(tx: dict) -> tuple:
+        return (tx.get("portfolio_id"), tx["asset_id"])
+
+    positions, _ = compute_positions(transactions, key=key)
+    eur_positions, _ = compute_positions(eur_transactions, key=key)
+    out: dict[int, tuple[float, float]] = {
+        pid: (0.0, 0.0)
+        for pid in {tx.get("portfolio_id") for tx in transactions}
+        if pid is not None
+    }
+    for (pid, aid), pos in positions.items():
+        if pid is None or pos["quantity"] <= 0:
+            continue
+        cost_eur = eur_positions.get((pid, aid), {}).get("cost", 0.0)
+        price = price_of(aid)
+        if price is None:
+            value_add = cost_eur
+        else:
+            value_add = pos["quantity"] * price * fx_value(currency_of(aid))
+        value, cost = out[pid]
+        out[pid] = (value + value_add, cost + cost_eur)
+    return out
 
 
 # A stored snapshot whose cost differs from the cost recomputed from today's
@@ -681,6 +727,8 @@ def compute_performance(
     fx_now: Callable[[str], float],
     fx_on: FxOn,
     portfolio_id: Optional[int] = None,
+    portfolio_ids: Optional[Iterable[int]] = None,
+    exclude_portfolio_ids: Optional[Iterable[int]] = None,
 ) -> dict[str, Any]:
     """Lifetime performance in EUR: value, cost, gains, total return and IRR.
 
@@ -692,6 +740,9 @@ def compute_performance(
         fx_now: currency → today's EUR rate (for current value).
         fx_on: ``(currency, date)`` → EUR rate on that date (for flows/cost).
         portfolio_id: limit to one portfolio (None = all).
+        portfolio_ids: limit to these portfolios (None = no limit).
+        exclude_portfolio_ids: leave these portfolios out (the ones marked
+            "leave out of performance", see ``perf_scope``).
 
     Returns:
         ``invested_eur`` (cost of open positions), ``capital_invested_eur``
@@ -703,6 +754,12 @@ def compute_performance(
         plus ``cash_flows`` (for callers that need them; not JSON-ready).
     """
     txns = db.get_all_transactions(portfolio_id=portfolio_id)
+    if portfolio_ids is not None:
+        keep = {int(i) for i in portfolio_ids}
+        txns = [t for t in txns if t.get("portfolio_id") in keep]
+    if exclude_portfolio_ids:
+        drop = {int(i) for i in exclude_portfolio_ids}
+        txns = [t for t in txns if t.get("portfolio_id") not in drop]
     dated = [t for t in txns if _d10(t.get("transaction_date"))]
     assets = {a["id"]: a for a in db.get_all_assets(active_only=False)}
     eur_txns = to_eur_transactions(dated, fx_on)

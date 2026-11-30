@@ -2229,16 +2229,60 @@ function initTooltips() {
 }
 window.initTooltips = initTooltips;
 
+// Pure: the portfolios left out of the return figures ("Leave out of
+// performance" on the portfolio form), escaped and joined, or ''.
+function perfExcludedNames(d) {
+    const list = d && Array.isArray(d.excluded_portfolios) ? d.excluded_portfolios : [];
+    return list.map(p => (p && p.name ? esc(p.name) : '')).filter(Boolean).join(', ');
+}
+window.perfExcludedNames = perfExcludedNames;
+
+// Pure: the quiet "Excludes X" line under a return figure (Performance card,
+// Dashboard Return and Risk tiles); '' when nothing is left out. withLink
+// adds a link to Analytics → Performance, where the left-out part's own
+// result is shown.
+function perfExcludedLineHtml(d, opts) {
+    const names = perfExcludedNames(d);
+    if (!names) return '';
+    const link = opts && opts.withLink
+        ? ' · <a href="#" class="text-decoration-none" onclick="openAnalyticsTab(\'performance\'); return false;">its own result</a>'
+        : '';
+    return `<span data-testid="perfExcluded">Excludes ${names} (left out of returns)${link}</span>`;
+}
+window.perfExcludedLineHtml = perfExcludedLineHtml;
+
+// Pure: the left-out part's own lifetime result in one small line, from
+// excluded_summary: "<names> (left out): +€X since <date>, money-weighted
+// Y% a year". Adds a sentence while its daily history is still missing.
+function perfExcludedResultHtml(d) {
+    const s = d && d.excluded_summary;
+    const names = perfExcludedNames(d);
+    if (!s || !names) return '';
+    const gain = s.total_gain_eur;
+    const gainTxt = gain == null || isNaN(parseFloat(gain))
+        ? '—'
+        : `<span class="fw-semibold ${_perfCls(gain)}">${Math.round(gain) > 0 ? '+' : ''}${anFmtEur(gain)}</span>`;
+    const since = s.inception_date ? ` since ${esc(Fmt.date(s.inception_date))}` : '';
+    const irr = _perfPct(s.money_weighted_irr_pct, 1);
+    const irrTxt = irr ? `money-weighted <span class="fw-semibold">${irr}</span> a year` : 'money-weighted —';
+    const missing = s.history_missing_days > 0
+        ? ` Its daily history is not complete yet (${pluralize(s.history_missing_days, 'day')}), so the time-weighted figures above leave those days out until the nightly update fills them.`
+        : '';
+    return `<div class="small text-muted mt-1" data-testid="perfExcludedResult">${names} (left out): ${gainTxt}${since}, ${irrTxt}.${missing}</div>`;
+}
+window.perfExcludedResultHtml = perfExcludedResultHtml;
+
 // Pure: what the Dashboard Return tile shows for a /analytics/performance
 // payload. The same headline as Analytics → Performance (returnHeadline):
 // the time-weighted return over the window (since inception for All, per
 // year once it spans a year), then the gap to the benchmark, then the
 // money-weighted IRR as a labelled secondary figure. Returns
-// { text, unit, tone, title, diff, irr } (diff and irr are HTML or '').
+// { text, unit, tone, title, diff, irr, excluded } (diff, irr and excluded
+// are HTML or '').
 function dashReturnView(d, period) {
     const head = d ? returnHeadline(d, period || 'all') : null;
     const win = !head || head.key === 'inception' ? 'since your first trade' : head.label.replace('This year (YTD)', 'this year');
-    const out = { text: '—', unit: '', tone: '', title: '', diff: '', irr: '' };
+    const out = { text: '—', unit: '', tone: '', title: '', diff: '', irr: '', excluded: perfExcludedLineHtml(d, { withLink: true }) };
     if (!head || head.value == null) {
         out.title = head && head.reason === 'younger'
             ? 'Your portfolio is younger than this window'
@@ -2270,6 +2314,7 @@ async function loadDashboardReturn(period) {
     el.textContent = '…';
     const subEl = document.getElementById('dashCagrLine');
     const irrEl = document.getElementById('dashIrrLine');
+    const exclEl = document.getElementById('dashReturnExcluded');
     try {
         const d = await window.apiClient.getPerformance(PREFS.benchmark, period || 'all');
         const v = dashReturnView(d, period || 'all');
@@ -2284,11 +2329,13 @@ async function loadDashboardReturn(period) {
             irrEl.innerHTML = v.irr;
             irrEl.title = METRIC_HELP.irr || '';
         }
+        if (exclEl) exclEl.innerHTML = v.excluded;
     } catch (err) {
         // A failed figure is a dash and the card error, never a stale value.
         el.textContent = '—';
         el.title = '';
         if (irrEl) irrEl.innerHTML = '';
+        if (exclEl) exclEl.innerHTML = '';
         if (subEl) {
             subEl.title = '';
             subEl.innerHTML = cardErrorHtml('the return', err, () => loadDashboardReturn(period), { tag: 'span' });
@@ -2587,6 +2634,9 @@ function performanceCardHtml(d, period, benchmark, today) {
         : `<div class="small text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.totalReturn || '')}">Total return</div>
             <div class="fs-4 fw-bold font-tabular ${_perfCls(d.total_return_pct)}" data-testid="perfIrr">${totalTxt}</div>
             <div class="small text-muted">Gain ${anFmtEur(d.total_gain_eur)} on everything you bought, incl. ${anFmtEur(d.income_eur)} dividends &amp; interest.</div>`;
+    // Portfolios left out of the return figures: one quiet line.
+    const exclLine = perfExcludedLineHtml(d);
+    const excludedLine = exclLine ? `<div class="small text-muted mt-1">${exclLine}</div>` : '';
     const note = performanceTimingNote(d);
     const noteOpen = note && performanceTimingShown(d)
         ? `<p class="small mt-2 mb-0" data-testid="perfTimingNote">${esc(note)}</p>` : '';
@@ -2612,6 +2662,7 @@ function performanceCardHtml(d, period, benchmark, today) {
             ${leadHtml}
             ${diffHtml}
             ${vsLine}
+            ${excludedLine}
             ${table}
         </section>
         <hr class="my-3 perf-split-rule">
@@ -2619,6 +2670,7 @@ function performanceCardHtml(d, period, benchmark, today) {
             <h2 class="h6 text-muted mb-2" id="perfMoneyHead">Your money, ${since}: money-weighted, counts when you added money</h2>
             ${moneyHtml}
             <div class="small text-muted">${tip('invested', 'Invested')} ${anFmtEur(d.invested_eur)} · ${tip('positionsValue', 'positions value now')} ${anFmtEur(d.current_value_eur)}</div>
+            ${perfExcludedResultHtml(d)}
             ${noteOpen}
             ${d.fx_stale ? `<div class="mt-1">${fxStaleNoteHtml(d)}</div>` : ''}
         </section>
@@ -4296,9 +4348,11 @@ async function loadDashboardRisk() {
             .map(t => `<div class="col">${metricTile({ ...t, lowConfidence, months })}</div>`)
             .join('');
         if (noteEl) {
-            noteEl.textContent = lowConfidence
-                ? `Only ${months} months of history — ratings are greyed out until there's about a year.`
-                : '';
+            const parts = [];
+            if (lowConfidence) parts.push(esc(`Only ${months} months of history — ratings are greyed out until there's about a year.`));
+            const excl = perfExcludedLineHtml(d);
+            if (excl) parts.push(excl);
+            noteEl.innerHTML = parts.join(' ');
         }
         wrap.style.display = '';
         initTooltips();

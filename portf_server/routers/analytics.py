@@ -38,6 +38,7 @@ from portf_manager.services.performance import (
     funded_since,
     lifetime_twr,
     portfolio_totals,
+    portfolio_totals_by_portfolio,
     snapshot_history_check,
     standard_windows,
     to_eur_closes,
@@ -46,6 +47,7 @@ from portf_manager.services.performance import (
 )
 from portf_manager.services import inflation
 from portf_manager.services.attribution import compute_attribution
+from portf_manager.services.perf_scope import performance_series
 from portf_manager.services.progress import (
     calendar_returns,
     contributions_vs_growth,
@@ -54,10 +56,7 @@ from portf_manager.services.progress import (
     savings_and_buffer,
     window_return,
 )
-from portf_manager.services.risk_metrics import (
-    compute_portfolio_risk,
-    daily_realised_gains,
-)
+from portf_manager.services.risk_metrics import compute_portfolio_risk
 from portf_manager.tax_calculator import TaxCalculator
 from portf_manager.positions import compute_positions, native_positions
 from portf_manager.import_dedup import transaction_source
@@ -426,12 +425,18 @@ def get_performance(
     ``portf_manager/services/performance.py``.
     """
     fx_on = _fx_on_db(db)
-    perf = compute_performance(db, _fx, fx_on)
+    # Portfolios marked "leave out of performance" are subtracted from the
+    # daily series and left out of the IRR (services/perf_scope.py).
+    scope = performance_series(db, fx_on)
+    excluded_ids = scope["excluded_ids"]
+    perf = compute_performance(
+        db, _fx, fx_on, exclude_portfolio_ids=excluded_ids or None
+    )
     cash_flows = perf.pop("cash_flows")
     inception = date.fromisoformat(perf["inception_date"]) if cash_flows else None
 
-    snapshots = db.get_snapshots(limit=100_000)
-    realised_by_day = daily_realised_gains(db.get_all_transactions(), fx_on)
+    snapshots = scope["snapshots"]
+    realised_by_day = scope["realised"]
     twr_total, twr_annual = lifetime_twr(snapshots, realised_by_day, inception)
     if (period or "all").lower() == "all":
         period_ret = twr_total
@@ -491,7 +496,7 @@ def get_performance(
         early = early_period(
             snapshots,
             realised_by_day,
-            db.get_all_transactions(),
+            scope["transactions"],
             inception.isoformat(),
             funded,
             fx_on=lambda cur, day: _fx_on(db, cur, day),
@@ -514,6 +519,35 @@ def get_performance(
         "funded_benchmark_return_pct": funded_bench,
         "standard_windows": windows,
         "early_period": early,
+        "excluded_portfolios": scope["excluded"],
+        "excluded_summary": _excluded_summary(db, scope, fx_on),
+    }
+
+
+def _excluded_summary(db: Database, scope: dict, fx_on) -> Optional[dict]:
+    """The left-out portfolios' own lifetime result, or None when none is.
+
+    Money-weighted (IRR) and the gain since their first holding, from the
+    same ``compute_performance`` as the headline, limited to those
+    portfolios. ``history_missing_days`` counts days left out of the
+    headline series because their per-portfolio history is not stored yet
+    (the next backfill fills it).
+    """
+    if not scope["excluded_ids"]:
+        return None
+    part = compute_performance(db, _fx, fx_on, portfolio_ids=scope["excluded_ids"])
+    part.pop("cash_flows", None)
+    return {
+        "portfolios": scope["excluded"],
+        "current_value_eur": part["current_value_eur"],
+        "invested_eur": part["invested_eur"],
+        "capital_invested_eur": part["capital_invested_eur"],
+        "total_gain_eur": part["total_gain_eur"],
+        "total_return_pct": part["total_return_pct"],
+        "money_weighted_irr_pct": part["money_weighted_irr_pct"],
+        "money_weighted_irr_reason": part["money_weighted_irr_reason"],
+        "inception_date": part["inception_date"],
+        "history_missing_days": scope["missing_days"],
     }
 
 
@@ -545,10 +579,21 @@ def get_attribution(
     start: Optional[date] = Query(None, description="Overrides period"),
     end: Optional[date] = Query(None, description="Defaults to today"),
     portfolio_id: Optional[int] = Query(None),
+    include_excluded: bool = Query(
+        False,
+        description=(
+            "Keep the portfolios marked 'leave out of performance' (the "
+            "Dashboard's value split needs every portfolio)"
+        ),
+    ),
     db: Database = Depends(get_database),
     api_key_info: dict = Depends(_auth),
 ):
     """What drove the return: flow-adjusted gain per asset, type and broker.
+
+    Without ``portfolio_id`` the portfolios marked "leave out of
+    performance" are left out unless ``include_excluded``; they are listed in
+    ``excluded_portfolios``.
 
     Positions are valued at the close of ``start`` and ``end`` from stored
     prices; buys, sells, dividends and interest inside the window convert at
@@ -585,9 +630,22 @@ def get_attribution(
                 )
     if end < start:
         raise HTTPException(status_code=400, detail="end is before start")
-    return compute_attribution(
-        db, start, end, _fx, _fx_on_db(db), portfolio_id=portfolio_id
+    excluded = (
+        db.get_performance_excluded_portfolios()
+        if portfolio_id is None and not include_excluded
+        else []
     )
+    out = compute_attribution(
+        db,
+        start,
+        end,
+        _fx,
+        _fx_on_db(db),
+        portfolio_id=portfolio_id,
+        exclude_portfolio_ids={p["id"] for p in excluded} or None,
+    )
+    out["excluded_portfolios"] = excluded
+    return out
 
 
 @router.get("/progress")
@@ -614,7 +672,15 @@ def get_progress(
     txs = [t for t in db.get_all_transactions() if t.get("transaction_date")]
     eur_txs = to_eur_transactions(txs, fx_on)
     snapshots = db.get_snapshots(limit=100_000)
-    realised_by_day = daily_realised_gains(txs, fx_on)
+    # Returns (calendar years, months, the real IRR) leave out the portfolios
+    # marked "leave out of performance"; contributions and latent tax don't.
+    scope = performance_series(db, fx_on, transactions=txs)
+    returns_perf = perf
+    if scope["excluded_ids"]:
+        returns_perf = compute_performance(
+            db, _fx, fx_on, exclude_portfolio_ids=scope["excluded_ids"]
+        )
+        returns_perf.pop("cash_flows")
 
     out: dict = {
         "contributions": contributions_vs_growth(
@@ -622,10 +688,11 @@ def get_progress(
         ),
         "income_eur": perf["income_eur"],
         "notes": [],
+        "excluded_portfolios": scope["excluded"],
     }
 
     # Calendar years, with the benchmark and inflation over the same windows.
-    cal = calendar_returns(snapshots, realised_by_day, today)
+    cal = calendar_returns(scope["snapshots"], scope["realised"], today)
     info = benchmark_info(benchmark)
     closes: list = []
     if cal["years"]:
@@ -677,14 +744,18 @@ def get_progress(
     # Real money-weighted return: IRR deflated by annualised inflation since
     # the month before the first trade.
     real = {
-        "irr_pct": perf["money_weighted_irr_pct"],
+        "irr_pct": returns_perf["money_weighted_irr_pct"],
         "inflation_annual_pct": None,
         "real_irr_pct": None,
         "inflation_to": None,
         "source": inflation.SOURCE_LABEL,
     }
-    if index and perf["inception_date"] and perf["money_weighted_irr_pct"] is not None:
-        inc = date.fromisoformat(perf["inception_date"])
+    if (
+        index
+        and returns_perf["inception_date"]
+        and returns_perf["money_weighted_irr_pct"] is not None
+    ):
+        inc = date.fromisoformat(returns_perf["inception_date"])
         base = date(inc.year, inc.month, 1)
         base_month = (
             f"{base.year - 1}-12"
@@ -703,7 +774,9 @@ def get_progress(
             real.update(
                 inflation_annual_pct=round(annual * 100, 2),
                 real_irr_pct=round(
-                    inflation.real_return(perf["money_weighted_irr_pct"] / 100, annual)
+                    inflation.real_return(
+                        returns_perf["money_weighted_irr_pct"] / 100, annual
+                    )
                     * 100,
                     2,
                 ),
@@ -782,20 +855,38 @@ def take_snapshot(
         row = db.get_latest_price(aid)
         return float(row["price"]) if row else None
 
-    value, cost = portfolio_totals(
-        txs,
-        to_eur_transactions(txs, _fx_on_db(db)),
-        price_of,
-        lambda aid: (assets.get(aid) or {}).get("currency") or "EUR",
-        _fx,
+    eur_txs = to_eur_transactions(txs, _fx_on_db(db))
+
+    def currency_of(aid):
+        return (assets.get(aid) or {}).get("currency") or "EUR"
+
+    value, cost = portfolio_totals(txs, eur_txs, price_of, currency_of, _fx)
+    today = date.today().isoformat()
+    db.record_snapshot(today, round(value, 2), round(cost, 2))
+    # Each portfolio's share of the day, from the same prices: performance
+    # subtracts the ones marked "leave out of performance".
+    db.record_snapshot_parts(
+        today,
+        _rounded_parts(
+            portfolio_totals_by_portfolio(txs, eur_txs, price_of, currency_of, _fx)
+        ),
     )
-    db.record_snapshot(date.today().isoformat(), round(value, 2), round(cost, 2))
     return {
         "date": date.today().isoformat(),
         "total_value_eur": round(value, 2),
         "total_cost_eur": round(cost, 2),
         "history_repair": _heal_history(db),
     }
+
+
+def _rounded_parts(parts: dict) -> dict:
+    """``{portfolio_id: (value, cost)}`` rounded to the cent, as stored."""
+    return {pid: (round(v, 2), round(c, 2)) for pid, (v, c) in parts.items()}
+
+
+# app_settings key set once a backfill has written the per-portfolio parts
+# for every stored day (schema v48). Until then the daily heal starts one.
+SNAPSHOT_PARTS_READY_KEY = "snapshot_parts_ready"
 
 
 def _heal_history(db) -> Optional[str]:
@@ -805,13 +896,20 @@ def _heal_history(db) -> Optional[str]:
     repair recomputes from, or None when there was nothing to do. Never
     raises: the snapshot itself was already recorded. ``PORTF_HISTORY_AUTOREPAIR=0``
     turns it off (the unit tests do, so no background thread outlives a test).
+
+    Also starts a fill-only run (returns ``"parts"``) while the per-portfolio
+    parts of older days have never been written (``snapshot_parts_ready``
+    unset): it adds them next to the existing aggregate rows without
+    rewriting those.
     """
     if os.getenv("PORTF_HISTORY_AUTOREPAIR", "1") == "0":
         return None
     try:
         dirty = db.get_history_dirty()
         if not dirty:
-            return None
+            if db.get_setting(SNAPSHOT_PARTS_READY_KEY):
+                return None
+            return "parts" if _start_backfill(db, force=False) else None
         if _start_backfill(db, force=False):
             return dirty["from"]
         return None
@@ -889,6 +987,7 @@ def _run_backfill(db, force: bool = False) -> None:
         dirty = db.get_history_dirty()
         txs = [t for t in db.get_all_transactions() if t.get("transaction_date")]
         if not txs:
+            db.set_setting(SNAPSHOT_PARTS_READY_KEY, date.today().isoformat())
             if dirty:
                 db.clear_history_dirty(dirty["raw"])
             _BACKFILL.update(running=False, message="No transactions to backfill.")
@@ -957,26 +1056,41 @@ def _run_backfill(db, force: bool = False) -> None:
             if force
             else {d10(s["snapshot_date"]) for s in db.get_snapshots(limit=100_000)}
         )
+        # Days that already have their per-portfolio parts (schema v48).
+        parts_done = set() if force else db.get_snapshot_part_dates()
         if dirty:
             # Days from the repair mark on were written with an older trade set.
             existing = {ds for ds in existing if ds < dirty["from"]}
+            parts_done = {ds for ds in parts_done if ds < dirty["from"]}
         _BACKFILL.update(message="Computing daily snapshots…")
         added = 0
         d = start_d
         while d <= today:
             dstr = d.isoformat()
-            if dstr not in existing:
-                value, cost = portfolio_totals(
-                    [t for t in txs if d10(t["transaction_date"]) <= dstr],
-                    [t for t in eur_txs if d10(t["transaction_date"]) <= dstr],
+            need_total = dstr not in existing
+            need_parts = dstr not in parts_done
+            if need_total or need_parts:
+                day_txs = [t for t in txs if d10(t["transaction_date"]) <= dstr]
+                day_eur = [t for t in eur_txs if d10(t["transaction_date"]) <= dstr]
+                args = (
+                    day_txs,
+                    day_eur,
                     lambda aid: price_asof(aid, dstr),
                     lambda aid: (assets.get(aid) or {}).get("currency") or "EUR",
                     lambda cur: fx_on(cur, dstr),
                 )
-                db.record_snapshot(dstr, round(value, 2), round(cost, 2))
-                added += 1
-                _BACKFILL.update(added=added)
+                if need_total:
+                    value, cost = portfolio_totals(*args)
+                    db.record_snapshot(dstr, round(value, 2), round(cost, 2))
+                    added += 1
+                    _BACKFILL.update(added=added)
+                # A day whose aggregate row is kept (the cron's own) still
+                # gets its parts, from the backfill's prices for that day.
+                db.record_snapshot_parts(
+                    dstr, _rounded_parts(portfolio_totals_by_portfolio(*args))
+                )
             d += timedelta(days=1)
+        db.set_setting(SNAPSHOT_PARTS_READY_KEY, date.today().isoformat())
         if dirty:
             db.clear_history_dirty(dirty["raw"])
         _BACKFILL.update(

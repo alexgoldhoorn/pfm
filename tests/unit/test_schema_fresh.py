@@ -95,6 +95,13 @@ FRESH_SCHEMA_CASES = [
     (47, "networth_snapshots", set(), set()),
     (47, "recurring_resolutions", set(), set()),
     (47, "month_closes", set(), set()),
+    (48, "portfolios", {"exclude_from_performance"}, set()),
+    (
+        48,
+        "portfolio_snapshot_parts",
+        {"snapshot_date", "portfolio_id", "value_eur", "cost_eur"},
+        set(),
+    ),
 ]
 
 

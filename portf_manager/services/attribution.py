@@ -25,7 +25,7 @@ and no benchmark-relative (Brinson) split; see ``risk_metrics`` and
 from __future__ import annotations
 
 from datetime import date
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 from portf_manager.positions import compute_positions
 from portf_manager.services.performance import to_eur_transactions
@@ -70,6 +70,7 @@ def compute_attribution(
     fx_now: Callable[[str], float],
     fx_on: FxOn,
     portfolio_id: Optional[int] = None,
+    exclude_portfolio_ids: Optional[Iterable[int]] = None,
 ) -> dict[str, Any]:
     """Flow-adjusted gain per asset, asset type and portfolio over ``(start, end]``.
 
@@ -81,6 +82,8 @@ def compute_attribution(
         fx_now: currency → EUR rate today, used when *end* is today or later.
         fx_on: ``(currency, date)`` → EUR rate on that date.
         portfolio_id: limit to one portfolio (None = all).
+        exclude_portfolio_ids: leave these portfolios out (the ones marked
+            "leave out of performance").
 
     Returns:
         ``period`` (start, end, days), ``totals``, ``by_asset`` (sorted by gain,
@@ -102,6 +105,9 @@ def compute_attribution(
         for t in db.get_all_transactions(portfolio_id=portfolio_id)
         if _parse(t.get("transaction_date")) is not None
     ]
+    if exclude_portfolio_ids:
+        drop = {int(i) for i in exclude_portfolio_ids}
+        txns = [t for t in txns if t.get("portfolio_id") not in drop]
     upto_start = [t for t in txns if _parse(t["transaction_date"]) <= start]
     upto_end = [t for t in txns if _parse(t["transaction_date"]) <= end]
     in_period = [t for t in upto_end if _parse(t["transaction_date"]) > start]

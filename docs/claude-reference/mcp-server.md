@@ -46,6 +46,10 @@ remote_gateway/server.py".
 - `performance` lists the API's `standard_windows` (since inception, YTD,
   1 and 3 years; time-weighted vs the benchmark, per year where annualised,
   "n/a" with the reason otherwise) after the benchmark line (UX round 9).
+- `performance` starts with `Excludes: <names> (left out of performance; …)`
+  and a `Left-out part:` line (gain since its first holding, IRR, value) when
+  the API returns `excluded_portfolios` / `excluded_summary` (2026-11-30);
+  `list_portfolios` tags such a portfolio `[left out of performance returns]`.
 - `performance`, `networth` and `portfolio_holdings` end with `  Note: <fx_note>`
   when the response has `fx_stale` (a live FX rate could not be refreshed and the
   last good one was used; `client._fx_note_line`). Nothing else changed shape.

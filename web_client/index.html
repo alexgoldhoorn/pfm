@@ -377,6 +377,7 @@
                                     <div class="kpi-value" id="dashReturnPct">—</div>
                                     <div class="kpi-sub" id="dashCagrLine"></div>
                                     <div class="kpi-sub" id="dashIrrLine"></div>
+                                    <div class="kpi-sub" id="dashReturnExcluded"></div>
                                     <div class="kpi-sub"><span class="pfm-amt" id="totalGainLoss"></span> <span id="dashPnlPct"></span></div>
                                 </div>
                             </div>
@@ -5891,6 +5892,11 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             <input class="form-check-input" type="checkbox" id="portfolioManaged">
                             <label class="form-check-label" for="portfolioManaged">Managed by the broker (robo-advisor)</label>
                             <div class="form-text">Its holdings are tracked but never raise price signals or research nags.</div>
+                        </div>
+                        <div class="form-check mb-3" id="portfolioExcludePerfGroup">
+                            <input class="form-check-input" type="checkbox" id="portfolioExcludePerf" aria-describedby="portfolioExcludePerfHelp">
+                            <label class="form-check-label" for="portfolioExcludePerf">Leave out of performance returns</label>
+                            <div class="form-text" id="portfolioExcludePerfHelp">For employer shares or other holdings you didn't choose: they stay in net worth and tax, but not in your returns.</div>
                         </div>
                     </form>
                 </div>

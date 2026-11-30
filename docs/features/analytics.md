@@ -4,7 +4,7 @@
 
 ### Analytics API (`portf_server/routers/analytics.py` + `services/analytics_service.py`)
 - `GET /api/v1/analytics/performance?benchmark=VWCE.DE&period=all|ytd|1m|1y|3y|5y` — lifetime `invested_eur` (cost of open positions), `capital_invested_eur` (all purchases), `current_value_eur`, `realised_pnl_eur`, `unrealised_pnl_eur`, `income_eur` (dividends + interest), `total_gain_eur`, `total_return_pct`, `money_weighted_irr_pct`, `inception_date`; time-weighted `period_return_pct` (for `all`: since the first trade, = `twr_since_inception_pct`), `annualised_twr_pct`; `benchmark`, `benchmark_label`, `benchmark_total_return`, `benchmark_return_pct` (in EUR over the same window); since funded (2026-11-29, additive): `funded_since`, `funded_twr_pct`, `funded_twr_annualised_pct`, `funded_benchmark_return_pct` (null when the history doesn't reach inception); early period (2026-11-30, additive): `early_period` = `{start, end, twr_pct, top_holding, top_share_pct}` for the stretch from inception to `funded_since` when it is longer than `FUNDED_MIN_GAP_DAYS` (else null); `top_share_pct` is the holding's share of the buys before `end`, in EUR at trade-date FX. The Performance card's timing note names that stretch, its return and its largest holding instead of the generic "small early base" sentence; FX freshness (2026-11-29, additive): `fx_stale`, `fx_as_of`, `fx_stale_currencies`, `fx_note`, `fx_rates` (see prices-market.md, "Current FX"). `current_value_eur` uses one pinned rate per currency for the whole request. See "Performance metrics" below.
-- `GET /api/v1/analytics/networth-history` | `POST /api/v1/analytics/snapshot` (adds `history_repair`: the date a self-healing repair started from, or null) | `POST /api/v1/analytics/backfill-snapshots[?force=]` (background thread; `GET /api/v1/analytics/backfill-status` polls its progress). See "Snapshot history: self-healing" below.
+- `GET /api/v1/analytics/networth-history` | `POST /api/v1/analytics/snapshot` (adds `history_repair`: the date a self-healing repair started from, `"parts"` for a run that only fills the per-portfolio parts, or null) | `POST /api/v1/analytics/backfill-snapshots[?force=]` (background thread; `GET /api/v1/analytics/backfill-status` polls its progress). See "Snapshot history: self-healing" below.
 - `period_return` is a **time-weighted return** (chains daily returns, removes contributions via cost-basis delta)
 - `GET /api/v1/analytics/portfolio-comparison` — per-portfolio figures from the same `compute_performance` (it used to multiply an already-percent IRR by 100).
 - `GET /api/v1/analytics/progress?benchmark=VWCE.DE` — `contributions` (`net_contributions_eur`, `growth_eur`, monthly `months`), `income_eur`, `calendar_years` (`year`, `return_pct`, `benchmark_return_pct`, `inflation_pct`, `real_return_pct`, `start`/`end`, `partial`), `monthly_returns` (`{YYYY: {MM: pct}}`), `real` (`irr_pct`, `inflation_annual_pct`, `real_irr_pct`, `inflation_to`, `source`), `latent_tax`, `savings`, `notes`. Plain `def`. See "Progress metrics" below.
@@ -320,6 +320,79 @@ API changes: none in shape; the benchmark figures move slightly (base close
 and end cap). Tests: `ux6_perf.test.mjs`, `r10_numbers.test.mjs`,
 `tests/unit/test_twr_history.py`, `tests/unit/test_risk_api.py`.
 
+#### Leave a portfolio out of performance (schema v48, 2026-11-30)
+
+A portfolio marked `exclude_from_performance` (broker form: "Leave out of
+performance returns"; for employer shares or other holdings the owner didn't
+choose) is left out of the **return** figures and kept everywhere else.
+
+- **Respects the flag:** `/analytics/performance` (lifetime TWR,
+  `standard_windows`, `period_return_pct`, `funded_since`/`early_period`,
+  IRR, total return and the lifetime value/gain fields), `/analytics/risk`
+  (and so the Dashboard Risk tile, Portfolio Health's `gather_risk`, chat
+  `get_risk`), `/analytics/progress` calendar-year and monthly returns and its
+  real IRR, `/analytics/attribution` without `portfolio_id` (unless
+  `include_excluded=true`, which the Dashboard's value split
+  `getAttributionRange` passes: it explains the all-portfolio value chart),
+  and chat `get_performance` and Portfolio Health's `gather_performance`
+  without `portfolio_id` (both add the left-out names).
+- **Does not:** net worth, balance sheet, holdings/positions,
+  `/portfolios/values`, the tax report (FIFO), dividends and income, Data
+  Quality, allocation and rebalancing, the Net Worth / value-history charts,
+  `/progress` contributions vs growth and latent tax, and
+  `/portfolio-comparison` (one row per portfolio).
+- **Design: per-portfolio snapshot parts, subtracted.** `portfolio_snapshots`
+  keeps the aggregate; `portfolio_snapshot_parts` holds each portfolio's
+  `(value_eur, cost_eur)` for the same day, written by the same builder
+  (`POST /snapshot` from the same prices; the backfill through
+  `performance.portfolio_totals_by_portfolio`, positions keyed by
+  (portfolio, asset)). `services/perf_scope.performance_series(db, fx_on)` is
+  the one entry point: with nothing excluded it returns the stored aggregate
+  and `daily_realised_gains` unchanged (figures identical to the cent);
+  otherwise value and cost are `aggregate − Σ excluded parts` and the
+  excluded portfolios' realised gains (`daily_realised_gains_by_portfolio`)
+  come off the realised series. Why this is exact: the flow
+  `ΔCost − realised` equals purchases − sale proceeds under any cost method,
+  so the aggregate's pooled average cost and the parts' per-portfolio cost
+  each give the right flow, and their difference is the included part's
+  flow (`test_a_shared_asset_keeps_the_included_return_exact`). Rejected:
+  extra columns (fixed to one set of excluded portfolios, so a toggle would
+  need a rebuild) and on-the-fly valuation (stored prices only reach back to
+  when the cron started; the backfill's Yahoo history would be missing).
+- **No rebuild on toggle.** Parts exist for every portfolio, so changing the
+  flag changes the next response. Days before the included portfolios'
+  first trade are dropped; a value or cost under €1 after subtracting is
+  rounding residue and set to 0. A day with an aggregate row but no part
+  for an excluded portfolio that already held something (history written
+  before v48) is left out, never guessed; `excluded_summary.history_missing_days`
+  counts them, and a since-inception figure the series no longer reaches is
+  null with the usual reason.
+- **Filling the parts.** The backfill writes parts for every day that lacks
+  them without rewriting an existing aggregate row (a cron day keeps its
+  total and gets parts from the backfill's prices for that day), recomputes
+  both from a dirty mark on, and sets `app_settings.snapshot_parts_ready`.
+  While that key is unset, `_heal_history` (after the daily `POST /snapshot`)
+  starts a fill-only run and returns `"parts"`. Extra cost: about 10 % more
+  CPU in the day loop (around a second for four years of history); the
+  Yahoo fetch dominates as before.
+- **API (additive).** `/performance`: `excluded_portfolios: [{id, name}]`
+  and `excluded_summary` (null when none: `portfolios`,
+  `current_value_eur`, `invested_eur`, `capital_invested_eur`,
+  `total_gain_eur`, `total_return_pct`, `money_weighted_irr_pct`,
+  `money_weighted_irr_reason`, `inception_date`, `history_missing_days`), from
+  `compute_performance(..., portfolio_ids=…)`. `/risk`, `/progress` and
+  `/attribution` add `excluded_portfolios`. `compute_performance` and
+  `compute_attribution` take `exclude_portfolio_ids`; `compute_performance`
+  also `portfolio_ids`.
+- **Web.** `perfExcludedLineHtml(d, {withLink})` (pfm_analytics.js, pure):
+  "Excludes <names> (left out of returns)", under the Performance card's
+  headline, in the Dashboard Return tile (`#dashReturnExcluded`, with a link
+  "its own result" to Analytics → Performance) and in the Risk tile note.
+  `perfExcludedResultHtml(d)` adds one line in "Your money": "<names> (left
+  out): ±€X since <date>, money-weighted Y% a year", plus a sentence while
+  `history_missing_days` > 0. Tests: `js/tests/perf_exclude.test.mjs`,
+  `tests/unit/test_perf_exclude.py`, `tests/unit/test_schema_v48.py`.
+
 ### Return attribution (`portf_manager/services/attribution.py`, 2026-11-01)
 
 `GET /analytics/attribution?period=1m|3m|ytd|1y|all&start=&end=&portfolio_id=`
@@ -634,6 +707,7 @@ _Area: Analytics, fund look-through, PDF reports. Kept here from the CLAUDE.md f
 `/tax-report` converts at transaction-date FX (`_fx_on`); its FIFO lots are in the asset's currency (trades in another currency go through `positions.native_transactions` first), so `proceeds`/`cost_basis`/`gain_loss` match the response `currency` and the EUR legs equal what was paid and received; `/fees` at current FX. `TaxTransaction` internal field names differ from the response keys. Fund region weights come from hand-maintained `benchmarks.json`, never yfinance. `by_currency` ≠ `by_currency_exposure`. `compute_exposure()` backs both `/diversification` and Portfolio Health — don't fork it. The Portfolio Health PDF section reads the cache only, never runs the LLM. Risk metrics come only from `risk_metrics.compute_risk_metrics` (flow-adjusted returns) — never from raw snapshot value changes; snapshots are calendar-daily, so don't annualise with 252. Lifetime return/IRR come only from `performance.compute_performance`. Cost, realised gains and flows convert at **transaction-date** FX (`to_eur_transactions`), value at the valuation day's — a snapshot cost at today's FX turns currency moves into fake flows. Benchmarks are compared in EUR (`to_eur_closes`); beta uses weekly returns; Sharpe/Sortino/alpha subtract €STR (`risk_free.py`, stubbed autouse in tests). Real returns use HICP (`inflation.py`, also stubbed) with no fallback; savings rate/emergency fund count only complete months that have bank imports. Good/bad bands live only in `METRIC_RATINGS` (`pfm_core.js`). `/attribution` gain is `end − start − buys + sells + income` at transaction-date FX for flows and boundary-day FX for values; a boundary with no stored price is valued at cost and flagged `priced: false`, never zero. `GET /analytics/stress` (presets, look-through shocks; sector beats class beats type, currency compounds) is not the older `/stress-test` (historical crises). The Tax tab shows the year's realised gains, income, base and estimate once, in `#anTaxKpis`; do not add them back to the optimizer or report cards. The tax optimizer's maths lives in `services/year_end_tax.py`; carry-forward assumes prior-year losses were declared.
 - **Sums of `total_amount` across rows go through `services/fx_convert.amount_eur(tx, fx_on)`** (`fx_on(currency, date)`; `fx_on_for(db, current_rate)` builds one; `fx_convert.fx_on` is the one transaction-date FX lookup behind analytics `_fx_on` and portfolios `_get_fx_rate_on`, with one shared memo). `dividend_income` and `dividend_ttm_enrichment` take a required `fx_on`. `tests/unit/test_fx_sum_guard.py` fails on any new `+= …total_amount…` or `sum(…total_amount…)` in `portf_manager/`/`portf_server/` that does not call `amount_eur(`; a justified per-asset sum goes in its `ALLOWED` map with a one-line reason.
 - The broker cash check never compares with the balance-sheet "Broker cash" lines: those are the cash ledger, computed from the same rows as the implied cash. Only a hand-entered figure or a provider `account_valuations.cash` counts. Keep the €50 step in the finding key (`broker_cash.finding_key`); a key without the gap never re-opens a checked finding, and a key built from the threshold would change with every price move.
+- Return figures read the daily series only through `perf_scope.performance_series` (never `db.get_snapshots()` plus `daily_realised_gains` directly), or a portfolio marked "leave out of performance" leaks back into one figure and the Risk tile and the 1-year row disagree. A new snapshot writer must also write `record_snapshot_parts` for the same day from the same prices, and a new return figure must take `exclude_portfolio_ids` from that helper's `excluded_ids`. Never let the flag touch net worth, holdings, tax, dividends or Data Quality. Never subtract parts without dropping days whose part is missing (a missing row is "not computed", not zero).
 - The Performance card's market headline is the GIPS since-inception comparison plus the standard windows table; a custom window (since funded, or anything new) goes inside "More ways to measure this", labelled as an extra. `standard_windows` is additive: never rename its keys (the web card and the MCP tool read them).
 - An Analytics tab is added to `#analyticsTabs` with a `data-an-group` on its `<li>` **and** to `AN_TAB_GROUPS`; a new group also needs a button in `#analyticsGroups`. Never rename a pane id (deep links and saved palette recents use it).
 - Keep the stress card titles "Instant shock" and "Historical replay" and their cross-links: two cards titled "Stress test" with different figures read as a contradiction. A KPI label never carries the year or a bracketed unit; put it in `sub`.

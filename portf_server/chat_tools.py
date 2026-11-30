@@ -174,14 +174,19 @@ def _get_performance(
     from portf_manager.services.performance import compute_performance
     from portf_server.routers.portfolios import _get_fx_rate_on
 
+    # Over all portfolios, the ones marked "leave out of performance" are
+    # left out, as on the Performance card; asking for one by id keeps it.
+    excluded = [] if portfolio_id else db.get_performance_excluded_portfolios()
     perf = compute_performance(
         db,
         _fx,
         lambda cur, d: _get_fx_rate_on(db, cur, d),
         portfolio_id=int(portfolio_id) if portfolio_id else None,
+        exclude_portfolio_ids={p["id"] for p in excluded} or None,
     )
     return _j(
         {
+            "excluded_portfolios": [p["name"] for p in excluded],
             "total_value_eur": perf["current_value_eur"],
             "invested_eur": perf["invested_eur"],
             "total_gain_eur": perf["total_gain_eur"],

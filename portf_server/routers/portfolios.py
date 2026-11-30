@@ -124,6 +124,13 @@ class PortfolioCreate(BaseModel):
             "but never raise price signals or research nags"
         ),
     )
+    exclude_from_performance: bool = Field(
+        False,
+        description=(
+            "Leave out of the return figures (TWR, IRR, risk, attribution), "
+            "e.g. employer shares; stays in net worth, holdings and tax"
+        ),
+    )
 
 
 class PortfolioUpdate(BaseModel):
@@ -134,6 +141,7 @@ class PortfolioUpdate(BaseModel):
     description: Optional[str] = None
     website: Optional[str] = None
     is_managed: Optional[bool] = None
+    exclude_from_performance: Optional[bool] = None
 
 
 class PortfolioResponse(BaseModel):
@@ -147,6 +155,7 @@ class PortfolioResponse(BaseModel):
     description: Optional[str] = None
     is_active: bool = True
     is_managed: bool = False
+    exclude_from_performance: bool = False
 
 
 async def _get_api_key_auth(
@@ -251,6 +260,7 @@ async def list_portfolios(
                 "is_active": p.get("is_active", True),
                 "account_type": p.get("account_type", "brokerage"),
                 "is_managed": bool(p.get("is_managed")),
+                "exclude_from_performance": bool(p.get("exclude_from_performance")),
                 "first_transaction_date": r.get("first_transaction_date"),
                 "last_transaction_date": r.get("last_transaction_date"),
                 "first_booking_date": r.get("first_booking_date"),
@@ -511,6 +521,7 @@ async def create_portfolio(
             description=portfolio.description,
             account_type=portfolio.account_type,
             is_managed=portfolio.is_managed,
+            exclude_from_performance=portfolio.exclude_from_performance,
         )
         return {
             "id": portfolio_id,
@@ -520,6 +531,7 @@ async def create_portfolio(
             "description": portfolio.description,
             "account_type": portfolio.account_type,
             "is_managed": portfolio.is_managed,
+            "exclude_from_performance": portfolio.exclude_from_performance,
         }
     except Exception as e:
         raise HTTPException(

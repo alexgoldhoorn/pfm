@@ -12,13 +12,13 @@ import re
 import logging
 from contextlib import contextmanager
 from datetime import date, datetime, timezone
-from typing import Dict, List, Optional, Any, Set
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from pathlib import Path
 
 from portf_manager.services.merchant import fold_for_search, normalize_merchant
 
 # Database version for migration tracking
-DATABASE_VERSION = 47
+DATABASE_VERSION = 48
 
 # Two import paths can round one cash amount differently (a statement's cents
 # vs quantity x a rounded price); a stored transaction within this many units
@@ -324,6 +324,7 @@ class Database:
                 account_type TEXT NOT NULL DEFAULT 'brokerage'
                     CHECK (account_type IN ('brokerage', 'bank')),
                 is_managed INTEGER NOT NULL DEFAULT 0,
+                exclude_from_performance INTEGER NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (entity_id) REFERENCES entities (id) ON DELETE SET NULL,
@@ -590,6 +591,7 @@ class Database:
             )
         """
         )
+        self._create_snapshot_parts_table(conn)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS watchlist (
@@ -1240,6 +1242,8 @@ class Database:
             self._migrate_to_v46(conn)
         if current_version < 47:
             self._migrate_to_v47(conn)
+        if current_version < 48:
+            self._migrate_to_v48(conn)
 
         self._set_database_version(conn, DATABASE_VERSION)
 
@@ -2422,6 +2426,47 @@ class Database:
             "CREATE INDEX IF NOT EXISTS idx_decisions_review "
             "ON decisions (reviewed_at, review_on)"
         )
+        conn.commit()
+
+    @staticmethod
+    def _create_snapshot_parts_table(conn: sqlite3.Connection) -> None:
+        """Create ``portfolio_snapshot_parts``: each portfolio's share of a day.
+
+        One row per (day, portfolio) with that portfolio's value and EUR cost
+        basis, written with the aggregate ``portfolio_snapshots`` row by the
+        same builder (live snapshot and backfill). Performance subtracts the
+        portfolios marked ``exclude_from_performance`` from the aggregate, so
+        changing the flag needs no history rebuild.
+        """
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS portfolio_snapshot_parts (
+                snapshot_date TEXT NOT NULL,
+                portfolio_id INTEGER NOT NULL,
+                value_eur REAL NOT NULL,
+                cost_eur REAL NOT NULL,
+                PRIMARY KEY (snapshot_date, portfolio_id)
+            )
+        """
+        )
+
+    def _migrate_to_v48(self, conn: sqlite3.Connection) -> None:
+        """Migrate from v47 to v48 — leave a portfolio out of performance.
+
+        Adds ``portfolios.exclude_from_performance`` (0/1, default 0: no
+        portfolio is set by the migration) and ``portfolio_snapshot_parts``
+        (per-portfolio daily value and cost). The parts are not backfilled
+        here: the next backfill run fills them (``_heal_history`` starts one
+        while ``snapshot_parts_ready`` is unset). Guarded, so a rerun is
+        harmless.
+        """
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(portfolios)")}
+        if cols and "exclude_from_performance" not in cols:
+            conn.execute(
+                "ALTER TABLE portfolios ADD COLUMN "
+                "exclude_from_performance INTEGER NOT NULL DEFAULT 0"
+            )
+        self._create_snapshot_parts_table(conn)
         conn.commit()
 
     def _migrate_to_v47(self, conn: sqlite3.Connection) -> None:
@@ -4313,19 +4358,22 @@ class Database:
         user_id: Optional[int] = None,
         account_type: str = "brokerage",
         is_managed: bool = False,
+        exclude_from_performance: bool = False,
     ) -> int:
         """Create a new portfolio (a portfolio doubles as a broker/bank account).
 
         ``is_managed`` marks an account where someone else makes the trades (a
         robo-advisor): its holdings are tracked but never raise price signals.
+        ``exclude_from_performance`` leaves it out of the return figures (TWR,
+        IRR, risk) while it stays in net worth, holdings and tax.
         """
         with self.get_connection() as conn:
             cursor = conn.execute(
                 """
                 INSERT INTO portfolios
                     (name, base_currency, entity_id, description, user_id,
-                     account_type, is_managed)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                     account_type, is_managed, exclude_from_performance)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
                 (
                     name,
@@ -4335,6 +4383,7 @@ class Database:
                     user_id,
                     account_type,
                     1 if is_managed else 0,
+                    1 if exclude_from_performance else 0,
                 ),
             )
             conn.commit()
@@ -4443,10 +4492,12 @@ class Database:
             "website",
             "is_active",
             "is_managed",
+            "exclude_from_performance",
         }
         update_fields = {k: v for k, v in kwargs.items() if k in valid_fields}
-        if "is_managed" in update_fields:
-            update_fields["is_managed"] = 1 if update_fields["is_managed"] else 0
+        for flag in ("is_managed", "exclude_from_performance"):
+            if flag in update_fields:
+                update_fields[flag] = 1 if update_fields[flag] else 0
 
         if not update_fields:
             return False
@@ -6681,6 +6732,74 @@ class Database:
                 (snapshot_date, total_value_eur, total_cost_eur),
             )
             conn.commit()
+
+    def record_snapshot_parts(
+        self, snapshot_date: str, parts: Dict[int, Tuple[float, float]]
+    ) -> None:
+        """Replace a day's per-portfolio ``(value_eur, cost_eur)`` rows.
+
+        Written next to :meth:`record_snapshot` by the same builder, so the
+        parts of a day add up to its aggregate row. Every portfolio with a
+        transaction up to that day gets a row (zero when it holds nothing),
+        so a missing row means "not computed", never "empty".
+        """
+        with self.get_connection() as conn:
+            conn.execute(
+                "DELETE FROM portfolio_snapshot_parts WHERE snapshot_date = ?",
+                (snapshot_date,),
+            )
+            conn.executemany(
+                """INSERT INTO portfolio_snapshot_parts
+                       (snapshot_date, portfolio_id, value_eur, cost_eur)
+                   VALUES (?, ?, ?, ?)""",
+                [
+                    (snapshot_date, int(pid), float(v), float(c))
+                    for pid, (v, c) in parts.items()
+                ],
+            )
+            conn.commit()
+
+    def get_snapshot_parts(
+        self, portfolio_ids: Optional[Iterable[int]] = None
+    ) -> List[Dict]:
+        """Per-portfolio snapshot rows, oldest first (all portfolios when None)."""
+        query = (
+            "SELECT snapshot_date, portfolio_id, value_eur, cost_eur "
+            "FROM portfolio_snapshot_parts"
+        )
+        params: list = []
+        if portfolio_ids is not None:
+            ids = [int(i) for i in portfolio_ids]
+            if not ids:
+                return []
+            query += f" WHERE portfolio_id IN ({','.join('?' * len(ids))})"
+            params = ids
+        query += " ORDER BY snapshot_date, portfolio_id"
+        with self.get_connection() as conn:
+            return [dict(r) for r in conn.execute(query, params).fetchall()]
+
+    def get_snapshot_part_dates(self) -> set:
+        """Days that have per-portfolio snapshot rows."""
+        with self.get_connection() as conn:
+            return {
+                str(r[0])[:10]
+                for r in conn.execute(
+                    "SELECT DISTINCT snapshot_date FROM portfolio_snapshot_parts"
+                ).fetchall()
+            }
+
+    def get_performance_excluded_portfolios(self) -> List[Dict]:
+        """Portfolios marked "leave out of performance": ``[{id, name}]``.
+
+        Inactive (soft-deleted) portfolios count too: their transactions are
+        still in the history.
+        """
+        with self.get_connection() as conn:
+            rows = conn.execute(
+                "SELECT id, name FROM portfolios "
+                "WHERE exclude_from_performance = 1 ORDER BY name"
+            ).fetchall()
+            return [{"id": r["id"], "name": r["name"]} for r in rows]
 
     def get_snapshots(self, limit: int = 730) -> List[Dict]:
         """Return portfolio snapshots ordered by date ascending (default ~2 years)."""

@@ -3795,6 +3795,9 @@ function _updatePortfolioModalForType(accountType) {
             : (isEdit ? 'Edit broker' : 'Add broker');
     }
     if (siteGroup) siteGroup.style.display = isBank ? 'none' : '';
+    // A bank account has no holdings, so nothing to leave out of returns.
+    const exclGroup = document.getElementById('portfolioExcludePerfGroup');
+    if (exclGroup) exclGroup.style.display = isBank ? 'none' : '';
     // Bank accounts have no website concept — clear any typed value so a
     // stale website never rides along in the payload once the field is
     // hidden (not just visually hidden with leftover data).
@@ -3839,6 +3842,8 @@ function setupPortfoliosPage() {
         document.getElementById('portfolioWebsite').value = '';
         const managedEl = document.getElementById('portfolioManaged');
         if (managedEl) managedEl.checked = false;
+        const exclPerfEl = document.getElementById('portfolioExcludePerf');
+        if (exclPerfEl) exclPerfEl.checked = false;
         const typeSel = document.getElementById('portfolioAccountType');
         if (typeSel) { typeSel.value = 'brokerage'; typeSel.disabled = false; }
         const typeHint = document.getElementById('portfolioAccountTypeHint');
@@ -3856,6 +3861,7 @@ function setupPortfoliosPage() {
             description: document.getElementById('portfolioDescription').value.trim() || null,
             website: document.getElementById('portfolioWebsite').value.trim() || null,
             is_managed: !!(document.getElementById('portfolioManaged') && document.getElementById('portfolioManaged').checked),
+            exclude_from_performance: !!(document.getElementById('portfolioExcludePerf') && document.getElementById('portfolioExcludePerf').checked),
         };
         if (!id) {
             const typeSel = document.getElementById('portfolioAccountType');
@@ -3901,7 +3907,7 @@ window.setAssetPrice = async function(id, symbol, currency) {
     }
 };
 
-window.editPortfolio = function(id, name, currency, description, website, accountType, isManaged) {
+window.editPortfolio = function(id, name, currency, description, website, accountType, isManaged, excludePerf) {
     document.getElementById('portfolioEditId').value           = id;
     document.getElementById('portfolioName').value             = name;
     document.getElementById('portfolioCurrency').value         = currency;
@@ -3909,6 +3915,8 @@ window.editPortfolio = function(id, name, currency, description, website, accoun
     document.getElementById('portfolioWebsite').value          = website === 'null' ? '' : (website || '');
     const managedEl = document.getElementById('portfolioManaged');
     if (managedEl) managedEl.checked = !!Number(isManaged);
+    const exclPerfEl = document.getElementById('portfolioExcludePerf');
+    if (exclPerfEl) exclPerfEl.checked = !!Number(excludePerf);
     const resolvedType = (accountType === 'null' || !accountType) ? 'brokerage' : accountType;
     const typeSel = document.getElementById('portfolioAccountType');
     if (typeSel) { typeSel.value = resolvedType; typeSel.disabled = true; }

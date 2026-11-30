@@ -27,6 +27,7 @@ def performance(period: str = "all", benchmark: str = "VWCE.DE") -> str:
         return f"Error fetching performance: {e}"
 
     lines = [f"PERFORMANCE ({period.upper()}):"]
+    lines.extend(_excluded_lines(data))
     lines.append(f"  Invested:         {_fmt_currency(data.get('invested_eur', 0))}")
     lines.append(
         f"  Current value:    {_fmt_currency(data.get('current_value_eur', 0))}"
@@ -82,6 +83,27 @@ def performance(period: str = "all", benchmark: str = "VWCE.DE") -> str:
     if period == "all":
         lines.extend(_progress_lines(benchmark))
     return "\n".join(lines)
+
+
+def _excluded_lines(data: dict) -> list[str]:
+    """Portfolios left out of the return figures, and their own result."""
+    names = [p.get("name", "?") for p in data.get("excluded_portfolios") or []]
+    if not names:
+        return []
+    lines = [
+        f"  Excludes:         {', '.join(names)} (left out of performance; "
+        "still in net worth and tax)"
+    ]
+    s = data.get("excluded_summary") or {}
+    if s:
+        irr = s.get("money_weighted_irr_pct")
+        lines.append(
+            f"  Left-out part:    gain {_fmt_currency(s.get('total_gain_eur', 0))}"
+            f" since {s.get('inception_date') or 'n/a'}, IRR "
+            + (f"{irr:+.2f}%/yr" if irr is not None else "n/a")
+            + f", value {_fmt_currency(s.get('current_value_eur', 0))}"
+        )
+    return lines
 
 
 _WINDOW_LABELS = {

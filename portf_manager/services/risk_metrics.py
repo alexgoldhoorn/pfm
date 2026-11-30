@@ -85,6 +85,37 @@ def daily_realised_gains(
     return gains
 
 
+def daily_realised_gains_by_portfolio(
+    transactions: list[dict], fx_on: Callable[[str, str], float]
+) -> dict[Any, dict[str, float]]:
+    """Realised EUR gain per day, per portfolio: ``{portfolio_id: {day: gain}}``.
+
+    Positions are kept per (portfolio, asset), so each portfolio's gain
+    matches its own cost basis in ``portfolio_snapshot_parts``.
+
+    Args:
+        transactions: transaction rows (all types; only sells book a gain).
+        fx_on: ``(currency, date)`` → EUR rate on that date.
+    """
+    from portf_manager.services.performance import to_eur_transactions
+
+    gains: dict[Any, dict[str, float]] = {}
+
+    def _record(tx: dict, gain: float) -> None:
+        day = str(tx.get("transaction_date") or "")[:10]
+        per_day = gains.setdefault(tx.get("portfolio_id"), {})
+        per_day[day] = per_day.get(day, 0.0) + gain
+
+    compute_positions(
+        to_eur_transactions(
+            [t for t in transactions if t.get("transaction_date")], fx_on
+        ),
+        key=lambda tx: (tx.get("portfolio_id"), tx["asset_id"]),
+        on_sell=_record,
+    )
+    return gains
+
+
 def flow_adjusted_returns(
     snapshots: list[dict], realised: dict[str, float]
 ) -> list[tuple[str, float]]:
@@ -236,15 +267,21 @@ def compute_portfolio_risk(
         db: Database handle.
         fx_on: ``(currency, date)`` → EUR rate on that date.
         window: ``"all"`` or ``"1y"``.
+
+    ``excluded_portfolios`` lists the portfolios left out (``[{id, name}]``).
     """
+    from portf_manager.services.perf_scope import performance_series
     from portf_manager.services.risk_free import risk_free_rate
 
-    snapshots = db.get_snapshots(limit=100_000)
-    realised = daily_realised_gains(db.get_all_transactions(), fx_on)
+    # Portfolios marked "leave out of performance" are subtracted here, so
+    # Risk and Performance's windows measure the same series.
+    scope = performance_series(db, fx_on)
+    snapshots, realised = scope["snapshots"], scope["realised"]
     # A first pass finds the window's span; the rate is the average over it.
     probe = compute_risk_metrics(snapshots, realised, window=window)
     if probe["start_date"] is None:
         probe["risk_free_source"] = None
+        probe["excluded_portfolios"] = scope["excluded"]
         return probe
     rf, source = risk_free_rate(
         db,
@@ -253,4 +290,5 @@ def compute_portfolio_risk(
     )
     metrics = compute_risk_metrics(snapshots, realised, window=window, risk_free=rf)
     metrics["risk_free_source"] = source
+    metrics["excluded_portfolios"] = scope["excluded"]
     return metrics
