@@ -27,6 +27,11 @@ _Pct = Annotated[float, Field(strict=True, ge=-50, le=50)]
 _DATE_KEYS = {"birth_date", "partner_birth_date"}
 
 
+class SpendingAdjustment(BaseModel):
+    label: Annotated[str, Field(min_length=1, max_length=80)]
+    monthly_eur: Annotated[Finite, Field(ge=-100_000, le=100_000)]
+
+
 class PlanUpdate(BaseModel):
     """Partial plan update; unknown keys are ignored, null clears a date only."""
 
@@ -44,6 +49,7 @@ class PlanUpdate(BaseModel):
     excluded_categories: Optional[list[str]] = None
     birth_date: Optional[date] = None
     partner_birth_date: Optional[date] = None
+    spending_adjustments: Optional[list[SpendingAdjustment]] = None
 
     @model_validator(mode="after")
     def _no_null_except_dates(self):
@@ -57,6 +63,8 @@ class PlanUpdate(BaseModel):
         out = {}
         for key in self.model_fields_set:
             value = getattr(self, key)
+            if key == "spending_adjustments":
+                value = [a.model_dump() for a in value]
             out[key] = value.isoformat() if isinstance(value, date) else value
         return out
 

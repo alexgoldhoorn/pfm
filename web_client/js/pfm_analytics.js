@@ -945,7 +945,7 @@ function retirementVerdictHtml(readiness) {
     }).join('');
     const months = inputs.spending_months_used;
     const target = `<div class="mt-3 small">Spending target: <strong>${money(inputs.spending_target_monthly_eur)}/month</strong>
-        from ${esc(months != null ? months : '?')} imported months, ${_rtHelp('rt_before_tax', 'before tax')}.</div>`;
+        from ${esc(months != null ? months : '?')} imported months, ${_rtHelp('rt_before_tax', 'before tax')}.${retirementAdjustmentsLineHtml(inputs)}</div>`;
     const incomes = inputs.incomes || [];
     const pens = incomes.length
         ? incomes.map(i => `${esc(i.name)} (${money(i.monthly_eur)}/month from ${esc(i.from_age)})`).join('; ')
@@ -958,6 +958,17 @@ function retirementVerdictHtml(readiness) {
     return `<div class="row g-3">${cols}</div>${target}${pensions}${warns}`;
 }
 window.retirementVerdictHtml = retirementVerdictHtml;
+
+// Pure: " Measured €X; changes after retirement: A −€250, B +€50." or ''.
+function retirementAdjustmentsLineHtml(inputs) {
+    const i = inputs || {};
+    const adj = i.spending_adjustments || [];
+    if (!adj.length || i.spending_measured_monthly_eur == null) return '';
+    const signed = v => (v < 0 ? '−' : '+') + Fmt.money(Math.abs(v), 'EUR', 0);
+    const list = adj.map(a => `${esc(a.label)} ${signed(Number(a.monthly_eur))}`).join(', ');
+    return ` Measured ${Fmt.money(i.spending_measured_monthly_eur, 'EUR', 0)}/month; changes after retirement: ${list}.`;
+}
+window.retirementAdjustmentsLineHtml = retirementAdjustmentsLineHtml;
 
 // Pure: the Dashboard's Retirement tiles, one per retirement age in the plan
 // (base case): how long the money lasts, the verdict, and the monthly gap or
@@ -1010,7 +1021,9 @@ function retirementTilesNoteHtml(readiness) {
     const pens = incomes.length
         ? incomes.map(x => `${esc(x.name)} from ${esc(x.from_age)}`).join(', ')
         : 'none entered';
-    return `Spending target ${Fmt.money(i.spending_target_monthly_eur, 'EUR', 0)}/month, before tax. Pensions: ${pens}.`;
+    const adj = (i.spending_adjustments || []).length
+        ? ` (today ${Fmt.money(i.spending_measured_monthly_eur, 'EUR', 0)}, adjusted for life after work)` : '';
+    return `Spending target ${Fmt.money(i.spending_target_monthly_eur, 'EUR', 0)}/month${adj}, before tax. Pensions: ${pens}.`;
 }
 window.retirementTilesNoteHtml = retirementTilesNoteHtml;
 
@@ -1151,6 +1164,7 @@ function _renderPlanForm(plan, categories) {
             <label class="form-check-label small" for="nwPlan_spending_includes_loan_payments">Imported spending already includes loan payments</label></div>
         </div>
         <div class="col-12 col-md-6">${rtExcludedCategoriesHtml(cats, excluded)}</div>
+        <div class="col-12">${rtAdjustmentsHtml(_rtPlan.spending_adjustments)}</div>
         <div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check-lg me-1"></i>Save plan</button></div>`;
     const summary = document.getElementById('nwPlanSummary');
     if (summary) summary.textContent = rtPlanSummary(_rtPlan);
@@ -1172,6 +1186,55 @@ function rtExcludedCategoriesHtml(cats, excluded) {
 }
 window.rtExcludedCategoriesHtml = rtExcludedCategoriesHtml;
 
+/** One adjustment row (label, monthly amount, remove). Pure. */
+function rtAdjustmentRowHtml(a) {
+    const x = a || {};
+    const amt = x.monthly_eur == null || x.monthly_eur === '' ? '' : String(x.monthly_eur);
+    return `<div class="d-flex gap-2 mb-2 align-items-center" data-rt-adj>
+            <input class="form-control form-control-sm" type="text" maxlength="80" aria-label="What changes" placeholder="e.g. Children have left home" data-rt-adj-label value="${escapeForAttr(x.label || '')}">
+            <input class="form-control form-control-sm text-end" style="max-width:9rem" type="text" inputmode="decimal" autocomplete="off" aria-label="Euros per month (minus = less)" placeholder="-250" data-rt-adj-amount value="${escapeForAttr(amt)}">
+            <button type="button" class="btn btn-sm btn-outline-danger" data-rt-adj-del aria-label="Remove this adjustment" title="Remove"><i class="bi bi-x-lg"></i></button>
+        </div>`;
+}
+window.rtAdjustmentRowHtml = rtAdjustmentRowHtml;
+
+/**
+ * The "changes after retirement" list: monthly corrections to the measured
+ * spending (minus = spent less then). They change the retirement need only.
+ * Pure.
+ */
+function rtAdjustmentsHtml(list) {
+    const rows = (list || []).map(rtAdjustmentRowHtml).join('');
+    return `<fieldset id="nwPlan_spending_adjustments">
+            <legend class="form-label small mb-1">Spending changes after retirement <span class="text-muted">(€/month; minus = less than today)</span></legend>
+            <div data-rt-adj-list>${rows}</div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-rt-adj-add><i class="bi bi-plus-lg me-1"></i>Add a change</button>
+        </fieldset>`;
+}
+window.rtAdjustmentsHtml = rtAdjustmentsHtml;
+
+/**
+ * Read the adjustment rows: {items, error}. Empty rows are dropped; a row
+ * with a label but no valid amount (or the reverse) is an error. Pure over
+ * the given [{label, amount}] strings.
+ */
+function rtReadAdjustments(rows) {
+    const items = [];
+    for (const r of rows || []) {
+        const label = String(r.label || '').trim();
+        const raw = String(r.amount || '').trim();
+        if (!label && !raw) continue;
+        const n = raw ? pfmParseNumber(raw) : { value: null };
+        if (!label) return { items, error: 'Give each spending change a description.' };
+        if (n.value == null || !Number.isFinite(n.value)) {
+            return { items, error: `Enter a monthly amount for "${label}".` };
+        }
+        items.push({ label, monthly_eur: Math.round(n.value * 100) / 100 });
+    }
+    return { items, error: null };
+}
+window.rtReadAdjustments = rtReadAdjustments;
+
 /** One line saying what the saved plan holds; no amounts. Pure. */
 function rtPlanSummary(plan) {
     const p = plan || {};
@@ -1187,6 +1250,8 @@ function rtPlanSummary(plan) {
     if (has(p.withdrawal_tax_pct)) parts.push(`${Fmt.num(p.withdrawal_tax_pct, 0, 2)}% tax on withdrawals`);
     const n = (p.excluded_categories || []).length;
     if (n) parts.push(`${n} spending ${n === 1 ? 'category' : 'categories'} left out`);
+    const k = (p.spending_adjustments || []).length;
+    if (k) parts.push(`${k} spending ${k === 1 ? 'change' : 'changes'} after retirement`);
     if (!parts.length) return 'No plan saved yet.';
     const text = parts.join(' · ');
     return text.charAt(0).toUpperCase() + text.slice(1) + '.';
@@ -1217,6 +1282,18 @@ function _collectPlanChanges() {
         const now = Array.from(box.querySelectorAll('input[name="nwPlanExcluded"]:checked')).map(o => o.value).sort();
         const before = (_rtPlan.excluded_categories || []).slice().sort();
         if (now.join('\u0000') !== before.join('\u0000')) changes.excluded_categories = now;
+    }
+    const adjBox = document.getElementById('nwPlan_spending_adjustments');
+    if (adjBox) {
+        const rows = Array.from(adjBox.querySelectorAll('[data-rt-adj]')).map(r => ({
+            label: r.querySelector('[data-rt-adj-label]').value,
+            amount: r.querySelector('[data-rt-adj-amount]').value,
+        }));
+        const read = rtReadAdjustments(rows);
+        if (read.error) throw new Error(read.error);
+        if (JSON.stringify(read.items) !== JSON.stringify(_rtPlan.spending_adjustments || [])) {
+            changes.spending_adjustments = read.items;
+        }
     }
     return changes;
 }
@@ -1285,9 +1362,22 @@ function _wireRetirement() {
     _rtWired = true;
     // The read-out is on the Overview, its inputs on the Manage tab.
     if (editBtn) editBtn.addEventListener('click', () => nwShowRetirementEdit());
+    planForm.addEventListener('click', ev => {
+        const add = ev.target.closest('[data-rt-adj-add]');
+        const del = ev.target.closest('[data-rt-adj-del]');
+        if (add) {
+            const list = planForm.querySelector('[data-rt-adj-list]');
+            list.insertAdjacentHTML('beforeend', rtAdjustmentRowHtml({}));
+            const rows = list.querySelectorAll('[data-rt-adj-label]');
+            rows[rows.length - 1].focus();
+        } else if (del) {
+            del.closest('[data-rt-adj]').remove();
+        }
+    });
     planForm.addEventListener('submit', async ev => {
         ev.preventDefault();
-        const changes = _collectPlanChanges();
+        let changes;
+        try { changes = _collectPlanChanges(); } catch (err) { notify(err.message, 'warning'); return; }
         if (!Object.keys(changes).length) { notify('Nothing changed.', 'info'); return; }
         try {
             await window.apiClient.updateRetirementPlan(changes);

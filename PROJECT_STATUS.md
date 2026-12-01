@@ -5,7 +5,9 @@
 > Data Import table) may lag the code — verify against `CLAUDE.md` and the
 > codebase before relying on them.
 
-Last updated: 2026-11-30
+Last updated: 2026-12-01
+
+**Recent (2026-12-01):** **Spending changes after retirement.** The retirement plan takes a list of monthly corrections to the measured spending (e.g. children's costs that stop), shown on the card, the Dashboard and the MCP summary; the emergency buffer now measures today's spending independently of the plan's excluded categories.
 
 **Recent (2026-11-30):** **Retirement on the Dashboard.** A *Retirement* block (`data-block="retirement"`, after Risk; hide or move it in Customize) shows one tile per retirement age from the readiness call: how long the money lasts, the verdict and the monthly gap or surplus (base case, pessimistic age in the sub-line), with the spending target and pensions assumed underneath; *details* opens the Net Worth Retirement card.
 

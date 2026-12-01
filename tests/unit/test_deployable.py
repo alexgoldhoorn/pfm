@@ -383,3 +383,23 @@ def test_deployable_cached_for_a_minute_and_cleared_by_a_settings_save(tmp_path)
     save_settings(db, {"min_line_eur": 120})
     assert deployable_cached(db, today=TODAY, **FX)["liquid_eur"] == 11000
     assert first["liquid_eur"] == 10000
+
+
+def test_buffer_ignores_the_retirement_plans_own_exclusions(tmp_path):
+    from portf_manager.services import retirement
+
+    db = _spend_db(tmp_path, social=0.0)
+    for m in range(1, 10):
+        db.create_spending_transaction(
+            db.get_or_create_portfolio("Example Bank", account_type="bank"),
+            f"2026-{m:02d}-08",
+            "School",
+            -200.0,
+            category="School",
+        )
+    plan = retirement.load_plan(db)
+    plan["excluded_categories"] = plan["excluded_categories"] + ["School"]
+    retirement.save_plan(db, plan)
+    db.create_manual_asset("Example Jar", "cash", 20000.0, as_of="2026-10-01")
+    b = deployable(db, today=TODAY, **FX)["buffer"]
+    assert b["retirement_monthly_spend_eur"] < b["monthly_spend_eur"]

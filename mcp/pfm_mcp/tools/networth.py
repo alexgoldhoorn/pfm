@@ -281,6 +281,18 @@ def retirement_readiness() -> str:
         f"(from {_na(inputs.get('spending_months_used'))} months of spending)",
         f"  Financial assets: {_na(inputs.get('financial_assets_eur'), money)}",
     ]
+    adjustments = inputs.get("spending_adjustments") or []
+    if adjustments:
+        changes = ", ".join(
+            f"{a.get('label')} {float(a.get('monthly_eur') or 0):+,.0f}"
+            for a in adjustments
+        )
+        lines.insert(
+            2,
+            f"  (measured today "
+            f"{_na(inputs.get('spending_measured_monthly_eur'), money)}/month; "
+            f"changes after retirement: {changes})",
+        )
     scenarios = data.get("scenarios") or []
     ages = []
     for sc in scenarios:

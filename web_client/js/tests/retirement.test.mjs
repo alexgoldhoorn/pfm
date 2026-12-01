@@ -158,3 +158,36 @@ test("dashboard tiles note: spending target and pensions", () => {
     none.inputs.incomes = [];
     assert.match(win.retirementTilesNoteHtml(none), /Pensions: none entered/);
 });
+
+// ── Spending changes after retirement ──────────────────────────────────────
+
+test("adjustments: read rows, drop empty, flag half-filled", () => {
+    const ok = win.rtReadAdjustments([
+        { label: "Example child leaves home", amount: "-250" },
+        { label: "", amount: "" },
+        { label: "Health", amount: "40,5" },
+    ]);
+    assert.equal(ok.error, null);
+    assert.deepEqual(JSON.parse(JSON.stringify(ok.items)), [
+        { label: "Example child leaves home", monthly_eur: -250 },
+        { label: "Health", monthly_eur: 40.5 },
+    ]);
+    assert.match(win.rtReadAdjustments([{ label: "x", amount: "" }]).error, /monthly amount/);
+    assert.match(win.rtReadAdjustments([{ label: "", amount: "5" }]).error, /description/);
+});
+
+test("adjustments: card line and dashboard note name them", () => {
+    const r = ready();
+    r.inputs.spending_measured_monthly_eur = 2250;
+    r.inputs.spending_adjustments = [{ label: "Example <kid>", monthly_eur: -250 }];
+    assert.match(win.retirementVerdictHtml(r), /Measured .*changes after retirement: Example &lt;kid&gt; −/);
+    assert.match(win.retirementTilesNoteHtml(r), /adjusted for life after work/);
+    assert.equal(win.retirementAdjustmentsLineHtml(ready().inputs), "");
+});
+
+test("adjustments: editor rows escape and the summary counts them", () => {
+    const html = win.rtAdjustmentsHtml([{ label: 'A "b"', monthly_eur: -10 }]);
+    assert.match(html, /data-rt-adj-add/);
+    assert.match(html, /A &quot;b&quot;/);
+    assert.match(win.rtPlanSummary({ spending_adjustments: [{}, {}] }), /2 spending changes after retirement/);
+});

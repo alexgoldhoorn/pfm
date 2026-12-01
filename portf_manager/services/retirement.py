@@ -1,6 +1,7 @@
 """Retirement plan settings (projection lives here too from Task 6)."""
 
 import json
+import math
 from datetime import date
 from typing import Any, Callable, Optional
 
@@ -29,12 +30,30 @@ DEFAULT_PLAN: dict[str, Any] = {
     ],
     "birth_date": None,
     "partner_birth_date": None,
+    # Monthly corrections to the measured spending for life after work, each
+    # {"label", "monthly_eur"} (negative: spent less then, e.g. children's
+    # costs; positive: more, e.g. health). They change the retirement need
+    # only, never the savings measured today.
+    "spending_adjustments": [],
 }
+
+# Categories that are not living costs today: the emergency buffer
+# (services.deployable) measures spending without them, whatever else the
+# retirement plan leaves out of its target (School, Work costs: today's costs
+# that stop at retirement but still count for the buffer).
+NOT_LIVING_COSTS = ("Income Tax", "Invest", "House purchase", "Building")
 
 
 def _merge(stored: dict) -> dict:
     """Defaults overlaid with the known keys of *stored*."""
-    plan = {k: (list(v) if isinstance(v, list) else v) for k, v in DEFAULT_PLAN.items()}
+    plan = {
+        k: (
+            [dict(x) if isinstance(x, dict) else x for x in v]
+            if isinstance(v, list)
+            else v
+        )
+        for k, v in DEFAULT_PLAN.items()
+    }
     plan.update({k: v for k, v in stored.items() if k in DEFAULT_PLAN})
     return plan
 
@@ -60,6 +79,36 @@ def _validate_ages(plan: dict) -> None:
         )
 
 
+def _clean_adjustments(items: Any) -> list[dict]:
+    """Validated spending adjustments: a label and a finite monthly amount.
+
+    Raises:
+        ValueError: If an item is malformed.
+    """
+    if not isinstance(items, list):
+        raise ValueError("spending_adjustments must be a list")
+    out = []
+    for item in items:
+        label = str((item or {}).get("label") or "").strip()
+        try:
+            amount = float((item or {}).get("monthly_eur"))
+        except (TypeError, ValueError):
+            raise ValueError("each spending adjustment needs a monthly_eur number")
+        if not label or len(label) > 80:
+            raise ValueError("each spending adjustment needs a label (max 80 chars)")
+        if not math.isfinite(amount) or abs(amount) > 100_000:
+            raise ValueError("spending adjustment monthly_eur out of range")
+        out.append({"label": label, "monthly_eur": round(amount, 2)})
+    return out
+
+
+def adjusted_target(measured: float, plan: dict) -> float:
+    """The retirement spending target: measured spending plus the plan's
+    adjustments, never below zero."""
+    extra = sum(float(a["monthly_eur"]) for a in plan.get("spending_adjustments") or [])
+    return max(0.0, float(measured) + extra)
+
+
 def save_plan(db: Any, plan: dict) -> dict:
     """Validate and store *plan*; return it merged over the defaults.
 
@@ -70,6 +119,7 @@ def save_plan(db: Any, plan: dict) -> dict:
     _validate_ages(merged)
     if not 0 <= merged["withdrawal_tax_pct"] < 100:
         raise ValueError("withdrawal_tax_pct must satisfy 0 <= x < 100")
+    merged["spending_adjustments"] = _clean_adjustments(merged["spending_adjustments"])
     db.set_setting(PLAN_KEY, json.dumps(merged))
     return merged
 
@@ -577,8 +627,9 @@ def readiness(
         {**i, "indexed": bool(i["indexed"])} for i in db.get_retirement_incomes()
     ]
     birth = _as_date(plan["birth_date"])
+    target = adjusted_target(spend["target_monthly_eur"], plan)
     spending = {
-        "target_monthly_eur": spend["target_monthly_eur"],
+        "target_monthly_eur": target,
         "savings_now_yearly_eur": spend["savings_now_yearly_eur"],
     }
     cases = [
@@ -665,7 +716,9 @@ def readiness(
             "cash_eur": round(
                 pot["cash_eur"] + sum(d["principal"] for d in pot["deposits"]), 2
             ),
-            "spending_target_monthly_eur": spend["target_monthly_eur"],
+            "spending_target_monthly_eur": round(target, 2),
+            "spending_measured_monthly_eur": spend["target_monthly_eur"],
+            "spending_adjustments": plan["spending_adjustments"],
             "spending_breakdown": spend["breakdown"],
             "spending_excluded": spend["excluded"],
             "spending_months_used": len(spend["months_used"]),

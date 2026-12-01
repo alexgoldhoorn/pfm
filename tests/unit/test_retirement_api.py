@@ -182,3 +182,67 @@ def test_plan_percentages_are_bounded(tmp_path):
         "/api/v1/retirement/plan", json={"real_return_pct": 60}, headers=HEADERS
     )
     assert r.status_code == 422
+
+
+def test_spending_adjustments_change_the_target_not_savings(tmp_path):
+    client = _make_client(tmp_path)
+    from portf_server.app import app
+    from portf_server.dependencies import get_database
+
+    db = app.dependency_overrides[get_database]()
+    pid = db.get_or_create_portfolio("Example Bank", account_type="bank")
+    year, month = 2026, 9
+    for _ in range(12):
+        db.create_spending_transaction(
+            pid, f"{year}-{month:02d}-05", "Rent", -1000.0, category="Rent"
+        )
+        db.create_spending_transaction(
+            pid, f"{year}-{month:02d}-06", "Pay", 3000.0, category="Salary"
+        )
+        month -= 1
+        if month == 0:
+            year, month = year - 1, 12
+    client.put(
+        "/api/v1/retirement/plan", json={"birth_date": "1975-03-01"}, headers=HEADERS
+    )
+    before = client.get("/api/v1/retirement/readiness", headers=HEADERS).json()
+    r = client.put(
+        "/api/v1/retirement/plan",
+        json={
+            "spending_adjustments": [{"label": "Children leave", "monthly_eur": -250}]
+        },
+        headers=HEADERS,
+    )
+    assert r.status_code == 200
+    assert r.json()["spending_adjustments"] == [
+        {"label": "Children leave", "monthly_eur": -250.0}
+    ]
+    after = client.get("/api/v1/retirement/readiness", headers=HEADERS).json()
+    i0, i1 = before["inputs"], after["inputs"]
+    assert i1["spending_measured_monthly_eur"] == i0["spending_target_monthly_eur"]
+    assert i1["spending_target_monthly_eur"] == i0["spending_target_monthly_eur"] - 250
+    assert i1["savings_now_yearly_eur"] == i0["savings_now_yearly_eur"]
+    s0 = before["scenarios"][0]["sustainable_monthly_eur"]
+    assert (
+        after["scenarios"][0]["gap_monthly_eur"]
+        < before["scenarios"][0]["gap_monthly_eur"]
+    )
+    assert s0 is not None
+
+
+def test_spending_adjustments_validation(tmp_path):
+    client = _make_client(tmp_path)
+    for bad in (
+        [{"label": "", "monthly_eur": -10}],
+        [{"label": "x", "monthly_eur": "lots"}],
+        [{"label": "x", "monthly_eur": 1e9}],
+        [{"monthly_eur": 5}],
+    ):
+        r = client.put(
+            "/api/v1/retirement/plan",
+            json={"spending_adjustments": bad},
+            headers=HEADERS,
+        )
+        assert r.status_code == 422, bad
+    plan = client.get("/api/v1/retirement/plan", headers=HEADERS).json()
+    assert plan["spending_adjustments"] == []

@@ -479,9 +479,9 @@ def deployable(
     retirement_spend = retirement.spending_inputs(db, plan, today, fx)
     full_plan = {
         **plan,
-        "excluded_categories": [
-            c for c in plan["excluded_categories"] if c != "Social Security"
-        ],
+        # today's living costs: only what is not a living cost is left out,
+        # not the retirement plan's own exclusions (School, Work costs)
+        "excluded_categories": list(retirement.NOT_LIVING_COSTS),
     }
     spend = retirement.spending_inputs(db, full_plan, today, fx)
     months_used = spend["months_used"]
