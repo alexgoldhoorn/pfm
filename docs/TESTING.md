@@ -369,9 +369,13 @@ and Chromium); run them locally before pushing. Docker images are built by
 (see `docs/DOCKER_CI_CD.md`).
 
 Locally, `.pre-commit-config.yaml` runs the real-financials check, black,
-flake8 and autoflake on commit. The project convention (`CLAUDE.md`) is a
-pre-push hook that runs the full unit suite; it is a local git hook, not
-installed by `.pre-commit-config.yaml`.
+flake8 and autoflake on commit (`default_stages: [pre-commit]`), and the full
+unit suite on push (hook `unit-tests`, `stages: [pre-push]`). Install both hook
+types once per clone:
+`pre-commit install --hook-type pre-commit --hook-type pre-push`. pre-commit
+skips the push hook when nothing is being pushed. With a shared
+`core.hooksPath` (this machine), `pre-commit install` refuses; the shims live in
+`.git/hooks/` and the shared hooks chain to them via `hooks.secretsNext`.
 
 ### Running Locally Like CI
 
@@ -593,7 +597,7 @@ This comprehensive testing suite ensures high code quality, reliability, and mai
 - `make test-js` runs `/usr/bin/node` (18; the nvm shell node is 24): no global
   `File`, so take it from `node:buffer`. It names `web_client/js/tests/*.test.mjs` explicitly; on Node 24
   `node --test <dir>` fails with a misleading `MODULE_NOT_FOUND`.
-- Pre-push hook runs the full unit suite. F541 fixer:
+- Pre-push hook (`unit-tests` in `.pre-commit-config.yaml`) runs the full unit suite. F541 fixer:
   `uv run python scripts/fix_f541.py`. Reset the LLM singleton with
   `portf_manager.llm_client.reset_llm_client()`.
 - DB version bump: update every `== 47` assertion in `tests/test_database.py`, and check `tests/unit/test_schema_v*.py` — a per-version module may pin the number too (v37's did, and failed on the v38 bump); new ones compare with `DATABASE_VERSION`.

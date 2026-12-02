@@ -1,3 +1,8 @@
+# Hooks run at commit unless they name another stage. Install both hook types:
+# `pre-commit install --hook-type pre-commit --hook-type pre-push`.
+default_stages: [pre-commit]
+default_install_hook_types: [pre-commit, pre-push]
+
 repos:
   # Blocks real personal financial data reaching this public repo. Runs first
   # so a privacy failure is the first thing reported, not buried under
@@ -33,3 +38,19 @@ repos:
           - --remove-all-unused-imports
           - --remove-unused-variables
           - --in-place
+
+  # Full unit suite before a push. pre-commit skips pre-push hooks when no
+  # commits are being pushed ("Everything up-to-date"). The venv defaults to
+  # ~/.cache/pfm-venv (the live checkout's .venv is root-owned); an exported
+  # UV_PROJECT_ENVIRONMENT wins.
+  - repo: local
+    hooks:
+      - id: unit-tests
+        name: unit tests
+        entry: >-
+          bash -c 'UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-$HOME/.cache/pfm-venv}"
+          exec uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e -q -n auto'
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

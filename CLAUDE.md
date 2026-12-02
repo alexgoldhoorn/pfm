@@ -92,7 +92,7 @@ This is mandatory. A feature is not done until the docs reflect it.
 - Public repo `github.com:alexgoldhoorn/pfm`, branch `main`. Push: `GIT_SSH_COMMAND="ssh -o IdentitiesOnly=no" git push origin main`.
 - Use `git -P` or `GIT_PAGER=cat`.
 - Conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`). Co-author line names the agent that wrote the commit (e.g. `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`).
-- **Pre-commit:** privacy check + black + flake8 + autoflake (`.pre-commit-config.yaml`). **Pre-push:** full unit suite.
+- **Hooks** (`.pre-commit-config.yaml`): commit = privacy check + black + flake8 + autoflake; push = full unit suite (skipped when nothing is pushed).
 
 ## After Every Task — What Needs Restarting
 
