@@ -22,10 +22,11 @@ Python CLI + FastAPI server + web client for tracking stocks, ETFs, funds, bonds
 9. [MCP Server](#mcp-server)
 10. [Tax Reporting (Spanish IRPF)](#tax-reporting-spanish-irpf)
 11. [Docker](#docker)
-12. [Testing](#testing)
-13. [Project Structure](#project-structure)
-14. [Configuration](#configuration)
-15. [Contributing](#contributing)
+12. [Development](#development)
+13. [Testing](#testing)
+14. [Project Structure](#project-structure)
+15. [Configuration](#configuration)
+16. [Contributing](#contributing)
 
 ---
 
@@ -493,6 +494,48 @@ docker compose --profile prod up -d                        # production images
 
 ---
 
+## Development
+
+### Setup
+
+```bash
+uv sync                      # app + dev dependencies (pytest, black, flake8, ruff, pre-commit)
+uv run pre-commit install --hook-type pre-commit --hook-type pre-push
+```
+
+The second command installs the git hooks from `.pre-commit-config.yaml`:
+
+| Hook | Runs | On |
+|------|------|----|
+| `pre-commit` | real-financial-data check (`scripts/check_no_real_financials.py`), black, flake8, autoflake | staged files only |
+| `pre-push` | full unit suite | the whole repo; skipped when nothing is being pushed |
+
+black and autoflake fix files in place; re-stage and commit again. Never bypass
+the hooks with `--no-verify`: the privacy check keeps real portfolio data out of
+this public repo. If your git sets a global `core.hooksPath`, `pre-commit install`
+refuses; have your global hooks call `uv run pre-commit run --hook-stage <stage>`
+for this repo instead.
+
+Run all hooks by hand:
+
+```bash
+uv run pre-commit run --all-files                      # commit-stage checks
+uv run pre-commit run --hook-stage pre-push --all-files # unit suite
+```
+
+### Lint and format (same as CI)
+
+```bash
+uv run black .
+uv run flake8 portf_manager/ portf_server/ --max-line-length=88 --extend-ignore=E203,W503,E501
+uv run ruff check portf_manager portf_server
+make test-js                 # web client JS tests (Node built-in runner)
+```
+
+See `docs/TESTING.md` for test conventions and `CLAUDE.md` for project rules.
+
+---
+
 ## Testing
 
 ```bash
@@ -503,7 +546,7 @@ uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e
 uv run pytest tests/ --cov=portf_manager --cov-report=term-missing
 ```
 
-**Current status**: ~2.5k unit tests and ~400 JS tests (`make test-js`); run the suites for current numbers.
+**Current status**: ~2.9k unit tests and ~400 JS tests (`make test-js`); run the suites for current numbers.
 
 Key test files:
 - `tests/test_pdt_xlsx_parser.py` — PDT XLSX parse/export roundtrip
@@ -511,7 +554,7 @@ Key test files:
 - `tests/unit/test_generic_csv_parser.py` — generic CSV parser (date/decimal style, asset_type pass-through)
 - `tests/unit/test_imports_exports.py` — server import/export/sync API
 - `tests/unit/test_api_routers.py` — all routers incl. tax-report FIFO shape assertion
-- `tests/test_database.py` — database CRUD + migrations (schema v45)
+- `tests/test_database.py` — database CRUD + migrations (schema v48)
 - `tests/test_cli_update_prices.py` — CLI update-prices via shared service
 
 ---
@@ -522,7 +565,7 @@ Key test files:
 pfm/
 ├── portf_manager/              # Core CLI package
 │   ├── cli.py                  # 32 commands (argparse)
-│   ├── database.py             # SQLite layer + auto-migrations (schema v45)
+│   ├── database.py             # SQLite layer + auto-migrations (schema v48)
 │   ├── database_factory.py     # SQLite/PostgreSQL auto-detection
 │   ├── models.py               # Enums: AssetType, TransactionType
 │   ├── llm_client.py           # Provider-agnostic LLM client (Ollama/Gemini/OpenRouter/Anthropic)
@@ -629,7 +672,7 @@ Key env vars:
 
 1. Fork and create a feature branch off `main`
 2. Code style: `black` (line 88), Google-style docstrings, type hints everywhere
-3. Run tests: `uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e`
+3. Install the hooks and run the checks: see [Development](#development)
 4. Commit: conventional format (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`)
 5. Open a pull request against `main`
 
