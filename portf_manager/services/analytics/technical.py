@@ -533,9 +533,3 @@ def get_technical_analysis_engine() -> TechnicalAnalysisEngine:
     if _technical_engine is None:
         _technical_engine = TechnicalAnalysisEngine()
     return _technical_engine
-
-
-def set_technical_analysis_engine(engine: TechnicalAnalysisEngine) -> None:
-    """Set the global technical analysis engine instance."""
-    global _technical_engine
-    _technical_engine = engine

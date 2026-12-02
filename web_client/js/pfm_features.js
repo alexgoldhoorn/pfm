@@ -807,8 +807,6 @@ window.loadDashboardGoals = loadDashboardGoals;
 // ---------------------------------------------------------------------------
 // Action Items — cross-cutting maintenance checklist
 // ---------------------------------------------------------------------------
-const ACTIONITEMS_SEVERITY_ORDER = { high: 0, medium: 1, low: 2 };
-
 // Pure: converts the Net Worth checklist's {checklist, attention} shape into
 // action-item-shaped objects, merges with the backend-provided items,
 // filters dismissed ids, and sorts by severity. Unit-tested in
@@ -14926,7 +14924,6 @@ function _wireSpQueue() {
 // ── Spending › Analytics: Year against last year ────────────────────────────
 
 let _spYearChartInstance = null;
-window._spYear = { year: null };
 
 function _spYearDeltaTable(rows) {
     return `<div class="table-responsive"><table class="table table-sm mb-0 align-middle">

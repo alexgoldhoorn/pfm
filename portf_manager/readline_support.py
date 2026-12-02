@@ -236,28 +236,6 @@ def save_history(history_file: Path) -> None:
         pass
 
 
-def add_to_history(command: str) -> None:
-    """
-    Add a command to the history manually.
-
-    Args:
-        command: Command to add to history
-    """
-    try:
-        import readline
-
-        # Only add non-empty commands
-        if command.strip():
-            readline.add_history(command.strip())
-
-    except ImportError:
-        # readline not available
-        pass
-    except Exception:
-        # Ignore errors
-        pass
-
-
 def get_history() -> List[str]:
     """
     Get the current command history.
@@ -291,34 +269,6 @@ def clear_history() -> None:
         pass
     except Exception:
         pass
-
-
-def print_history() -> None:
-    """Print the command history."""
-    try:
-        import readline
-
-        history_length = readline.get_current_history_length()
-
-        if history_length == 0:
-            print("📋 No command history.")
-            return
-
-        print("📋 Command History:")
-        print("-" * 50)
-
-        for i in range(history_length):
-            command = readline.get_history_item(i + 1)
-            if command:
-                print(f"{i + 1:3d}: {command}")
-
-        print("-" * 50)
-        print(f"Total: {history_length} commands")
-
-    except ImportError:
-        print("⚠️  Readline not available. Command history disabled.")
-    except Exception as e:
-        print(f"❌ Error accessing history: {e}")
 
 
 # Enhanced input function with readline support

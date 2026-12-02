@@ -311,17 +311,6 @@ class TestAnthropicTiers:
             b = get_llm_client(tier="fast")
         assert isinstance(a, GeminiLLMClient) and a is b
 
-    def test_llm_info_lists_tiers(self):
-        from portf_manager.llm_client import get_llm_info
-
-        with self._env(PORTF_LLM_PROVIDER="anthropic"):
-            info = get_llm_info()
-        assert info["tiers"] == {
-            "fast": "claude-haiku-5-5",
-            "main": "claude-sonnet-5-5",
-            "heavy": "claude-opus-5-5",
-        }
-
 
 class TestFactoryWiring:
     def setup_method(self):
@@ -374,16 +363,3 @@ def test_per_provider_model_env_override(monkeypatch):
         or "gemini-2.5-flash"
     )
     assert model == "gemini-2.5-pro"
-
-
-def test_get_llm_info_returns_dict(monkeypatch):
-    """get_llm_info returns provider and model without instantiating a client."""
-    from portf_manager.llm_client import get_llm_info, reset_llm_client
-
-    monkeypatch.setenv("PORTF_LLM_PROVIDER", "gemini")
-    monkeypatch.setenv("PORTF_GEMINI_MODEL", "gemini-2.5-flash")
-    reset_llm_client()
-    info = get_llm_info()
-    assert info["provider"] == "gemini"
-    assert "model" in info
-    assert "search_capable" in info

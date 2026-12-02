@@ -7,7 +7,6 @@ from httpx import AsyncClient
 
 from portf_manager.services.rebalance_planner import (
     build_plan,
-    managed_only_symbols,
 )
 
 
@@ -57,13 +56,6 @@ def _symbols(plan):
 
 
 class TestPlanner:
-    def test_managed_only_symbol_helper(self, test_database):
-        _seed(test_database)
-        txns = test_database.get_all_transactions()
-        symbols, names = managed_only_symbols(test_database, txns)
-        assert symbols == {"ROBO"}
-        assert names == ["Robo"]
-
     def test_managed_only_symbol_never_traded_but_counted(self, test_database):
         _seed(test_database)
         result = build_plan(test_database, min_trade_eur=1.0)

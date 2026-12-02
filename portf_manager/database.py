@@ -5149,10 +5149,6 @@ class Database:
             cursor = conn.execute(query, params)
             return [dict(row) for row in cursor.fetchall()]
 
-    def get_bookings_by_portfolio(self, portfolio_id: int) -> List[Dict]:
-        """Get all bookings for a given portfolio."""
-        return self.get_all_bookings(portfolio_id=portfolio_id)
-
     def get_portfolio_date_ranges(self) -> Dict[int, Dict[str, str]]:
         """Per-portfolio first/last transaction, booking, and spending dates.
 
@@ -6527,15 +6523,6 @@ class Database:
             )
             conn.commit()
 
-    def update_price_target_alert_sent(self, asset_id: int) -> None:
-        """Record when an alert was last sent for this asset."""
-        with self.get_connection() as conn:
-            conn.execute(
-                "UPDATE price_targets SET alert_sent_at = CURRENT_TIMESTAMP WHERE asset_id = ?",
-                (asset_id,),
-            )
-            conn.commit()
-
     # ── Research Reports ──────────────────────────────────────────────────────
 
     def get_research_report(self, asset_id: int) -> Optional[Dict]:
@@ -6712,10 +6699,6 @@ class Database:
         with self.get_connection() as conn:
             return [dict(r) for r in conn.execute(query, params).fetchall()]
 
-    def get_all_research_history(self) -> List[Dict]:
-        """Every research history row, oldest first, with asset_type."""
-        return self.get_research_history()
-
     # ── Portfolio Snapshots ───────────────────────────────────────────────────
 
     def record_snapshot(
@@ -6850,15 +6833,6 @@ class Database:
             )
             conn.commit()
             return cursor.rowcount > 0
-
-    def update_watchlist_alert_sent(self, symbol: str) -> None:
-        """Record when a buy alert was last sent for a watchlist symbol."""
-        with self.get_connection() as conn:
-            conn.execute(
-                "UPDATE watchlist SET alert_sent_at = CURRENT_TIMESTAMP WHERE symbol = ?",
-                (symbol.upper(),),
-            )
-            conn.commit()
 
     # ── Goals ─────────────────────────────────────────────────────────────────
 

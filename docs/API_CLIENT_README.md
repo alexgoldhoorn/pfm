@@ -86,8 +86,6 @@ client = APIClient(
 - `convert(amount, from_currency, to_currency)` - Convert currency
 - `get_price_history(symbol, start_date, end_date=None, currency="USD")` - Get price history
 - `fetch_latest_prices(symbols)` - Latest price per symbol as a `dict[str, float]` (also a module-level convenience function)
-- `clear_cache(prefix=None)` - Clear cache entries
-- `get_cache_stats()` - Get cache statistics
 
 ## Configuration
 
@@ -179,10 +177,6 @@ history = client.get_price_history("AAPL", start_date)
 for entry in history[:5]:  # Show first 5 days
     print(f"{entry['date']}: ${entry['close']:.2f}")
 
-# Cache management
-stats = client.get_cache_stats()
-print(f"Cache entries: {stats['memory_entries']}")
-client.clear_cache("price")  # Clear only price cache
 ```
 
 ## Testing

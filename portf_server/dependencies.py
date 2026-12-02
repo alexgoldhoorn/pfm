@@ -14,7 +14,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from portf_manager.database import Database
 from portf_manager.auth import AuthManager, UserSession, AuthenticationError
-from .auth_middleware import APIKeyManager, require_api_key, optional_api_key
+from .auth_middleware import APIKeyManager, require_api_key
 
 # Security scheme for JWT tokens
 security = HTTPBearer()
@@ -158,26 +158,6 @@ def get_api_key_manager() -> "APIKeyManager":
     )
 
 
-def get_optional_current_user(
-    auth_manager: AuthManager = Depends(get_auth_manager),
-) -> UserSession:
-    """
-    Dependency to get current user without requiring authentication.
-    Used for endpoints that work with or without authentication.
-
-    Args:
-        auth_manager: Authentication manager instance
-
-    Returns:
-        UserSession or None: Current user session if authenticated, None otherwise
-    """
-    try:
-        current_user = auth_manager.get_current_user()
-        return auth_manager.current_session if current_user else None
-    except Exception:
-        return None
-
-
 async def require_api_key_dep(
     request: Request,
     api_key_manager: "APIKeyManager" = Depends(get_api_key_manager),
@@ -190,31 +170,3 @@ async def require_api_key_dep(
     invalid.
     """
     return await require_api_key(api_key_manager)(request)
-
-
-def get_api_key_auth(api_key_manager: "APIKeyManager" = Depends(get_api_key_manager)):
-    """
-    Dependency factory to create API key authentication dependency.
-
-    Args:
-        api_key_manager: API key manager instance
-
-    Returns:
-        API key authentication dependency
-    """
-    return require_api_key(api_key_manager)
-
-
-def get_optional_api_key_auth(
-    api_key_manager: "APIKeyManager" = Depends(get_api_key_manager),
-):
-    """
-    Dependency factory to create optional API key authentication dependency.
-
-    Args:
-        api_key_manager: API key manager instance
-
-    Returns:
-        Optional API key authentication dependency
-    """
-    return optional_api_key(api_key_manager)

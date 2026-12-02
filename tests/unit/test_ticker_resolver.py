@@ -110,29 +110,3 @@ class TestVerifyYf:
         with patch.object(tr.yf, "Ticker") as mk:
             mk.return_value.fast_info = _fast_info(24.8, "USD")
             assert tr._verify_yf("PRAB") is True
-
-
-class TestResolveTickerForIsin:
-    @pytest.mark.unit
-    def test_wrong_currency_resolution_returns_none_not_wrong_ticker(self):
-        # OpenFIGI offers only "PRAB" on Paris; yfinance serves neither
-        # "PRAB.PA" nor bare "PRAB" as the EUR fund — bare "PRAB" matches an
-        # unrelated USD security. The currency guard must reject it -> None,
-        # never store the USD ticker.
-        openfigi = {"LU0000000014": [_cand("PRAB", "FP")]}
-        with (
-            patch.object(tr, "_openfigi_batch", return_value=openfigi),
-            patch.object(tr.yf, "Ticker") as mk,
-        ):
-            mk.return_value.fast_info = _fast_info(24.8, "USD")
-            assert tr.resolve_ticker_for_isin("LU0000000014", "EUR") is None
-
-    @pytest.mark.unit
-    def test_right_currency_resolution_succeeds(self):
-        openfigi = {"IE00B4L5Y983": [_cand("IWDA", "NA")]}
-        with (
-            patch.object(tr, "_openfigi_batch", return_value=openfigi),
-            patch.object(tr.yf, "Ticker") as mk,
-        ):
-            mk.return_value.fast_info = _fast_info(95.0, "EUR")
-            assert tr.resolve_ticker_for_isin("IE00B4L5Y983", "EUR") == "IWDA.AS"

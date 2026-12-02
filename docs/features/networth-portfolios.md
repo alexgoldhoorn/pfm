@@ -65,7 +65,7 @@ One stored balance-sheet snapshot a day, so "are we getting richer, and why" has
 ### Loans (`portf_manager/services/loans.py`, table `loans`)
 Endpoints under `/api/v1/networth/loans`: `GET` (each row also carries today's `balance_eur`, `monthly_payment_eur` and `end_date`), `POST`, `PUT /{id}`, `DELETE /{id}`, `GET /{id}/schedule` (one row per calendar year: `year`, `balance_end_eur`, `interest_paid_eur`, `payments_eur`).
 
-A standard annuity (French amortisation), simulated month by month with every figure rounded to cents; the final payment clears any residual. `extra_payment_eur` is a fixed monthly overpayment that shortens the term. Functions: `balance_on(loan, day)` (the principal before the start date, 0 after the last payment), `payment_of(loan)` (regular payment plus the extra), `end_date(loan)`, `schedule(loan)`, `payments_in_year(loan, year)`.
+A standard annuity (French amortisation), simulated month by month with every figure rounded to cents; the final payment clears any residual. `extra_payment_eur` is a fixed monthly overpayment that shortens the term. Functions: `balance_on(loan, day)` (the principal before the start date, 0 after the last payment), `payment_of(loan)` (regular payment plus the extra), `end_date(loan)`, `schedule(loan)`.
 
 **Rate changes:** edit `annual_rate_pct` and set both `rate_as_of` and `balance_as_of` (the balance the lender reports on that date). The schedule then restarts from that anchor: the recorded balance, the new rate and the months left in the original term. Without both fields it runs from `principal` and `start_date`. Clearing a nullable field with an explicit `null` writes NULL (`update_loan`).
 

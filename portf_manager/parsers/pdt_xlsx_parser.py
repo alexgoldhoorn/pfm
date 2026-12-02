@@ -723,12 +723,6 @@ class PDTXLSXExporter:
             return db_adapter.get_transactions_by_portfolio(portfolio_id)
         return db_adapter.get_all_transactions()
 
-    def _get_portfolio_name(self, db_adapter: Any, portfolio_id: Optional[int]) -> str:
-        if portfolio_id is None:
-            return ""
-        data = db_adapter.get_portfolio(portfolio_id)
-        return data.get("name", "") if data else ""
-
     def _write_transactions_sheet(
         self, wb: Workbook, db_adapter: Any, portfolio_id: Optional[int]
     ) -> None:

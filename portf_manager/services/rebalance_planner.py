@@ -993,15 +993,6 @@ def managed_symbol_split(
     return only, mixed, names
 
 
-def managed_only_symbols(db: Any, transactions: List[dict]) -> Tuple[set, List[str]]:
-    """Symbols held only in managed portfolios, plus those portfolios' names.
-
-    Such a holding counts in the allocation but can never be traded.
-    """
-    only, _mixed, names = managed_symbol_split(db, transactions)
-    return only, names
-
-
 def build_plan(
     db: Any,
     *,

@@ -387,8 +387,6 @@ def test_loan_starting_after_retirement_is_not_treated_as_ended():
 def test_save_plan_bounds_withdrawal_tax():
     from portf_manager.services.retirement import save_plan
 
-    db = Database(":memory:") if False else None
-    assert db is None
     with pytest.raises(ValueError):
         save_plan(_NoDb(), {"withdrawal_tax_pct": 100.0})
 

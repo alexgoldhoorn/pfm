@@ -770,7 +770,6 @@ class TestTaxCalculator(unittest.TestCase):
         )
 
         self.assertEqual(lot.cost_basis, Decimal("1000"))
-        self.assertEqual(lot.remaining_cost_basis, Decimal("800"))
 
     def test_tax_transaction_dataclass(self):
         """Test TaxTransaction dataclass functionality."""
@@ -980,7 +979,8 @@ class TestGetOpenLots(unittest.TestCase):
         lots = self.calculator.get_open_lots("EXA")
         self.assertEqual(lots[0].remaining_quantity, Decimal("20"))
         self.assertEqual(lots[0].price, Decimal("50"))
-        self.assertEqual(lots[0].remaining_cost_basis, Decimal("1000"))
+        # Cost basis unchanged: 20 × 50 is the original 10 × 100.
+        self.assertEqual(lots[0].remaining_quantity * lots[0].price, Decimal("1000"))
 
     def test_other_symbols_are_ignored(self):
         rows = list(self.SHARED_FIXTURE) + [

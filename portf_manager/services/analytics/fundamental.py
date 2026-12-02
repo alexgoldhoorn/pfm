@@ -494,9 +494,3 @@ def get_fundamental_analysis_engine() -> FundamentalAnalysisEngine:
     if _fundamental_engine is None:
         _fundamental_engine = FundamentalAnalysisEngine()
     return _fundamental_engine
-
-
-def set_fundamental_analysis_engine(engine: FundamentalAnalysisEngine) -> None:
-    """Set the global fundamental analysis engine instance."""
-    global _fundamental_engine
-    _fundamental_engine = engine

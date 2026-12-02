@@ -179,44 +179,6 @@ def fetch_recent_news(symbol: str, limit: int = 6, db: Any = None) -> list[dict]
     return out
 
 
-def compute_targets(
-    fundamentals: dict, method: str, assumptions: dict
-) -> dict[str, Any]:
-    """Deterministic valuation calculator → fair_value + buy/sell targets.
-
-    Transparent, override-able math (the LLM only *suggests* the inputs):
-      - "pe": fair_value = EPS × target_pe
-      - "dividend_yield": fair_value = annual dividend ÷ target_yield
-    buy_below / sell_above are derived from fair_value with a margin of safety
-    and a take-profit premium.
-    """
-    a = assumptions or {}
-    fair = None
-    if method == "pe":
-        eps = _num(a.get("eps", fundamentals.get("trailingEps")))
-        target_pe = _num(a.get("target_pe"))
-        if eps and target_pe:
-            fair = eps * target_pe
-    elif method == "dividend_yield":
-        dividend = _num(a.get("annual_dividend", fundamentals.get("dividendRate")))
-        # in % (e.g. 4 = 4%)
-        target_yield = _num(a.get("target_yield"))
-        if dividend and target_yield:
-            fair = dividend / (target_yield / 100.0)
-    # %
-    mos = _num(a.get("margin_of_safety", 20)) or 0
-    # %
-    premium = _num(a.get("premium", 20)) or 0
-    buy_below = round(fair * (1 - mos / 100.0), 4) if fair else None
-    sell_above = round(fair * (1 + premium / 100.0), 4) if fair else None
-    return {
-        "method": method,
-        "fair_value": round(fair, 4) if fair else None,
-        "buy_below": buy_below,
-        "sell_above": sell_above,
-    }
-
-
 def get_symbols_needing_refresh(db: Any) -> list[dict[str, Any]]:
     """Held + watchlist symbols with no research note, or one 90+ days stale.
 

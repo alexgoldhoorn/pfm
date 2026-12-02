@@ -72,7 +72,7 @@ target-version = "py313"
 # Mirror the existing flake8 config (pyflakes + pycodestyle) so adopting ruff
 # doesn't churn the codebase. W503 has no ruff equivalent; E501 (line length)
 # is left to black. E402 is ignored to match flake8's exemptions for the
-# import-after-fallback blocks in cli.py / portfolio_aware_agent.py. Broaden
+# import-after-fallback blocks in cli.py. Broaden
 # the selection in follow-up work.
 select = ["E", "F", "W"]
 ignore = ["E203", "E402", "E501"]

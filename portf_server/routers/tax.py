@@ -6,41 +6,14 @@ Handles tax calculation and reporting.
 
 import io
 from datetime import date
-from typing import Optional, List
+from typing import Optional
 from fastapi import APIRouter, HTTPException, status, Depends, Query, Response
-from pydantic import BaseModel, Field
 
 from portf_manager.tax_calculator import TaxCalculator
 from portf_manager.tax_export import TaxReportExporter, generate_tax_report_filename
 from ..dependencies import get_current_user_id, get_database
 
 router = APIRouter()
-
-
-class TaxReportRequest(BaseModel):
-    """Schema for tax report request."""
-
-    start_date: date = Field(..., description="Start date for tax report (YYYY-MM-DD)")
-    end_date: date = Field(..., description="End date for tax report (YYYY-MM-DD)")
-    symbols: Optional[List[str]] = Field(
-        None, description="Optional list of symbols to filter by"
-    )
-    format: str = Field("csv", description="Output format: 'csv' or 'pdf'")
-
-
-class TaxReportResponse(BaseModel):
-    """Schema for tax report response."""
-
-    message: str = Field(..., description="Success message")
-    file_size: int = Field(..., description="Size of generated file in bytes")
-    format: str = Field(..., description="Format of generated file")
-    transaction_count: int = Field(
-        ..., description="Number of tax transactions in report"
-    )
-    symbols_processed: List[str] = Field(
-        ..., description="Symbols included in the report"
-    )
-    summary: dict = Field(..., description="Summary statistics")
 
 
 @router.get("/report")

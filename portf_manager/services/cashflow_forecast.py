@@ -92,10 +92,6 @@ def _is_refund(tree: Dict[str, dict], category: str) -> bool:
     return _root_of(tree, category) == "Spend" and category != "Spend"
 
 
-def _avg(values: List[float]) -> Optional[float]:
-    return sum(values) / len(values) if values else None
-
-
 def _r(value: Optional[float]) -> Optional[float]:
     return None if value is None else round(value, 2)
 

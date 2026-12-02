@@ -32,13 +32,6 @@ class AllocationTarget(BaseModel):
     target_pct: float = Field(..., ge=0, le=100)
 
 
-class RebalanceAnalysis(BaseModel):
-    total_value_eur: float
-    allocations: List[dict]
-    actions: List[dict]
-    targets_sum_pct: float
-
-
 class RebalancePlanRequest(BaseModel):
     portfolio_id: Optional[int] = None
     strategy: Literal["tax_minimal", "closest_to_target", "balanced"] = Field(

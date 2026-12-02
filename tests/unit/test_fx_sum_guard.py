@@ -30,11 +30,6 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     ): "one asset's buys, average cost in that asset's currency",
     (
         "portf_manager/models.py",
-        "Asset.calculate_total_dividends",
-        "total_dividends",
-    ): "one asset's dividends (legacy model), in that asset's currency",
-    (
-        "portf_manager/models.py",
         "Portfolio._get_assets_with_positions",
         "position['total_cost']",
     ): "per-asset position cost in the asset's currency",

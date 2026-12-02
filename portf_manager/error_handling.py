@@ -8,7 +8,7 @@ import sys
 import traceback
 import os
 from datetime import datetime
-from typing import Optional, Any
+from typing import Optional
 from errno import ENOSPC, EACCES, EPERM
 
 
@@ -25,7 +25,6 @@ class ExitCodes:
     UNKNOWN_SYMBOL = 7
     INVALID_DATE = 8
     NETWORK_ERROR = 9
-    DATABASE_ERROR = 10
 
 
 class PortfolioManagerError(Exception):
@@ -69,14 +68,6 @@ class InvalidDateError(PortfolioManagerError):
     def __init__(self, message: str, date_str: Optional[str] = None):
         super().__init__(message, ExitCodes.INVALID_DATE)
         self.date_str = date_str
-
-
-class UnknownSymbolError(PortfolioManagerError):
-    """Error for unknown or invalid symbols."""
-
-    def __init__(self, message: str, symbol: Optional[str] = None):
-        super().__init__(message, ExitCodes.UNKNOWN_SYMBOL)
-        self.symbol = symbol
 
 
 class ErrorHandler:
@@ -168,24 +159,6 @@ class ErrorHandler:
         else:
             print(f"⚠️  Warning: Unknown symbol '{symbol}' - using default sector")
 
-    def validate_date_format(
-        self, date_str: str, context: Optional[str] = None
-    ) -> datetime:
-        """Validate and parse date string."""
-        try:
-            # Try YYYY-MM-DD format first
-            return datetime.strptime(date_str, "%Y-%m-%d")
-        except ValueError:
-            try:
-                # Try DD/MM/YYYY format
-                return datetime.strptime(date_str, "%d/%m/%Y")
-            except ValueError:
-                try:
-                    # Try MM/DD/YYYY format
-                    return datetime.strptime(date_str, "%m/%d/%Y")
-                except ValueError as e:
-                    self.handle_date_error(e, date_str, context)
-
     def convert_date_format(self, date_str: str, context: Optional[str] = None) -> str:
         """Convert date string to YYYY-MM-DD format with proper error handling."""
         try:
@@ -216,20 +189,6 @@ class ErrorHandler:
         except ValueError as e:
             self.handle_date_error(e, date_str, context)
 
-    def safe_file_operation(
-        self,
-        operation: callable,
-        filename: Optional[str] = None,
-        operation_name: Optional[str] = None,
-        *args: Any,
-        **kwargs: Any,
-    ) -> Any:
-        """Safely execute a file operation with error handling."""
-        try:
-            return operation(*args, **kwargs)
-        except Exception as e:
-            self.handle_file_error(e, filename, operation_name)
-
     def check_file_permissions(self, filepath: str, operation: str = "access") -> bool:
         """Check if file can be accessed with proper error handling."""
         try:
@@ -248,24 +207,7 @@ class ErrorHandler:
             self.handle_file_error(e, filepath, f"checking {operation} permissions")
             return False
 
-    def ensure_directory_exists(self, directory: str) -> None:
-        """Ensure directory exists with proper error handling."""
-        try:
-            os.makedirs(directory, exist_ok=True)
-        except Exception as e:
-            self.handle_file_error(e, directory, "creating directory")
-
 
 def create_error_handler(debug: bool = False) -> ErrorHandler:
     """Create an error handler instance."""
     return ErrorHandler(debug=debug)
-
-
-def handle_unknown_symbol(
-    symbol: str, context: Optional[str] = None, debug: bool = False
-) -> str:
-    """Handle unknown symbol with warning and return default sector."""
-    handler = create_error_handler(debug)
-    handler.handle_symbol_warning(symbol, context)
-    # Default sector for unknown symbols
-    return "Unknown Sector"

@@ -9,7 +9,6 @@ from portf_manager.services.action_item_acks import (
     ack_is_active,
     annotate_items,
     effective_status,
-    get_ack,
     list_acks,
     set_ack,
     summarize_items,
@@ -45,7 +44,6 @@ class TestAckStore:
         assert ack["at"]
         stored = list_acks(test_database)
         assert stored["dq:duplicates"]["note"] == "partial fills"
-        assert get_ack(test_database, "dq:duplicates")["id"] == "dq:duplicates"
 
     def test_snooze_by_days_sets_until_and_expires(self, test_database):
         today = date(2026, 10, 24)

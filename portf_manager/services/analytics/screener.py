@@ -280,38 +280,6 @@ class PredefinedScreeners:
     """Predefined screening strategies."""
 
     @staticmethod
-    def value_stocks() -> List[ScreenerFilter]:
-        """Screen for value stocks."""
-        return [
-            ScreenerFilter(ScreenerCriteria.PE_RATIO, max_value=15),
-            # > $1B
-            ScreenerFilter(ScreenerCriteria.MARKET_CAP, min_value=1e9),
-            ScreenerFilter(ScreenerCriteria.DEBT_TO_EQUITY, max_value=0.6),
-        ]
-
-    @staticmethod
-    def growth_stocks() -> List[ScreenerFilter]:
-        """Screen for growth stocks."""
-        return [
-            # > 15%
-            ScreenerFilter(ScreenerCriteria.REVENUE_GROWTH, min_value=0.15),
-            # > 20%
-            ScreenerFilter(ScreenerCriteria.EARNINGS_GROWTH, min_value=0.20),
-            # > 15%
-            ScreenerFilter(ScreenerCriteria.ROE, min_value=0.15),
-        ]
-
-    @staticmethod
-    def dividend_stocks() -> List[ScreenerFilter]:
-        """Screen for dividend stocks."""
-        return [
-            # > 3%
-            ScreenerFilter(ScreenerCriteria.DIVIDEND_YIELD, min_value=0.03),
-            ScreenerFilter(ScreenerCriteria.CURRENT_RATIO, min_value=1.2),
-            ScreenerFilter(ScreenerCriteria.DEBT_TO_EQUITY, max_value=0.8),
-        ]
-
-    @staticmethod
     def quality_stocks() -> List[ScreenerFilter]:
         """Screen for high-quality stocks."""
         return [
@@ -321,23 +289,6 @@ class PredefinedScreeners:
             ScreenerFilter(ScreenerCriteria.DEBT_TO_EQUITY, max_value=0.5),
             # > $5B
             ScreenerFilter(ScreenerCriteria.MARKET_CAP, min_value=5e9),
-        ]
-
-    @staticmethod
-    def momentum_stocks() -> List[ScreenerFilter]:
-        """Screen for momentum stocks."""
-        return [
-            ScreenerFilter(
-                ScreenerCriteria.PRICE_CHANGE_1M,
-                min_value=5,
-                # > 5% in 1 month
-            ),
-            ScreenerFilter(
-                ScreenerCriteria.RSI,
-                min_value=50,
-                max_value=70,
-                # Strong but not overbought
-            ),
         ]
 
 
@@ -351,9 +302,3 @@ def get_stock_screener() -> StockScreener:
     if _stock_screener is None:
         _stock_screener = StockScreener()
     return _stock_screener
-
-
-def set_stock_screener(screener: StockScreener) -> None:
-    """Set the global stock screener instance."""
-    global _stock_screener
-    _stock_screener = screener

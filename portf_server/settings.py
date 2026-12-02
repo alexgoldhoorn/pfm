@@ -141,16 +141,6 @@ class ServerSettings(BaseSettings):
     )
 
     @property
-    def is_development(self) -> bool:
-        """Check if running in development environment."""
-        return self.environment == "development"
-
-    @property
-    def is_staging(self) -> bool:
-        """Check if running in staging environment."""
-        return self.environment == "staging"
-
-    @property
     def is_production(self) -> bool:
         """Check if running in production environment."""
         return self.environment == "production"
@@ -165,11 +155,4 @@ def get_settings() -> ServerSettings:
     global _settings
     if _settings is None:
         _settings = ServerSettings()
-    return _settings
-
-
-def reload_settings() -> ServerSettings:
-    """Reload settings from configuration sources."""
-    global _settings
-    _settings = ServerSettings()
     return _settings

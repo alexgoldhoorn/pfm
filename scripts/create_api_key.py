@@ -31,13 +31,13 @@ def main():
         expires_days=None,  # No expiration
     )
 
-    print(f"API Key created successfully!")
+    print("API Key created successfully!")
     print(f"Key Name: {key_info['key_name']}")
     print(f"Key Prefix: {key_info['key_prefix']}")
     print(f"API Key: {key_info['api_key']}")
-    print(f"\nAdd this to your .env.local file:")
+    print("\nAdd this to your .env.local file:")
     print(f"SERVER_API_KEY={key_info['api_key']}")
-    print(f"\nUse it in requests with:")
+    print("\nUse it in requests with:")
     print(f'curl -H "X-API-Key: {key_info['api_key']}" ...')
 
 

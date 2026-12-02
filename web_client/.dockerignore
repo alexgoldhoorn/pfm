@@ -1,7 +1,6 @@
 # Exclude development and documentation files
 README.md
 IMPLEMENTATION_SUMMARY.md
-test_setup.py
 *.pyc
 __pycache__/
 .git/

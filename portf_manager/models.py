@@ -334,51 +334,12 @@ class Asset:
 
         return total_cost / total_shares if total_shares > 0 else None
 
-    def calculate_unrealized_gain_loss(
-        self,
-    ) -> Tuple[Optional[Decimal], Optional[Decimal]]:
-        """Calculate unrealized gain/loss (amount and percentage)."""
-        position_size = self.calculate_position_size()
-        if position_size <= 0:
-            return None, None
-
-        current_price = self.get_current_price()
-        avg_cost = self.calculate_average_cost()
-
-        if not current_price or not avg_cost:
-            return None, None
-
-        current_value = position_size * current_price
-        cost_basis = position_size * avg_cost
-
-        unrealized_gain = current_value - cost_basis
-        unrealized_percent = (unrealized_gain / cost_basis) * 100
-
-        return unrealized_gain, unrealized_percent
-
     def get_dividend_history(self) -> List["Transaction"]:
         """Get dividend history for this asset."""
         transactions = self.get_transactions()
         return [
             tx for tx in transactions if tx.transaction_type == TransactionType.DIVIDEND
         ]
-
-    def calculate_total_dividends(
-        self, start_date: Optional[date] = None, end_date: Optional[date] = None
-    ) -> Decimal:
-        """Calculate total dividends received in a period."""
-        dividend_transactions = self.get_dividend_history()
-        total_dividends = Decimal("0")
-
-        for transaction in dividend_transactions:
-            tx_date = transaction.transaction_date
-            if start_date and tx_date < start_date:
-                continue
-            if end_date and tx_date > end_date:
-                continue
-            total_dividends += transaction.total_amount
-
-        return total_dividends
 
 
 @dataclass
@@ -483,18 +444,6 @@ class Transaction:
         """Calculate net amount after fees."""
         return self.total_amount - self.fees
 
-    def calculate_effective_price(self) -> Decimal:
-        """Calculate effective price including fees."""
-        if self.quantity == 0:
-            return Decimal("0")
-
-        if self.transaction_type == TransactionType.BUY:
-            return (self.total_amount + self.fees) / self.quantity
-        elif self.transaction_type == TransactionType.SELL:
-            return (self.total_amount - self.fees) / self.quantity
-        else:
-            return self.price
-
     def is_cash_flow_positive(self) -> bool:
         """Check if transaction represents positive cash flow."""
         return self.transaction_type in [
@@ -502,13 +451,6 @@ class Transaction:
             TransactionType.DIVIDEND,
             TransactionType.TRANSFER_IN,
         ]
-
-    def get_cash_flow_impact(self) -> Decimal:
-        """Get cash flow impact (positive for inflows, negative for outflows)."""
-        if self.is_cash_flow_positive():
-            return self.calculate_net_amount()
-        else:
-            return -self.calculate_net_amount()
 
     def validate(self) -> List[str]:
         """Validate transaction data and return list of errors."""
@@ -792,89 +734,6 @@ class Portfolio:
         )
 
         return cash_flows
-
-    def get_asset_allocation(self) -> Dict[str, Dict[str, Any]]:
-        """Get asset allocation breakdown."""
-        total_value = self.calculate_total_value()
-        allocation = {}
-
-        if total_value <= 0:
-            return allocation
-
-        assets = self.get_all_assets()
-
-        for asset in assets:
-            position_size = asset.calculate_position_size()
-            current_price = asset.get_current_price()
-
-            if position_size > 0 and current_price:
-                asset_value = position_size * current_price
-                allocation[asset.symbol] = {
-                    "value": asset_value,
-                    "percentage": (asset_value / total_value * 100),
-                    "shares": position_size,
-                    "price": current_price,
-                    "asset_type": asset.asset_type.value,
-                    "sector": asset.sector,
-                }
-
-        return allocation
-
-    def get_sector_allocation(self) -> Dict[str, Dict[str, Any]]:
-        """Get sector allocation breakdown."""
-        total_value = self.calculate_total_value()
-        sector_allocation = {}
-
-        if total_value <= 0:
-            return sector_allocation
-
-        assets = self.get_all_assets()
-
-        for asset in assets:
-            position_size = asset.calculate_position_size()
-            current_price = asset.get_current_price()
-
-            if position_size > 0 and current_price and asset.sector:
-                asset_value = position_size * current_price
-                sector = asset.sector
-
-                if sector not in sector_allocation:
-                    sector_allocation[sector] = {
-                        "value": Decimal("0"),
-                        "percentage": Decimal("0"),
-                        "assets": [],
-                    }
-
-                sector_allocation[sector]["value"] += asset_value
-                sector_allocation[sector]["assets"].append(asset.symbol)
-
-        # Calculate percentages
-        for sector in sector_allocation:
-            sector_value = sector_allocation[sector]["value"]
-            sector_allocation[sector]["percentage"] = sector_value / total_value * 100
-
-        return sector_allocation
-
-    def get_performance_metrics(
-        self, start_date: Optional[date] = None, end_date: Optional[date] = None
-    ) -> Dict[str, Any]:
-        """Get portfolio performance metrics."""
-        cash_flows = self.calculate_cash_flows(start_date, end_date)
-        unrealized_gain, unrealized_percent = (
-            self.calculate_total_unrealized_gain_loss()
-        )
-
-        return {
-            "total_value": self.calculate_total_value(),
-            "total_cost_basis": self.calculate_total_cost_basis(),
-            "unrealized_gain": unrealized_gain,
-            "unrealized_gain_percent": unrealized_percent,
-            "cash_flows": cash_flows,
-            "dividend_yield": self._calculate_dividend_yield(),
-            "number_of_positions": len(
-                [a for a in self.get_all_assets() if a.calculate_position_size() > 0]
-            ),
-        }
 
     def _calculate_dividend_yield(self) -> Decimal:
         """Calculate portfolio dividend yield."""

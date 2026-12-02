@@ -40,11 +40,6 @@ class TaxLot:
         """Calculate total cost basis for this lot."""
         return self.quantity * self.price
 
-    @property
-    def remaining_cost_basis(self) -> Decimal:
-        """Calculate remaining cost basis for this lot."""
-        return self.remaining_quantity * self.price
-
 
 @dataclass
 class TaxTransaction:

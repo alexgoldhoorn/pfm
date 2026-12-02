@@ -288,33 +288,6 @@ class TestAPIClient:
         assert history[0]["close"] == 150.0
         assert history[0]["volume"] == 1000000
 
-    def test_cache_stats(self):
-        """Test cache statistics."""
-        # Add some test data to cache
-        self.client.memory_cache["test1"] = CacheEntry("data1", datetime.now(), 3600)
-        self.client.memory_cache["test2"] = CacheEntry("data2", datetime.now(), 3600)
-
-        stats = self.client.get_cache_stats()
-        assert stats["memory_entries"] == 2
-        assert "cache_directory" in stats
-        assert "yfinance_calls_remaining" in stats
-        assert "fx_calls_remaining" in stats
-
-    def test_clear_cache(self):
-        """Test cache clearing."""
-        # Add test data
-        self.client.memory_cache["test1"] = CacheEntry("data1", datetime.now(), 3600)
-        self.client.memory_cache["other1"] = CacheEntry("data2", datetime.now(), 3600)
-
-        # Clear with prefix
-        self.client.clear_cache("test")
-        assert "test1" not in self.client.memory_cache
-        assert "other1" in self.client.memory_cache
-
-        # Clear all
-        self.client.clear_cache()
-        assert len(self.client.memory_cache) == 0
-
     def test_retry_mechanism(self):
         """Test the retry mechanism with exponential backoff."""
         call_count = 0

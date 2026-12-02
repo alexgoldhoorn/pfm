@@ -682,132 +682,6 @@ class APIClient:
             return None
         return "GBP" if currency == "GBp" else currency
 
-    def fetch_symbols_with_progress(
-        self,
-        symbols: list[str],
-        operation_name: str = "Processing",
-        show_progress: bool = True,
-    ) -> dict:
-        """
-        Fetch data for multiple symbols with progress feedback and comprehensive error handling.
-
-        Args:
-            symbols: List of stock symbols to process
-            operation_name: Name of the operation for progress display
-            show_progress: Whether to show progress bar
-
-        Returns:
-            Dictionary with results, errors, and summary statistics
-        """
-        if not symbols:
-            return {
-                "results": {},
-                "errors": {},
-                "skipped": [],
-                "summary": {"total": 0, "successful": 0, "errors": 0, "skipped": 0},
-            }
-
-        results = {}
-        errors = {}
-        skipped = []
-
-        # Create progress bar if requested
-        if show_progress:
-            try:
-                from tqdm import tqdm
-
-                progress_bar = tqdm(
-                    total=len(symbols), desc=operation_name, unit="symbol"
-                )
-            except ImportError:
-                logger.warning("tqdm not available, falling back to simple logging")
-                progress_bar = None
-        else:
-            progress_bar = None
-
-        try:
-            # First attempt batch fetch for efficiency
-            logger.info(f"Attempting batch fetch for {len(symbols)} symbols")
-
-            try:
-                batch_results = self.fetch_latest_prices(symbols)
-                results.update(batch_results)
-
-                # Update progress for successful batch results
-                if progress_bar:
-                    progress_bar.update(len(batch_results))
-                    progress_bar.set_postfix_str(f"Batch: {len(batch_results)} symbols")
-
-            except (APIError, DataNotFoundError, RateLimitError) as e:
-                logger.warning(
-                    f"Batch fetch failed: {e}, falling back to individual fetches"
-                )
-
-                # Fall back to individual symbol processing
-                for symbol in symbols:
-                    try:
-                        # Rate limiting is handled in get_price
-                        price = self.get_price(symbol)
-
-                        if price is not None:
-                            results[symbol] = float(price)
-                            if progress_bar:
-                                progress_bar.set_postfix_str(f"✅ {symbol}")
-                        else:
-                            skipped.append(symbol)
-                            if progress_bar:
-                                progress_bar.set_postfix_str(f"⚠️ {symbol}: No data")
-
-                    except RateLimitError as e:
-                        logger.warning(f"Rate limit hit for {symbol}, waiting...")
-                        errors[symbol] = f"Rate limit: {e}"
-                        if progress_bar:
-                            progress_bar.set_postfix_str(f"⏱️ {symbol}: Rate limited")
-
-                    except DataNotFoundError:
-                        skipped.append(symbol)
-                        if progress_bar:
-                            progress_bar.set_postfix_str(f"⚠️ {symbol}: Not found")
-
-                    except APIError as e:
-                        errors[symbol] = f"API error: {e}"
-                        if progress_bar:
-                            progress_bar.set_postfix_str(f"❌ {symbol}: API error")
-
-                    except Exception as e:
-                        errors[symbol] = f"Unexpected error: {e}"
-                        logger.error(f"Unexpected error for {symbol}: {e}")
-                        if progress_bar:
-                            progress_bar.set_postfix_str(f"❌ {symbol}: Error")
-
-                    if progress_bar:
-                        progress_bar.update(1)
-
-        finally:
-            if progress_bar:
-                progress_bar.close()
-
-        # Generate summary statistics
-        summary = {
-            "total": len(symbols),
-            "successful": len(results),
-            "errors": len(errors),
-            "skipped": len(skipped),
-        }
-
-        logger.info(
-            f"Operation '{operation_name}' completed: "
-            f"{summary['successful']}/{summary['total']} successful, "
-            f"{summary['errors']} errors, {summary['skipped']} skipped"
-        )
-
-        return {
-            "results": results,
-            "errors": errors,
-            "skipped": skipped,
-            "summary": summary,
-        }
-
     def get_price_history(
         self,
         symbol: str,
@@ -899,50 +773,6 @@ class APIClient:
             logger.error(f"Error fetching price history for {symbol}: {e}")
             raise APIError(f"Failed to fetch price history for {symbol}: {e}")
 
-    def clear_cache(self, prefix: Optional[str] = None) -> None:
-        """
-        Clear cache entries.
-
-        Args:
-            prefix: Clear only entries with this prefix (default: clear all)
-        """
-        # Clear memory cache
-        if prefix:
-            keys_to_remove = [
-                k for k in self.memory_cache.keys() if k.startswith(prefix)
-            ]
-            for key in keys_to_remove:
-                del self.memory_cache[key]
-        else:
-            self.memory_cache.clear()
-
-        # Clear disk cache
-        if self.cache_strategy in [CacheStrategy.DISK, CacheStrategy.BOTH]:
-            cache_files = self.cache_dir.glob("*.json")
-            for cache_file in cache_files:
-                if prefix is None or cache_file.stem.startswith(prefix):
-                    cache_file.unlink()
-
-        logger.info(f"Cache cleared{' with prefix: ' + prefix if prefix else ''}")
-
-    def get_cache_stats(self) -> Dict[str, Any]:
-        """Get cache statistics."""
-        memory_count = len(self.memory_cache)
-        disk_count = 0
-
-        if self.cache_strategy in [CacheStrategy.DISK, CacheStrategy.BOTH]:
-            disk_count = len(list(self.cache_dir.glob("*.json")))
-
-        return {
-            "memory_entries": memory_count,
-            "disk_entries": disk_count,
-            "cache_directory": str(self.cache_dir),
-            "yfinance_calls_remaining": self.yfinance_limiter.max_calls
-            - len(self.yfinance_limiter.calls),
-            "fx_calls_remaining": self.fx_limiter.max_calls
-            - len(self.fx_limiter.calls),
-        }
-
 
 # Global client instance
 _client_instance: Optional[APIClient] = None
@@ -954,12 +784,6 @@ def get_client() -> APIClient:
     if _client_instance is None:
         _client_instance = APIClient(cache_strategy=CacheStrategy.MEMORY)
     return _client_instance
-
-
-def set_client(client: APIClient) -> None:
-    """Set global API client instance."""
-    global _client_instance
-    _client_instance = client
 
 
 # Convenience functions for direct access

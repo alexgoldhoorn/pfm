@@ -1,7 +1,7 @@
 """Unit tests for PDT Google Sheets sync (pdt_sheets_sync.py)."""
 
 from datetime import date, datetime, time
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -13,10 +13,7 @@ from portf_manager.parsers.pdt_sheets_sync import (
     _row_to_sheets,
     _serial_to_date,
     _sheets_val,
-    pull_from_sheets,
-    push_to_sheets,
 )
-from portf_manager.parsers.pdt_xlsx_parser import PDTParseResult
 
 # ---------------------------------------------------------------------------
 # Helper: mock PDTSheetsSync._svc so no real Google API is called
@@ -606,40 +603,6 @@ class TestPushTransactions:
         assert _fmt(data_row[3]) == "Deposit"
         assert data_row[4] == pytest.approx(250.0)
         assert _fmt(data_row[5]) == "EUR"
-
-
-# ---------------------------------------------------------------------------
-# Convenience function wrappers
-# ---------------------------------------------------------------------------
-
-
-class TestConvenienceFunctions:
-    def test_pull_from_sheets_delegates(self):
-        with patch("portf_manager.parsers.pdt_sheets_sync.PDTSheetsSync") as MockCls:
-            mock_sync = MagicMock()
-            mock_sync.pull.return_value = PDTParseResult()
-            MockCls.return_value = mock_sync
-            result = pull_from_sheets("SHEET_ID", service_account_file="fake.json")
-        MockCls.assert_called_once_with("SHEET_ID", "fake.json")
-        mock_sync.pull.assert_called_once()
-        assert isinstance(result, PDTParseResult)
-
-    def test_push_to_sheets_delegates(self):
-        with patch("portf_manager.parsers.pdt_sheets_sync.PDTSheetsSync") as MockCls:
-            mock_sync = MagicMock()
-            mock_sync.push.return_value = {
-                "transactions": 5,
-                "dividends": 2,
-                "bookings": 1,
-            }
-            MockCls.return_value = mock_sync
-            adapter = MagicMock()
-            counts = push_to_sheets(
-                adapter, "SHEET_ID", service_account_file="fake.json"
-            )
-        MockCls.assert_called_once_with("SHEET_ID", "fake.json")
-        mock_sync.push.assert_called_once_with(adapter, None)
-        assert counts["transactions"] == 5
 
 
 # ---------------------------------------------------------------------------

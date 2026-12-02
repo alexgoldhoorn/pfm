@@ -6,7 +6,6 @@ from portf_manager.services.loans import (
     balance_on,
     end_date,
     monthly_payment,
-    payments_in_year,
     schedule,
 )
 
@@ -86,16 +85,6 @@ def test_extra_payment_shortens_schedule():
     assert balance_on(loan, date(2026, 3, 1)) == 8000
 
 
-def test_payments_in_year():
-    assert payments_in_year(_loan(), 2026) == 11000
-    assert payments_in_year(_loan(), 2027) == 1000
-    assert payments_in_year(_loan(), 2028) == 0
-
-
-def test_payments_in_year_after_end_is_zero():
-    assert payments_in_year(_loan(extra_payment_eur=1000.0), 2027) == 0
-
-
 def test_schedule_last_year_ends_at_zero():
     rows = schedule(_loan(principal=100000.0, annual_rate_pct=3.0, term_months=240))
     assert rows[0]["year"] == 2026
@@ -129,7 +118,6 @@ def test_anchor_at_term_end_means_loan_ended():
     )
     assert balance_on(loan, date(2050, 1, 1)) == 0
     assert end_date(loan) == date(2046, 1, 1)
-    assert payments_in_year(loan, 2046) == 0
     assert schedule(loan) == [
         {
             "year": 2046,

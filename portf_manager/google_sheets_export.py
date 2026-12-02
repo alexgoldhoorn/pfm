@@ -20,7 +20,6 @@ except ImportError:
     raise
 
 from .csv_export import create_csv_exporter
-from .tax_export import TaxReportExporter
 from .tax_calculator import TaxCalculator
 from .transaction_filter import TransactionFilter
 from .models import DatabaseAdapter
@@ -52,7 +51,6 @@ class GoogleSheetsExporter:
 
         # Initialize exporters
         self.csv_exporter = create_csv_exporter(db_adapter, auth_manager)
-        self.tax_exporter = TaxReportExporter()
 
         # Google Sheets service (will be initialized on first use)
         self._sheets_service = None

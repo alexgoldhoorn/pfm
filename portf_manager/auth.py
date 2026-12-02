@@ -184,12 +184,6 @@ class AuthManager:
         """Check if user is authenticated."""
         return self.get_current_user() is not None
 
-    def require_authentication(self) -> UserSession:
-        """Ensure user is authenticated, raise exception if not."""
-        if not self.is_authenticated():
-            raise AuthenticationError("Authentication required")
-        return self.current_session
-
     def change_password(self, current_password: str, new_password: str) -> None:
         """Change user's password."""
         user = self.get_current_user()

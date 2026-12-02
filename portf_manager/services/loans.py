@@ -384,13 +384,6 @@ def solve_rate(balance: float, payment: float, months: int) -> Optional[float]:
     return round((lo + hi) / 2, 4)
 
 
-def payments_in_year(loan: dict, year: int) -> float:
-    """Return scheduled payments (extra included) falling in ``year``."""
-    return round(
-        sum(r["payment"] for r in _payments(loan) if r["date"].year == year), 2
-    )
-
-
 def payment_rows(loan: dict) -> list[dict]:
     """Return every scheduled payment: date, payment, interest, principal, balance.
 

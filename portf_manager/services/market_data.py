@@ -9,7 +9,6 @@ import logging
 from datetime import datetime
 from typing import Dict, List, Optional
 from dataclasses import dataclass
-from enum import Enum
 
 import pandas as pd
 import yfinance as yf
@@ -17,21 +16,6 @@ import yfinance as yf
 from ..api_client import APIClient, get_client
 
 logger = logging.getLogger(__name__)
-
-
-class MarketDataError(Exception):
-    """Base exception for market data service errors."""
-
-
-class TechnicalIndicator(str, Enum):
-    """Technical indicator types."""
-
-    SMA = "sma"
-    EMA = "ema"
-    RSI = "rsi"
-    MACD = "macd"
-    BOLLINGER = "bollinger"
-    STOCHASTIC = "stochastic"
 
 
 @dataclass
@@ -258,36 +242,6 @@ class EnhancedMarketDataService:
             logger.error(f"Error fetching fundamental data for {symbol}: {e}")
             return None
 
-    async def get_sentiment_analysis(self, symbol: str) -> Optional[SentimentData]:
-        """Get news sentiment analysis for a symbol."""
-        try:
-            # This is a placeholder for sentiment analysis
-            # In a real implementation, you would integrate with:
-            # - News APIs (Alpha Vantage News, Finnhub, etc.)
-            # - Sentiment analysis services
-            # - Social media sentiment (Twitter, Reddit, etc.)
-
-            sentiment_data = SentimentData(symbol=symbol)
-
-            # Placeholder implementation - in practice, integrate with news APIs
-            ticker = yf.Ticker(symbol)
-            news = ticker.news
-
-            if news:
-                sentiment_data.news_count = len(news)
-                sentiment_data.recent_headlines = [
-                    item.get("title", "") for item in news[:5]
-                ]
-                # Simple sentiment placeholder (would use actual NLP in production)
-                # Neutral to slightly positive
-                sentiment_data.sentiment_score = 0.1
-
-            return sentiment_data
-
-        except Exception as e:
-            logger.error(f"Error fetching sentiment data for {symbol}: {e}")
-            return None
-
     def _get_price_history(
         self, symbol: str, period: str = "1y"
     ) -> Optional[pd.DataFrame]:
@@ -401,9 +355,3 @@ def get_market_data_service() -> EnhancedMarketDataService:
     if _market_data_service is None:
         _market_data_service = EnhancedMarketDataService()
     return _market_data_service
-
-
-def set_market_data_service(service: EnhancedMarketDataService) -> None:
-    """Set the global market data service instance."""
-    global _market_data_service
-    _market_data_service = service

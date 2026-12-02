@@ -7,7 +7,6 @@ Provides CLI commands for managing assets, sectors, and portfolio operations.
 import argparse
 import sys
 import os
-import csv
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -1478,14 +1477,6 @@ class PortfolioManagerCLI:
             symbol = "".join(word[0] for word in words if word)[:4]
             return symbol if symbol else asset_name[:4].upper()
 
-    def _convert_date_format(self, date_str: str) -> str:
-        """Convert DD/MM/YYYY to YYYY-MM-DD."""
-        try:
-            day, month, year = date_str.split("/")
-            return f"{year}-{month.zfill(2)}-{day.zfill(2)}"
-        except Exception:
-            return date_str
-
     def list_portfolios(self) -> None:
         """List all portfolios."""
         try:
@@ -2659,137 +2650,6 @@ class PortfolioManagerCLI:
             print(f"❌ Error processing text: {e}")
             print("💡 Make sure you have set the GEMINI_API_KEY environment variable.")
 
-    def export_transactions(
-        self,
-        symbols: Optional[list] = None,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        output_file: Optional[str] = None,
-    ) -> None:
-        """Export transactions to CSV file."""
-        try:
-            # Ensure user is authenticated (only in local mode)
-            if self.config.is_local_mode and not self.auth_manager.is_authenticated():
-                print("❌ Please login first.")
-                return
-
-            current_user = None
-            if self.config.is_local_mode:
-                current_user = self.auth_manager.get_current_user()
-
-            # Get all transactions (for current user in local mode, all in server mode)
-            if self.config.is_local_mode:
-                transactions = self.db_manager.get_all_transactions(
-                    user_id=current_user["id"]
-                )
-            else:
-                transactions = self.db_manager.get_all_transactions()
-
-            if not transactions:
-                print("📋 No transactions found.")
-                return
-
-            # Filter transactions based on criteria
-            filtered_transactions = []
-            for tx in transactions:
-                # Filter by symbol if specified
-                if symbols and tx.get("symbol") not in symbols:
-                    continue
-
-                # Filter by date range if specified
-                tx_date = tx.get("transaction_date")
-                if start_date and tx_date < start_date:
-                    continue
-                if end_date and tx_date > end_date:
-                    continue
-
-                filtered_transactions.append(tx)
-
-            if not filtered_transactions:
-                print("📋 No transactions found matching the specified criteria.")
-                return
-
-            # Determine the output path and validate
-            if output_file:
-                output_dir = os.path.dirname(output_file)
-                if not os.path.exists(output_dir):
-                    print(f"❌ Directory does not exist: {output_dir}")
-                    return
-                if not os.access(output_dir, os.W_OK):
-                    print(f"❌ No write permission for directory: {output_dir}")
-                    return
-            else:
-                # Generate default filename with timestamp
-                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                output_file = f"transactions_{timestamp}.csv"
-
-            # Write to CSV file with confirmation
-            with open(output_file, "w", newline="", encoding="utf-8") as csvfile:
-                if filtered_transactions:
-                    fieldnames = [
-                        "id",
-                        "symbol",
-                        "asset_name",
-                        "transaction_type",
-                        "quantity",
-                        "price",
-                        "total_amount",
-                        "transaction_date",
-                        "portfolio_name",
-                        "description",
-                    ]
-                    writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-                    writer.writeheader()
-
-                    for tx in filtered_transactions:
-                        # Get asset details
-                        asset_data = self.db_manager.get_asset(tx.get("asset_id"))
-                        asset_name = (
-                            asset_data.get("name", "Unknown")
-                            if asset_data
-                            else "Unknown"
-                        )
-
-                        # Get portfolio details
-                        portfolio_name = ""
-                        if tx.get("portfolio_id"):
-                            portfolio_data = self.db_manager.get_portfolio(
-                                tx.get("portfolio_id")
-                            )
-                            portfolio_name = (
-                                portfolio_data.get("name", "") if portfolio_data else ""
-                            )
-
-                        writer.writerow(
-                            {
-                                "id": tx.get("id"),
-                                "symbol": tx.get("symbol"),
-                                "asset_name": asset_name,
-                                "transaction_type": tx.get("transaction_type"),
-                                "quantity": tx.get("quantity"),
-                                "price": tx.get("price"),
-                                "total_amount": tx.get("total_amount"),
-                                "transaction_date": tx.get("transaction_date"),
-                                "portfolio_name": portfolio_name,
-                                "description": tx.get("description", ""),
-                            }
-                        )
-
-            print(
-                f"✅ Exported {len(filtered_transactions)} transactions to {output_file}"
-            )
-
-            # Show summary
-            if symbols:
-                print(f"   📊 Filtered by symbols: {', '.join(symbols)}")
-            if start_date:
-                print(f"   📅 Start date: {start_date}")
-            if end_date:
-                print(f"   📅 End date: {end_date}")
-
-        except Exception as e:
-            print(f"❌ Error exporting transactions: {e}")
-
     def _run_price_update_on_server(self, symbols: Optional[list], source: str) -> dict:
         """Trigger the server-side price update and wait for its run record.
 
@@ -3036,18 +2896,6 @@ def handle_export_transactions(args: argparse.Namespace, cli=None) -> None:
     # Create CSV exporter with the appropriate managers
     csv_exporter = create_csv_exporter(db_manager, auth_manager)
 
-    # Handle multi-agent commands early (before interactive mode)
-    if hasattr(args, "multi_agent") and args.multi_agent:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-    elif hasattr(args, "multi_agent_quick") and args.multi_agent_quick:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-
     # Create CSV exporter
     csv_exporter = create_csv_exporter(db_manager, auth_manager)
 
@@ -3075,18 +2923,6 @@ def handle_export_transactions(args: argparse.Namespace, cli=None) -> None:
             )
             sys.exit(1)
 
-    # Handle multi-agent commands early (before interactive mode)
-    if hasattr(args, "multi_agent") and args.multi_agent:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-    elif hasattr(args, "multi_agent_quick") and args.multi_agent_quick:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-
     if args.end_date:
         try:
             filter_criteria.end_date = date.fromisoformat(args.end_date)
@@ -3094,18 +2930,6 @@ def handle_export_transactions(args: argparse.Namespace, cli=None) -> None:
             print(
                 f"❌ Invalid end date format: {args.end_date}. Use YYYY-MM-DD format."
             )
-            sys.exit(1)
-
-    # Handle multi-agent commands early (before interactive mode)
-    if hasattr(args, "multi_agent") and args.multi_agent:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-    elif hasattr(args, "multi_agent_quick") and args.multi_agent_quick:
-        if handle_multi_agent_commands(args):
-            return
-        else:
             sys.exit(1)
 
     # Determine output file
@@ -3122,32 +2946,8 @@ def handle_export_transactions(args: argparse.Namespace, cli=None) -> None:
             print(f"❌ Directory does not exist: {output_dir}")
             sys.exit(1)
 
-    # Handle multi-agent commands early (before interactive mode)
-    if hasattr(args, "multi_agent") and args.multi_agent:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-    elif hasattr(args, "multi_agent_quick") and args.multi_agent_quick:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-
         if not os.access(output_dir, os.W_OK):
             print(f"❌ No write permission for directory: {output_dir}")
-            sys.exit(1)
-
-    # Handle multi-agent commands early (before interactive mode)
-    if hasattr(args, "multi_agent") and args.multi_agent:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-    elif hasattr(args, "multi_agent_quick") and args.multi_agent_quick:
-        if handle_multi_agent_commands(args):
-            return
-        else:
             sys.exit(1)
 
     # Export with summary
@@ -3182,18 +2982,6 @@ def handle_export_transactions(args: argparse.Namespace, cli=None) -> None:
         print(f"❌ Export failed: {result['message']}")
         sys.exit(1)
 
-    # Handle multi-agent commands early (before interactive mode)
-    if hasattr(args, "multi_agent") and args.multi_agent:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-    elif hasattr(args, "multi_agent_quick") and args.multi_agent_quick:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-
 
 def handle_extract_tax_report(args: argparse.Namespace) -> None:
     """Handle the extract-tax-report command."""
@@ -3213,35 +3001,11 @@ def handle_extract_tax_report(args: argparse.Namespace) -> None:
         print("❌ Please login first.")
         sys.exit(1)
 
-    # Handle multi-agent commands early (before interactive mode)
-    if hasattr(args, "multi_agent") and args.multi_agent:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-    elif hasattr(args, "multi_agent_quick") and args.multi_agent_quick:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-
     # Get current user
     current_user = auth_manager.get_current_user()
     if not current_user:
         print("❌ Authentication failed.")
         sys.exit(1)
-
-    # Handle multi-agent commands early (before interactive mode)
-    if hasattr(args, "multi_agent") and args.multi_agent:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-    elif hasattr(args, "multi_agent_quick") and args.multi_agent_quick:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
 
     # Parse dates
     end_date = date.today()
@@ -3257,18 +3021,6 @@ def handle_extract_tax_report(args: argparse.Namespace) -> None:
             )
             sys.exit(1)
 
-    # Handle multi-agent commands early (before interactive mode)
-    if hasattr(args, "multi_agent") and args.multi_agent:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-    elif hasattr(args, "multi_agent_quick") and args.multi_agent_quick:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-
     if args.end_date:
         try:
             end_date = date.fromisoformat(args.end_date)
@@ -3278,34 +3030,10 @@ def handle_extract_tax_report(args: argparse.Namespace) -> None:
             )
             sys.exit(1)
 
-    # Handle multi-agent commands early (before interactive mode)
-    if hasattr(args, "multi_agent") and args.multi_agent:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-    elif hasattr(args, "multi_agent_quick") and args.multi_agent_quick:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-
     # Validate date range
     if start_date > end_date:
         print(f"❌ Start date ({start_date}) cannot be after end date ({end_date}).")
         sys.exit(1)
-
-    # Handle multi-agent commands early (before interactive mode)
-    if hasattr(args, "multi_agent") and args.multi_agent:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-    elif hasattr(args, "multi_agent_quick") and args.multi_agent_quick:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
 
     # Parse symbols
     symbols = None
@@ -3324,32 +3052,8 @@ def handle_extract_tax_report(args: argparse.Namespace) -> None:
             print(f"❌ Directory does not exist: {output_dir}")
             sys.exit(1)
 
-    # Handle multi-agent commands early (before interactive mode)
-    if hasattr(args, "multi_agent") and args.multi_agent:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-    elif hasattr(args, "multi_agent_quick") and args.multi_agent_quick:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-
         if not os.access(output_dir, os.W_OK):
             print(f"❌ No write permission for directory: {output_dir}")
-            sys.exit(1)
-
-    # Handle multi-agent commands early (before interactive mode)
-    if hasattr(args, "multi_agent") and args.multi_agent:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-    elif hasattr(args, "multi_agent_quick") and args.multi_agent_quick:
-        if handle_multi_agent_commands(args):
-            return
-        else:
             sys.exit(1)
 
     # Resolve portfolio filter
@@ -3424,18 +3128,6 @@ def handle_extract_tax_report(args: argparse.Namespace) -> None:
     except Exception as e:
         print(f"❌ Error calculating tax report: {e}")
         sys.exit(1)
-
-    # Handle multi-agent commands early (before interactive mode)
-    if hasattr(args, "multi_agent") and args.multi_agent:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-    elif hasattr(args, "multi_agent_quick") and args.multi_agent_quick:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -3990,52 +3682,6 @@ Examples of use:
     return parser
 
 
-def handle_multi_agent_commands(args: argparse.Namespace):
-    """Handle multi-agent system commands"""
-    try:
-        # Check if multi-agent system is available
-        multi_agent_path = os.path.join(
-            os.path.dirname(__file__), "..", "multi_agent_analysis"
-        )
-        if not os.path.exists(multi_agent_path):
-            print("❌ Multi-agent analysis system not found")
-            return False
-
-        import sys
-
-        sys.path.append(multi_agent_path)
-
-        if args.multi_agent:
-            print("🚀 Launching Multi-Agent Analysis Console...")
-
-            # Launch console_demo.py as a subprocess to avoid import conflicts
-            try:
-                import subprocess
-
-                result = subprocess.run(
-                    [sys.executable, "console_demo.py"], cwd=multi_agent_path
-                )
-                return result.returncode == 0
-            except Exception as e:
-                print(f"❌ Failed to launch multi-agent console: {e}")
-                print(
-                    "💡 Try running directly: cd multi_agent_analysis && python console_demo.py"
-                )
-                return False
-
-        elif args.multi_agent_quick:
-            print(f"🔍 Quick analysis for: {args.multi_agent_quick}")
-            # Add quick analysis logic here
-            print("✅ Quick analysis completed")
-            return True
-
-    except Exception as e:
-        print(f"❌ Multi-agent system error: {e}")
-        return False
-
-    return False
-
-
 def main() -> None:
     """Main CLI entry point, with interactive mode support."""
     parser = create_parser()
@@ -4066,18 +3712,6 @@ def main() -> None:
     except ValueError as e:
         print(f"❌ Configuration error: {e}")
         sys.exit(1)
-
-    # Handle multi-agent commands early (before interactive mode)
-    if hasattr(args, "multi_agent") and args.multi_agent:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
-    elif hasattr(args, "multi_agent_quick") and args.multi_agent_quick:
-        if handle_multi_agent_commands(args):
-            return
-        else:
-            sys.exit(1)
 
     if not args.command:
         print("🚀 Portfolio Manager Interactive Console")
@@ -4791,17 +4425,3 @@ Please analyze my query in the context of my current portfolio shown above. Refe
 
 if __name__ == "__main__":
     main()
-
-
-# Multi-Agent Analysis Integration
-def add_multi_agent_commands(parser: argparse.ArgumentParser) -> None:
-    """Add multi-agent analysis commands to the parser"""
-    # Add multi-agent subcommand group
-    parser.add_argument(
-        "--multi-agent", action="store_true", help="Launch multi-agent analysis console"
-    )
-    parser.add_argument(
-        "--multi-agent-quick",
-        type=str,
-        help="Run quick multi-agent analysis on symbol(s)",
-    )

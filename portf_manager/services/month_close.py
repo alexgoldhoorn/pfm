@@ -339,10 +339,6 @@ def is_ready(checklist: List[dict]) -> bool:
     return any(s["key"] == "imports" and s["status"] == "ok" for s in checklist)
 
 
-def _rounded(value: Optional[float]) -> Optional[float]:
-    return None if value is None else round(value, 2)
-
-
 def build_figures(
     db: Any,
     fx: Callable[[str], float],

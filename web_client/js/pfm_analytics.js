@@ -2516,10 +2516,6 @@ function anFmtPct(val) {
 
 // a) Performance section
 // Map a period code to a human-readable label for the period-return tile
-function anPeriodLabel(period) {
-    return ({ all: 'All-Time', ytd: 'YTD', '1y': '1Y', '3y': '3Y', '5y': '5Y', '1m': '1M' }[period] || 'All-Time');
-}
-
 // Signed percentage, or null when the API had no figure.
 function _perfPct(v, digits, suffix) {
     if (v == null || isNaN(parseFloat(v))) return null;

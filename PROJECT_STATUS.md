@@ -5,7 +5,9 @@
 > Data Import table) may lag the code — verify against `CLAUDE.md` and the
 > codebase before relying on them.
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
+
+**Recent (2026-12-02):** **Dead-code sweep and dev setup.** Removed the never-runnable multi-agent CLI (`portfolio_aware_agent.py`, `multi_agent_integration.py`), ~60 unused functions/classes (legacy `models.py` portfolio maths, error helpers, screener presets, unused auth dependencies and Pydantic models, test-only helpers such as `compute_targets` and `payments_in_year` with their tests), six one-off `scripts/`, `web_client/test_setup.py`, 3 unused JS names and ~200 lines of commented-out CLI tests. `POST /transactions/reconcile` now applies under the broker import lock (it wrote the undo batch without it). Unit tests run as a `pre-push` stage of `.pre-commit-config.yaml`; README has a Development section; flake8 is clean repo-wide.
 
 **Recent (2026-12-01):** **Spending changes after retirement.** The retirement plan takes a list of monthly corrections to the measured spending (e.g. children's costs that stop), shown on the card, the Dashboard and the MCP summary; the emergency buffer now measures today's spending independently of the plan's excluded categories.
 

@@ -716,23 +716,3 @@ class PDTSheetsSync:
 # ---------------------------------------------------------------------------
 # Convenience functions
 # ---------------------------------------------------------------------------
-
-
-def pull_from_sheets(
-    spreadsheet_id: str,
-    service_account_file: Optional[str] = None,
-) -> PDTParseResult:
-    """Pull PDT data from a Google Spreadsheet."""
-    return PDTSheetsSync(spreadsheet_id, service_account_file).pull()
-
-
-def push_to_sheets(
-    db_adapter: Any,
-    spreadsheet_id: str,
-    service_account_file: Optional[str] = None,
-    portfolio_id: Optional[int] = None,
-) -> dict:
-    """Push portfolio data to a PDT-format Google Spreadsheet."""
-    return PDTSheetsSync(spreadsheet_id, service_account_file).push(
-        db_adapter, portfolio_id
-    )

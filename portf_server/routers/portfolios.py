@@ -144,20 +144,6 @@ class PortfolioUpdate(BaseModel):
     exclude_from_performance: Optional[bool] = None
 
 
-class PortfolioResponse(BaseModel):
-    """Schema for portfolio response."""
-
-    id: int
-    name: str
-    base_currency: str
-    entity_id: Optional[int] = None
-    entity_name: Optional[str] = None
-    description: Optional[str] = None
-    is_active: bool = True
-    is_managed: bool = False
-    exclude_from_performance: bool = False
-
-
 async def _get_api_key_auth(
     request: Request, api_key_manager: APIKeyManager = Depends(get_api_key_manager)
 ) -> dict:

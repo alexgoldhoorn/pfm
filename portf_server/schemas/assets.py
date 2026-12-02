@@ -120,17 +120,3 @@ class AssetWithPriceResponse(AssetResponse):
 
     current_price: Optional[Decimal] = None
     price_date: Optional[date] = None
-
-
-class AssetPositionResponse(BaseModel):
-    """Schema for asset position response."""
-
-    asset: AssetResponse
-    position_size: Decimal
-    average_cost: Optional[Decimal] = None
-    current_price: Optional[Decimal] = None
-    current_value: Optional[Decimal] = None
-    unrealized_gain: Optional[Decimal] = None
-    unrealized_gain_percent: Optional[Decimal] = None
-
-    model_config = ConfigDict(from_attributes=True)

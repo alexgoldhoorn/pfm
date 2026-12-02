@@ -479,16 +479,3 @@ class PortfolioHTTPClient:
         }
         payload = {k: v for k, v in payload.items() if v is not None}
         return self._make_request("POST", "/api/v1/llm/chat", json=payload)
-
-
-def create_http_client(config: PortfolioConfig) -> PortfolioHTTPClient:
-    """
-    Create HTTP client instance for server mode operations.
-
-    Args:
-        config: Portfolio configuration
-
-    Returns:
-        PortfolioHTTPClient: Configured HTTP client
-    """
-    return PortfolioHTTPClient(config)

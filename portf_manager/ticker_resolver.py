@@ -265,32 +265,6 @@ def _verify_yf(yf_sym: str, expected_currency: Optional[str] = None) -> bool:
         return False
 
 
-def resolve_ticker_for_isin(isin: str, currency: str = "EUR") -> Optional[str]:
-    """Return the best Yahoo Finance ticker for a single ISIN, or None."""
-    results = _openfigi_batch([isin])
-    candidates = results.get(isin, [])
-    if not candidates:
-        return None
-
-    base_ticker = _pick_best_ticker(candidates, currency)
-    if not base_ticker:
-        return None
-
-    # Find the exchCode for the chosen ticker
-    exchcode = next(
-        (c.get("exchCode", "") for c in candidates if c.get("ticker") == base_ticker),
-        "",
-    )
-    yf_sym = _yf_ticker_for_exchange(base_ticker, exchcode, candidates)
-
-    # Verify with yfinance; if that fails, try without suffix
-    if _verify_yf(yf_sym, currency):
-        return yf_sym
-    if yf_sym != base_ticker and _verify_yf(base_ticker, currency):
-        return base_ticker
-    return None
-
-
 def resolve_tickers_bulk(
     assets: list[dict],
 ) -> dict[int, Optional[str]]:

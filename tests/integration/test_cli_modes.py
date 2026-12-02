@@ -345,7 +345,6 @@ class TestCLIDualModeIntegration:
             "add_entity",
             "list_entities",
             "import_csv",
-            "export_transactions",
         ]
 
         for method in core_methods:

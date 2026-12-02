@@ -82,24 +82,6 @@ def list_acks(db: Any) -> dict[str, dict]:
     return acks
 
 
-def get_ack(db: Any, item_id: str) -> Optional[dict]:
-    """The stored ack for one finding, or None."""
-    getter = getattr(db, "get_setting", None)
-    if getter is None:
-        return None
-    raw = getter(ACK_PREFIX + item_id)
-    if not raw:
-        return None
-    try:
-        ack = json.loads(raw)
-    except (TypeError, ValueError):
-        return None
-    if not isinstance(ack, dict):
-        return None
-    ack["id"] = item_id
-    return ack
-
-
 def set_ack(
     db: Any,
     item_id: str,
