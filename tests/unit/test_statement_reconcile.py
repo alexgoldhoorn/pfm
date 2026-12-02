@@ -276,3 +276,41 @@ class TestReconcileEndpoint:
         r = await async_test_client.post(url, json=body, headers=auth_headers)
         assert r.json()["added"] == []
         assert len(test_database.get_transactions_by_asset(aid)) == 1
+
+    async def test_apply_takes_the_broker_import_lock(
+        self, async_test_client: AsyncClient, auth_headers, test_database, monkeypatch
+    ):
+        # An applied reconcile writes rows and replaces the broker undo batch:
+        # it must not interleave with a broker import or an "Undo import".
+        from portf_server.routers import imports
+        from portf_manager.services import statement_reconcile
+
+        pid = test_database.create_portfolio("Example Broker")
+        aid = test_database.create_asset("ES0000000001", "Example Corp", "stock")
+        row = {
+            "asset_id": aid,
+            "portfolio_id": pid,
+            "transaction_type": "dividend",
+            "quantity": 4.0,
+            "price": 0.5,
+            "total_amount": 2.0,
+            "transaction_date": "2026-03-05",
+            "currency": "EUR",
+        }
+        seen = []
+        real = statement_reconcile.reconcile_transactions
+
+        def spy(db, rows, dry_run=True):
+            seen.append((dry_run, imports._IMPORT_LOCK.locked()))
+            return real(db, rows, dry_run=dry_run)
+
+        monkeypatch.setattr(statement_reconcile, "reconcile_transactions", spy)
+        url = "/api/v1/transactions/reconcile"
+        for dry_run in (True, False):
+            r = await async_test_client.post(
+                url, json={"rows": [row], "dry_run": dry_run}, headers=auth_headers
+            )
+            assert r.status_code == status.HTTP_200_OK, r.text
+        # A preview only reads; an apply runs under the lock.
+        assert seen == [(True, False), (False, True)]
+        assert not imports._IMPORT_LOCK.locked()

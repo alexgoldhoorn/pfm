@@ -15,6 +15,7 @@ from ..auth_middleware import APIKeyManager, require_api_key
 from ..dependencies import get_api_key_manager
 from portf_manager.database import Database
 from portf_manager.services import statement_reconcile
+from .imports import _IMPORT_LOCK
 from ..schemas.bounds import (
     DateString,
     Finite,
@@ -266,7 +267,7 @@ class ReconcileRequest(BaseModel):
 
 
 @router.post("/reconcile", response_model=dict)
-async def reconcile_transactions(
+def reconcile_transactions(
     request: ReconcileRequest,
     db: Database = Depends(get_database),
     api_key_info: dict = Depends(get_api_key_auth_for_transactions),
@@ -288,11 +289,15 @@ async def reconcile_transactions(
                 status_code=404,
                 detail=f"row {i}: portfolio {row.portfolio_id} not found",
             )
-    result = statement_reconcile.reconcile_transactions(
-        db,
-        [r.model_dump(exclude={"user_id"}) for r in request.rows],
-        dry_run=request.dry_run,
-    )
+    rows = [r.model_dump(exclude={"user_id"}) for r in request.rows]
+    if request.dry_run:
+        result = statement_reconcile.reconcile_transactions(db, rows, dry_run=True)
+    else:
+        # An apply writes rows and replaces the broker "Undo import" batch, so
+        # it never interleaves with a broker import or an undo (plain def: the
+        # wait for the lock runs in the threadpool, not the event loop).
+        with _IMPORT_LOCK:
+            result = statement_reconcile.reconcile_transactions(db, rows, dry_run=False)
     result["dry_run"] = request.dry_run
     return result
 

@@ -19,7 +19,6 @@ fails is reported, and the batch is kept so the undo can be tried again.
 from __future__ import annotations
 
 import logging
-import threading
 import time
 import uuid
 from typing import Any, Dict, Iterable, List, Optional
@@ -30,8 +29,6 @@ logger = logging.getLogger(__name__)
 UNDO_WINDOW_S = 30 * 60
 KINDS = ("broker", "bank")
 _KEY = "import_undo:"
-# Imports and undos of the same kind never interleave.
-UNDO_LOCK = threading.Lock()
 
 # The fields of a bank row an import or transfer settling may change.
 SPENDING_STATE = (
