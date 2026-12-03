@@ -3034,7 +3034,7 @@ function setupChatPage() {
         const rows = transactions.map((tx, i) => `
             <tr>
                 <td><input class="form-check-input chat-tx-select" type="checkbox" checked data-idx="${i}"></td>
-                <td><input type="date" class="form-control form-control-sm chat-tx-date" data-idx="${i}" value="${escapeForAttr(txDateInputValue(tx.date))}"></td>
+                <td><input type="date" class="form-control form-control-sm chat-tx-date" data-idx="${i}" value="${escapeForAttr(txDateInputValue(tx.date))}">${txDateNoteHtml(tx)}</td>
                 <td>
                     <input type="text" class="form-control form-control-sm chat-tx-symbol mb-1" data-idx="${i}" value="${escapeForAttr(tx.symbol || '')}" placeholder="Symbol">
                     <input type="text" class="form-control form-control-sm chat-tx-name" data-idx="${i}" value="${escapeForAttr(tx.asset_name || '')}" placeholder="Name">
@@ -4235,7 +4235,7 @@ function setupImportExportPage() {
                 <tr class="${tx.is_duplicate ? 'table-warning' : ''}">
                     <td><input class="form-check-input io-tx-select" type="checkbox" ${tx.is_duplicate ? '' : 'checked'} data-idx="${i}" data-dup="${tx.is_duplicate ? '1' : '0'}"></td>
                     <td><input type="date" class="form-control form-control-sm" id="iotx_date_${i}" value="${escapeForAttr(txDateInputValue(tx.date))}">
-                        ${tx.is_duplicate ? dupBadge : ''}</td>
+                        ${txDateNoteHtml(tx)}${tx.is_duplicate ? dupBadge : ''}</td>
                     <td>
                         <input type="text" class="form-control form-control-sm mb-1" id="iotx_symbol_${i}" value="${escapeForAttr(tx.symbol || '')}" placeholder="Symbol">
                         <input type="text" class="form-control form-control-sm" id="iotx_name_${i}" value="${escapeForAttr(tx.asset_name || '')}" placeholder="Name">

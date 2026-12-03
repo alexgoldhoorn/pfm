@@ -1352,6 +1352,7 @@ async def extract_transactions_from_text(
                 "currency": transaction.currency,
                 "fees": transaction.fees,
                 "raw_text": transaction.raw_text,
+                "date_note": transaction.date_note,
             }
             valid_transactions.append(transaction_dict)
 
@@ -1437,6 +1438,7 @@ def _run_extraction_job(job_id: str, text: str) -> None:
                     "currency": t.currency,
                     "fees": t.fees,
                     "raw_text": t.raw_text,
+                    "date_note": t.date_note,
                 }
             )
         bookings = client.extract_bookings(text)

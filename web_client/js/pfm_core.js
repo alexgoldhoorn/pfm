@@ -5818,6 +5818,17 @@ function importNothingSelectedText(transactions, bookings, deposits) {
 }
 window.importNothingSelectedText = importNothingSelectedText;
 
+/**
+ * Warning under an extracted row's date when the source date may have its day
+ * and month swapped ("12/03/2026" from a US-style email). Empty otherwise.
+ * @param {{date_note?: string}} tx An extracted transaction.
+ * @returns {string} HTML.
+ */
+function txDateNoteHtml(tx) {
+    if (!tx || !tx.date_note) return '';
+    return `<small class="d-block text-warning"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${esc(tx.date_note)}</small>`;
+}
+
 function _buildPreviewTable(transactions, bookings, deposits) {
     bookings = bookings || [];
     deposits = deposits || [];
@@ -6124,7 +6135,7 @@ function setupLlmImportModal() {
         const rows = transactions.map((tx, i) => `
             <tr>
                 <td><input class="form-check-input tx-select" type="checkbox" checked data-idx="${i}"></td>
-                <td class="pfm-date">${Fmt.date(tx.date)}</td>
+                <td class="pfm-date">${Fmt.date(tx.date)}${txDateNoteHtml(tx)}</td>
                 <td><strong>${esc(tx.symbol || '')}</strong><br><small class="text-muted">${esc(tx.asset_name || '')}</small></td>
                 <td>${txTypeTag(tx.tx_type)}</td>
                 <td class="text-end">${parseFloat(tx.quantity || 0).toLocaleString(Fmt.loc(), {maximumFractionDigits: 4})}</td>

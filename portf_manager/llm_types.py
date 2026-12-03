@@ -19,6 +19,8 @@ class LLMTransaction:
     fees: float = 0.0
     asset_type: str = ""
     tax: float = 0.0
+    # Set when the source date may have day and month swapped
+    date_note: str = ""
 
     def validate(self) -> Optional[str]:
         """

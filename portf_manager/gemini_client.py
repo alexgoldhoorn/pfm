@@ -1,5 +1,6 @@
 import json
-from datetime import datetime
+import re
+from datetime import date, datetime
 from typing import List, Optional
 import logging
 
@@ -89,6 +90,47 @@ def _normalize_booking_date(raw: object) -> str:
             return datetime.strptime(s, fmt).date().isoformat()
         except ValueError:
             continue
+    return ""
+
+
+_NUMERIC_DATE = re.compile(r"\b(\d{1,2})([/.-])(\d{1,2})\2(\d{4})\b")
+
+
+def ambiguous_date_note(chosen: str, source_text: str) -> str:
+    """Warn when the model's date may have the day and month swapped.
+
+    "03/12/2026" (or "03-12-2026", "03.12.2026") is 3 December day-first
+    (Spain) but 12 March month-first (Coinbase and other US-style emails),
+    and the model silently picks one. Any numeric date in the source that
+    reads validly both ways and matches the model's date flags the row.
+
+    Args:
+        chosen: The model's ISO date, optionally with a time part.
+        source_text: The text the transactions were extracted from.
+
+    Returns:
+        A one-line warning for the preview, or "" when nothing is ambiguous.
+    """
+    try:
+        picked = date.fromisoformat(str(chosen or "").split("T")[0].strip())
+    except ValueError:
+        return ""
+    for m in _NUMERIC_DATE.finditer(source_text or ""):
+        a, b, year = int(m.group(1)), int(m.group(3)), int(m.group(4))
+        if a == b or not (1 <= a <= 12 and 1 <= b <= 12):
+            continue
+        day_first = date(year, b, a)
+        month_first = date(year, a, b)
+        if picked == day_first:
+            other, label = month_first, "month/day"
+        elif picked == month_first:
+            other, label = day_first, "day/month"
+        else:
+            continue
+        return (
+            f"“{m.group(0)}” can also be read as {other.isoformat()} "
+            f"({label}): check the date"
+        )
     return ""
 
 
@@ -254,7 +296,10 @@ LANGUAGE MAPPING (Spanish to English):
 - "títulos" / "acciones" → shares/units
 - "€" → "EUR"
 - "$" → "USD"
-- Date formats: "DD/MM/YYYY" → "YYYY-MM-DD"
+- Date formats: "DD/MM/YYYY" → "YYYY-MM-DD" for Spanish/European statements (day first)
+- US-style sources write dates MONTH FIRST: Coinbase emails ("Date of last fill 12/03/2026"
+  = 3 December 2026), Robinhood, and other US-English confirmations use "MM/DD/YYYY".
+  Read their slashed dates month first.
 - Decimal separator: "9,90" → 9.90
 - "Precio límite" / "Precio Bruto" / "Precio" → price per share (gross unit price)
 - "Comisiones" + "Gastos" → fees (add them together)
@@ -333,6 +378,7 @@ Now extract transactions from this broker statement:
             if validation_error:
                 logger.warning(f"Transaction validation failed: {validation_error}")
                 continue
+            transaction.date_note = ambiguous_date_note(transaction.date, original_text)
             transactions.append(transaction)
 
         return transactions

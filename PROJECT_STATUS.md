@@ -5,7 +5,9 @@
 > Data Import table) may lag the code — verify against `CLAUDE.md` and the
 > codebase before relying on them.
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
+
+**Recent (2026-12-03):** **AI import: day/month swaps.** The extraction prompt reads Coinbase and other US-style slashed dates month first, and each extracted row whose source date reads validly both ways (e.g. "03/12/2026", also with `-` or `.`) carries a `date_note` naming the other reading, shown under the date in the import previews.
 
 **Recent (2026-12-02):** **Dead-code sweep and dev setup.** Removed the never-runnable multi-agent CLI (`portfolio_aware_agent.py`, `multi_agent_integration.py`), ~60 unused functions/classes (legacy `models.py` portfolio maths, error helpers, screener presets, unused auth dependencies and Pydantic models, test-only helpers such as `compute_targets` and `payments_in_year` with their tests), six one-off `scripts/`, `web_client/test_setup.py`, 3 unused JS names and ~200 lines of commented-out CLI tests. `POST /transactions/reconcile` now applies under the broker import lock (it wrote the undo batch without it). Unit tests run as a `pre-push` stage of `.pre-commit-config.yaml`; README has a Development section; flake8 is clean repo-wide.
 
