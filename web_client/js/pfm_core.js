@@ -5819,14 +5819,36 @@ function importNothingSelectedText(transactions, bookings, deposits) {
 window.importNothingSelectedText = importNothingSelectedText;
 
 /**
- * Warning under an extracted row's date when the source date may have its day
- * and month swapped ("12/03/2026" from a US-style email). Empty otherwise.
- * @param {{date_note?: string}} tx An extracted transaction.
+ * Mark an extracted row's date with "*" when the source date reads validly
+ * both day/month and month/day ("03/12/2026"); txDateFootnoteHtml explains it.
+ * Only a warning: nothing is blocked.
+ * @param {string} html The date cell's content (text or an input).
+ * @param {{date_ambiguity?: {read_as: string, alternative: string}}} tx Row.
  * @returns {string} HTML.
  */
-function txDateNoteHtml(tx) {
-    if (!tx || !tx.date_note) return '';
-    return `<small class="d-block text-warning"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${esc(tx.date_note)}</small>`;
+function withDateMark(html, tx) {
+    const amb = tx && tx.date_ambiguity;
+    if (!amb) return html;
+    const other = amb.read_as === 'day/month' ? 'month/day (US)' : 'day/month (local)';
+    const tip = `Read as ${amb.read_as}; as ${other} it is ${Fmt.date(amb.alternative)}`;
+    return `<span class="d-inline-flex align-items-center gap-1">${html}<span class="text-warning fw-bold" title="${esc(tip)}" aria-label="${esc(tip)}">*</span></span>`;
+}
+
+/**
+ * Footnote for the "*" date marks of withDateMark: which reading was used
+ * and that the other one gives a different date. Empty when no row is marked.
+ * @param {Array<{date_ambiguity?: {read_as: string}}>} transactions Rows.
+ * @returns {string} HTML.
+ */
+function txDateFootnoteHtml(transactions) {
+    const marked = (transactions || []).filter(t => t && t.date_ambiguity);
+    if (!marked.length) return '';
+    const label = { 'day/month': 'day/month (local)', 'month/day': 'month/day (US)' };
+    const used = [...new Set(marked.map(t => t.date_ambiguity.read_as))];
+    const how = used.length === 1
+        ? `read as ${label[used[0]]}; read as ${label[used[0] === 'day/month' ? 'month/day' : 'day/month']} ${marked.length === 1 ? 'it gives' : 'they give'} a different date`
+        : 'some read as day/month (local), some as month/day (US); hover the * for the other reading';
+    return `<p class="small text-muted mb-2"><span class="text-warning fw-bold">*</span> Ambiguous ${pluralWord(marked.length, 'date')}: ${how}. Check before saving.</p>`;
 }
 
 function _buildPreviewTable(transactions, bookings, deposits) {
@@ -6135,7 +6157,7 @@ function setupLlmImportModal() {
         const rows = transactions.map((tx, i) => `
             <tr>
                 <td><input class="form-check-input tx-select" type="checkbox" checked data-idx="${i}"></td>
-                <td class="pfm-date">${Fmt.date(tx.date)}${txDateNoteHtml(tx)}</td>
+                <td class="pfm-date">${withDateMark(Fmt.date(tx.date), tx)}</td>
                 <td><strong>${esc(tx.symbol || '')}</strong><br><small class="text-muted">${esc(tx.asset_name || '')}</small></td>
                 <td>${txTypeTag(tx.tx_type)}</td>
                 <td class="text-end">${parseFloat(tx.quantity || 0).toLocaleString(Fmt.loc(), {maximumFractionDigits: 4})}</td>
@@ -6153,6 +6175,7 @@ function setupLlmImportModal() {
                     <tbody>${rows}</tbody>
                 </table>
             </div>
+            ${txDateFootnoteHtml(transactions)}
         `;
     }
 

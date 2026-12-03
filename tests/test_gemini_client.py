@@ -10,7 +10,7 @@ import json
 from portf_manager.gemini_client import (
     GeminiClient,
     _normalize_booking_date,
-    ambiguous_date_note,
+    ambiguous_date_reading,
 )
 from portf_manager.llm_client import LLMError, LLMResponseError, reset_llm_client
 from portf_manager.llm_types import LLMTransaction
@@ -831,43 +831,47 @@ class TestExtractionReplies:
         assert GeminiClient(llm=_Reply("[]")).extract_bookings("text") == []
 
 
-class TestAmbiguousDateNote:
+class TestAmbiguousDateReading:
     """Numeric dates that read both day-first and month-first get flagged."""
 
     def test_day_first_pick_names_the_month_first_reading(self):
         # Coinbase "12/03/2026" read as 12 March; month-first it is 3 December.
-        note = ambiguous_date_note(
+        assert ambiguous_date_reading(
             "2026-03-12T13:53:00", "Date of last fill    12/03/2026"
-        )
-        assert note == (
-            "“12/03/2026” can also be read as 2026-12-03 (month/day): " "check the date"
-        )
+        ) == {
+            "source": "12/03/2026",
+            "read_as": "day/month",
+            "alternative": "2026-12-03",
+        }
 
     def test_month_first_pick_names_the_day_first_reading(self):
-        note = ambiguous_date_note("2026-03-12", "Fecha 03-12-2026")
-        assert note == (
-            "“03-12-2026” can also be read as 2026-12-03 (day/month): " "check the date"
-        )
+        assert ambiguous_date_reading("2026-03-12", "Fecha 03-12-2026") == {
+            "source": "03-12-2026",
+            "read_as": "month/day",
+            "alternative": "2026-12-03",
+        }
 
     def test_dotted_dates_are_checked(self):
-        assert ambiguous_date_note("2026-12-03", "Datum 03.12.2026").startswith(
-            "“03.12.2026” can also be read as 2026-03-12"
-        )
+        assert ambiguous_date_reading("2026-12-03", "Datum 03.12.2026") == {
+            "source": "03.12.2026",
+            "read_as": "day/month",
+            "alternative": "2026-03-12",
+        }
 
     def test_date_with_day_above_twelve_is_not_flagged(self):
-        assert ambiguous_date_note("2026-11-28", "28/11/2026") == ""
+        assert ambiguous_date_reading("2026-11-28", "28/11/2026") is None
 
     def test_same_day_and_month_is_not_flagged(self):
-        assert ambiguous_date_note("2026-05-05", "05/05/2026") == ""
+        assert ambiguous_date_reading("2026-05-05", "05/05/2026") is None
 
     def test_other_ambiguous_date_in_text_is_ignored(self):
         # The flagged date must be the one the model used.
-        assert ambiguous_date_note("2026-11-28", "28/11/2026 ref 01/02/2026") == ""
+        assert ambiguous_date_reading("2026-11-28", "28/11/2026 ref 01/02/2026") is None
 
     def test_date_not_in_text_is_not_flagged(self):
-        assert ambiguous_date_note("2026-03-12", "Filled today") == ""
+        assert ambiguous_date_reading("2026-03-12", "Filled today") is None
 
-    def test_extract_transactions_sets_the_note(self):
+    def test_extract_transactions_sets_the_ambiguity(self):
         reply = json.dumps(
             [
                 {
@@ -885,7 +889,7 @@ class TestAmbiguousDateNote:
         (tx,) = GeminiClient(llm=_Reply(reply)).extract_transactions(
             "Date of last fill 12/03/2026\nAmount 0.001 BTC"
         )
-        assert tx.date_note.startswith("“12/03/2026” can also be read as 2026-12-03")
+        assert tx.date_ambiguity["alternative"] == "2026-12-03"
 
     def test_prompt_reads_coinbase_dates_month_first(self):
         prompt = GeminiClient(llm=_Reply("[]"))._build_extraction_prompt("x")

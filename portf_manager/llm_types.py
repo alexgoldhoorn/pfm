@@ -19,8 +19,9 @@ class LLMTransaction:
     fees: float = 0.0
     asset_type: str = ""
     tax: float = 0.0
-    # Set when the source date may have day and month swapped
-    date_note: str = ""
+    # Set when the source date may have day and month swapped:
+    # {"source", "read_as", "alternative"} (see ambiguous_date_reading)
+    date_ambiguity: Optional[dict] = None
 
     def validate(self) -> Optional[str]:
         """

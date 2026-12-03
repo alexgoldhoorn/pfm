@@ -96,25 +96,28 @@ def _normalize_booking_date(raw: object) -> str:
 _NUMERIC_DATE = re.compile(r"\b(\d{1,2})([/.-])(\d{1,2})\2(\d{4})\b")
 
 
-def ambiguous_date_note(chosen: str, source_text: str) -> str:
-    """Warn when the model's date may have the day and month swapped.
+def ambiguous_date_reading(chosen: str, source_text: str) -> Optional[dict]:
+    """Detect a model date whose source may have the day and month swapped.
 
     "03/12/2026" (or "03-12-2026", "03.12.2026") is 3 December day-first
-    (Spain) but 12 March month-first (Coinbase and other US-style emails),
-    and the model silently picks one. Any numeric date in the source that
-    reads validly both ways and matches the model's date flags the row.
+    (local, Spain) but 12 March month-first (Coinbase and other US-style
+    emails), and the model silently picks one. Any numeric date in the
+    source that reads validly both ways and matches the model's date flags
+    the row. Only a warning: the preview marks the date for checking.
 
     Args:
         chosen: The model's ISO date, optionally with a time part.
         source_text: The text the transactions were extracted from.
 
     Returns:
-        A one-line warning for the preview, or "" when nothing is ambiguous.
+        ``{"source", "read_as", "alternative"}``: the date as written, the
+        reading used ("day/month" or "month/day") and the other reading as
+        ISO; ``None`` when nothing is ambiguous.
     """
     try:
         picked = date.fromisoformat(str(chosen or "").split("T")[0].strip())
     except ValueError:
-        return ""
+        return None
     for m in _NUMERIC_DATE.finditer(source_text or ""):
         a, b, year = int(m.group(1)), int(m.group(3)), int(m.group(4))
         if a == b or not (1 <= a <= 12 and 1 <= b <= 12):
@@ -122,16 +125,17 @@ def ambiguous_date_note(chosen: str, source_text: str) -> str:
         day_first = date(year, b, a)
         month_first = date(year, a, b)
         if picked == day_first:
-            other, label = month_first, "month/day"
+            read_as, other = "day/month", month_first
         elif picked == month_first:
-            other, label = day_first, "day/month"
+            read_as, other = "month/day", day_first
         else:
             continue
-        return (
-            f"“{m.group(0)}” can also be read as {other.isoformat()} "
-            f"({label}): check the date"
-        )
-    return ""
+        return {
+            "source": m.group(0),
+            "read_as": read_as,
+            "alternative": other.isoformat(),
+        }
+    return None
 
 
 class GeminiClient:
@@ -378,7 +382,9 @@ Now extract transactions from this broker statement:
             if validation_error:
                 logger.warning(f"Transaction validation failed: {validation_error}")
                 continue
-            transaction.date_note = ambiguous_date_note(transaction.date, original_text)
+            transaction.date_ambiguity = ambiguous_date_reading(
+                transaction.date, original_text
+            )
             transactions.append(transaction)
 
         return transactions
