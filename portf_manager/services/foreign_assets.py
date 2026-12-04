@@ -27,6 +27,9 @@ THRESHOLD_EUR = 50000.0
 REFILE_INCREASE_EUR = 20000.0
 # A price older than this many days before the valuation day is flagged.
 STALE_PRICE_DAYS = 10
+# A price or bank balance older than this is too old to rule out a filing:
+# the block is then "incomplete" instead of "no need".
+STALE_GAP_DAYS = 45
 # Filing window of the Action Item, in the year after the one declared.
 WINDOW_FROM = (1, 1)
 WINDOW_TO = (3, 31)
@@ -68,9 +71,19 @@ def _q4_days(year: int, day: date) -> list[date]:
 
 
 def _position_rows(
-    db: Any, portfolio: dict, positions: dict, day: date, fx_on: FxOn, warnings: list
+    db: Any,
+    portfolio: dict,
+    positions: dict,
+    day: date,
+    fx_on: FxOn,
+    warnings: list,
+    gaps: list,
 ) -> list[tuple[str, dict]]:
-    """One ``(block, row)`` per asset the portfolio holds on *day*."""
+    """One ``(block, row)`` per asset the portfolio holds on *day*.
+
+    ``gaps`` collects ``(block, reason)`` for figures too weak to rule out a
+    filing (here: a price older than ``STALE_GAP_DAYS``).
+    """
     rows = []
     for (pid, asset_id), pos in positions.items():
         quantity = float(pos.get("quantity") or 0)
@@ -100,6 +113,10 @@ def _position_rows(
                     f"{price_date}, the last one stored."
                 )
         block = _block_of(asset.get("asset_type"))
+        if price_date and (day - date.fromisoformat(price_date)).days > STALE_GAP_DAYS:
+            gaps.append(
+                (block, f"{name} has no price since {price_date}; update its price.")
+            )
         if block == "accounts" and value is not None:
             warnings.append(f"Q4 average of {name} uses its year-end value.")
         rows.append(
@@ -142,7 +159,12 @@ def _account_row(portfolio: dict, kind: str, value: Any, q4: Any) -> dict:
 
 
 def _broker_cash_row(
-    portfolio: dict, events: list, day: date, q4: list[date], warnings: list
+    portfolio: dict,
+    events: list,
+    day: date,
+    q4: list[date],
+    warnings: list,
+    gaps: list,
 ) -> Optional[dict]:
     """The broker's cash on *day* and its Q4 average; None when it never had any."""
     mine = sorted(
@@ -162,6 +184,14 @@ def _broker_cash_row(
             f"Cash at {portfolio['name']} adds up to a negative amount (a "
             "deposit is probably missing); counted as 0."
         )
+        # The real cash is unknown, so it cannot rule out a filing.
+        gaps.append(
+            (
+                "accounts",
+                f"Cash at {portfolio['name']} is unknown: a deposit is probably "
+                "missing from its imports.",
+            )
+        )
         value = 0.0
     average = None
     if q4:
@@ -172,7 +202,7 @@ def _broker_cash_row(
 
 
 def _bank_row(
-    db: Any, portfolio: dict, day: date, q4: list[date], fx_on: FxOn
+    db: Any, portfolio: dict, day: date, q4: list[date], fx_on: FxOn, gaps: list
 ) -> Optional[dict]:
     """A bank account's balance on *day* and its Q4 average.
 
@@ -201,7 +231,21 @@ def _bank_row(
     # Days before the first known balance are left out of the mean.
     daily = [b for b in (balance_on(d) for d in q4) if b is not None]
     average = round(sum(daily) / len(daily), 2) if daily else None
-    return _account_row(portfolio, "bank_account", round(value, 2), average)
+    row = _account_row(portfolio, "bank_account", round(value, 2), average)
+    # The balance carried to the valuation day, and how old it is.
+    iso = day.isoformat()
+    last_date = max(str(r["date"])[:10] for r in known if str(r["date"])[:10] <= iso)
+    row["price_date"] = last_date
+    if (day - date.fromisoformat(last_date)).days > STALE_GAP_DAYS:
+        row["stale_price"] = True
+        gaps.append(
+            (
+                "accounts",
+                f"The last balance of {portfolio['name']} is from {last_date}; "
+                "import a later statement.",
+            )
+        )
+    return row
 
 
 def _last_declared(declarations: list[dict], block: str, year: int) -> Optional[dict]:
@@ -239,7 +283,8 @@ def _verdict(
         verdict, reason = (
             "no_need",
             f"Within €20,000 of the €{last['value_eur']:,.2f} declared for "
-            f"{last['year']}.",
+            f"{last['year']}. If you sold or closed something you declared, "
+            "that still has to be reported.",
         )
     elif tested > THRESHOLD_EUR:
         return (
@@ -293,6 +338,7 @@ def compute_foreign_assets(
     from portf_server.routers.portfolios import suggested_country
 
     warnings: list[str] = []
+    gaps: list[tuple[str, str]] = []
     rows: dict[str, list[dict]] = {key: [] for key, _form, _label in BLOCKS}
     unclassified: list[dict] = []
     # Blocks an unclassified account could add to.
@@ -318,13 +364,16 @@ def compute_foreign_assets(
             found: list[tuple[str, dict]] = []
             # An unclassified account must not add its warnings to the report.
             sink = warnings if country else []
+            gap_sink = gaps if country else []
             if is_bank:
-                row = _bank_row(db, portfolio, day, q4, fx_on)
+                row = _bank_row(db, portfolio, day, q4, fx_on, gap_sink)
                 if row:
                     found.append(("accounts", row))
             else:
-                found.extend(_position_rows(db, portfolio, positions, day, fx_on, sink))
-                row = _broker_cash_row(portfolio, events, day, q4, sink)
+                found.extend(
+                    _position_rows(db, portfolio, positions, day, fx_on, sink, gap_sink)
+                )
+                row = _broker_cash_row(portfolio, events, day, q4, sink, gap_sink)
                 if row:
                     found.append(("accounts", row))
             if not found:
@@ -381,6 +430,8 @@ def compute_foreign_assets(
         if unvalued:
             names = ", ".join(sorted({r["name"] for r in unvalued}))
             gap = f"No value on {day.isoformat()} for: {names}."
+        elif any(block == key for block, _text in gaps):
+            gap = " ".join(text for block, text in gaps if block == key)
         elif key in open_blocks:
             gap = (
                 "Set where these accounts are held first: "
@@ -418,8 +469,11 @@ def compute_foreign_assets(
         )
 
     window_to = date(year + 1, *WINDOW_TO)
+    in_window = WINDOW_FROM <= (today.month, today.day) <= WINDOW_TO
     return {
         "year": year,
+        # The year whose return can be filed today, whatever year is shown.
+        "due_now_year": today.year - 1 if in_window else None,
         "as_of": day.isoformat(),
         "provisional": day < date(year, 12, 31),
         "deadline": {

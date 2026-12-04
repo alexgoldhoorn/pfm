@@ -4039,6 +4039,7 @@ function foreignAssetsModel(d) {
         year: data.year,
         asOf: data.as_of,
         provisional,
+        dueNowYear: data.due_now_year || null,
         deadline: data.deadline || null,
         blocks,
         unclassified: data.unclassified || [],
@@ -4055,7 +4056,7 @@ function foreignAssetRowHtml(r) {
     const id = r.isin || (r.kind === 'position' ? r.symbol : '') || '';
     const qty = r.quantity == null ? '' : Fmt.num(r.quantity, 0, 6);
     const value = r.value_eur == null ? '<span class="text-muted">No price</span>' : anFmtEur2(r.value_eur);
-    const stale = r.stale_price && r.price_date ? `<div class="small text-muted">Price of ${Fmt.date(r.price_date)}</div>` : '';
+    const stale = r.stale_price && r.price_date ? `<div class="small text-muted">${r.kind === 'position' ? 'Price' : 'Balance'} of ${Fmt.date(r.price_date)}</div>` : '';
     const q4 = r.q4_average_eur != null && r.kind !== 'position' ? `<div class="small text-muted">Q4 average ${anFmtEur2(r.q4_average_eur)}</div>` : '';
     return `<tr>
         <td>${esc(what)}${id ? `<div class="small text-muted">${esc(id)}</div>` : ''}</td>
@@ -4114,7 +4115,12 @@ function foreignAssetsCardHtml(d) {
     const body = nothing
         ? '<p class="small mb-0">Nothing is recorded as held outside Spain. Set the country on a broker or account that is.</p>'
         : m.blocks.map(b => foreignAssetBlockHtml(b, m.year)).join('');
+    // In the filing window the selector may show another year than the one due.
+    const dueNow = m.dueNowYear && m.dueNowYear !== m.year
+        ? `<p class="small mb-2">The return due now is for ${Number(m.dueNowYear)}. <a href="#" onclick="showForeignAssetsYear(${Number(m.dueNowYear)}); return false;">Show ${Number(m.dueNowYear)}</a></p>`
+        : '';
     return `<div data-testid="foreignAssets">
+        ${dueNow}
         <p class="small text-muted mb-2">${when}</p>
         ${body}
         ${unclassified}
@@ -4141,6 +4147,14 @@ async function loadForeignAssets() {
     }
 }
 window.loadForeignAssets = loadForeignAssets;
+
+// Switch the Tax tab to a year (the selector drives every card on the tab).
+window.showForeignAssetsYear = function(year) {
+    const sel = document.getElementById('anTaxYear');
+    if (!sel) return;
+    sel.value = String(year);
+    sel.dispatchEvent(new Event('change'));
+};
 
 // Record a block as filed with the value the card shows (the Q4 average when
 // that is what passed the threshold).

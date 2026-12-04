@@ -39,8 +39,14 @@ def hold(
     asset_type="stock",
     price=600.0,
     on="2025-12-30",
+    fund=True,
 ):
-    """Buy *qty* on 2025-03-01 (USD) and store one price; returns the asset id."""
+    """Buy *qty* on 2025-03-01 (USD) and store one price; returns the asset id.
+
+    The buy is paid from a deposit of the same amount unless ``fund`` is off.
+    """
+    if fund:
+        db.create_booking("2025-03-01", "Deposit", qty * 10.0, "USD", portfolio_id=pid)
     asset = db.get_asset_by_symbol(symbol)
     aid = (
         asset["id"]
@@ -142,8 +148,8 @@ def test_a_bank_account_files_on_its_q4_average(db):
 
 
 def test_an_overdrawn_foreign_account_nets_against_the_others(db):
-    balance(db, bank(db), "2025-09-30", 55000.0)
-    balance(db, bank(db, "Example Bank BE", "BE"), "2025-09-30", -10000.0)
+    balance(db, bank(db), "2025-12-01", 55000.0)
+    balance(db, bank(db, "Example Bank BE", "BE"), "2025-12-01", -10000.0)
     b = block(run(db), "accounts")
     assert b["value_eur"] == 45000.0
     assert b["q4_average_eur"] == 45000.0
@@ -346,8 +352,8 @@ def test_no_action_item_when_nothing_is_abroad(db):
 def test_a_negative_broker_cash_ledger_counts_as_zero_with_a_warning(db):
     # A buy with no deposit behind it: the ledger says -500, which is a gap.
     pid = broker(db)
-    hold(db, pid, 100)
-    balance(db, bank(db), "2025-09-30", 49900.0)
+    hold(db, pid, 100, fund=False)
+    balance(db, bank(db), "2025-12-15", 49900.0)
     data = run(db)
     b = block(data, "accounts")
     assert b["value_eur"] == 49900.0
@@ -368,3 +374,58 @@ def test_no_action_item_once_every_due_block_is_filed(db):
     hold(db, broker(db), 200)
     db.upsert_foreign_declaration(2025, "securities", 60000.0)
     assert check_foreign_assets(db, today=date(2026, 2, 1), fx_on=_fx) == []
+
+
+def test_a_negative_broker_cash_ledger_makes_the_accounts_block_incomplete(db):
+    hold(db, broker(db), 100, fund=False)
+    data = run(db)
+    assert block(data, "accounts")["verdict"] == "incomplete"
+    assert "deposit" in block(data, "accounts")["reason"]
+    assert block(data, "securities")["verdict"] == "no_need"
+
+
+def test_an_old_bank_balance_makes_the_accounts_block_incomplete(db):
+    balance(db, bank(db), "2025-02-01", 10000.0)
+    data = run(db)
+    b = block(data, "accounts")
+    assert b["value_eur"] == 10000.0
+    assert b["verdict"] == "incomplete"
+    assert "2025-02-01" in b["reason"]
+    row = b["rows"][0]
+    assert row["price_date"] == "2025-02-01"
+    assert row["stale_price"] is True
+
+
+def test_a_bank_balance_within_45_days_is_current(db):
+    balance(db, bank(db), "2025-11-16", 10000.0)
+    b = block(run(db), "accounts")
+    assert b["verdict"] == "no_need"
+    assert b["rows"][0]["stale_price"] is False
+
+
+def test_an_old_bank_balance_over_the_threshold_still_files(db):
+    balance(db, bank(db), "2025-02-01", 60000.0)
+    assert block(run(db), "accounts")["verdict"] == "file"
+
+
+def test_a_price_older_than_45_days_makes_the_block_incomplete(db):
+    hold(db, broker(db), 100, on="2025-11-01")
+    b = block(run(db), "securities")
+    assert b["value_eur"] == 30000.0
+    assert b["verdict"] == "incomplete"
+    assert "2025-11-01" in b["reason"]
+
+
+def test_within_the_last_declaration_reminds_about_sold_or_closed_holdings(db):
+    hold(db, broker(db), 100)
+    db.upsert_foreign_declaration(2024, "securities", 60000.0)
+    b = block(run(db), "securities")
+    assert b["verdict"] == "no_need"
+    assert "sold or closed" in b["reason"]
+
+
+def test_the_year_due_now_is_last_year_inside_the_window_only(db):
+    assert run(db, 2026, today=date(2026, 2, 1))["due_now_year"] == 2025
+    assert run(db, 2025, today=date(2026, 3, 31))["due_now_year"] == 2025
+    assert run(db, 2026, today=date(2026, 4, 1))["due_now_year"] is None
+    assert run(db)["due_now_year"] is None

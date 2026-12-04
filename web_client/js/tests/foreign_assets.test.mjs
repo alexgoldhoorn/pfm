@@ -112,3 +112,20 @@ test("foreignAssetsCardHtml: a row without a value shows a dash, a stale price i
     assert.match(html, /No price/);
     assert.match(html, /Price of/);
 });
+
+test("foreignAssetsCardHtml: points at the year that is due now when another is shown", () => {
+    const html = w.foreignAssetsCardHtml(data({ year: 2026, provisional: true, as_of: "2026-02-01", due_now_year: 2025 }));
+    assert.match(html, /The return due now is for 2025/);
+    assert.match(html, /showForeignAssetsYear\(2025\)/);
+    const same = w.foreignAssetsCardHtml(data({ due_now_year: 2025 }));
+    assert.doesNotMatch(same, /The return due now/);
+    assert.doesNotMatch(w.foreignAssetsCardHtml(data()), /The return due now/);
+});
+
+test("foreignAssetsCardHtml: an old bank balance shows its date as a balance, not a price", () => {
+    const html = w.foreignAssetsCardHtml(data({ blocks: [blockOf({ key: "accounts", label: "Accounts", rows: [
+        { ...row, kind: "bank_account", name: "Example Bank NL", isin: null, quantity: null, stale_price: true, price_date: "2025-02-01" },
+    ] })] }));
+    assert.match(html, /Balance of/);
+    assert.doesNotMatch(html, /Price of/);
+});
