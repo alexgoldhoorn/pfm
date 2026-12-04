@@ -3622,6 +3622,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             </div>
                             <button class="btn btn-sm btn-outline-secondary" id="spRescanTransfers" title="Rescan for transfers"><i class="bi bi-arrow-repeat"></i> Rescan transfers</button>
                             <button class="btn btn-sm btn-outline-secondary" id="spRescanCategories" title="Re-apply category rules to uncategorized rows"><i class="bi bi-tags"></i> Rescan categories</button>
+                            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#spAddModal"><i class="bi bi-plus-lg me-1"></i>Add transaction</button>
                             <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#spImportModal"><i class="bi bi-upload me-1"></i>Import statement</button>
                         </div>
                     </div>
@@ -4065,6 +4066,58 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                                 <button type="button" class="btn btn-primary" id="spSaveBtn" style="display:none;">Save</button>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- One bank-account row entered by hand (spManualRow, _wireSpAddModal) -->
+                <div class="modal fade" id="spAddModal" tabindex="-1" aria-labelledby="spAddModalTitle">
+                    <div class="modal-dialog">
+                        <form class="modal-content" id="spAddForm" novalidate>
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="spAddModalTitle">Add bank transaction</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div class="row g-2">
+                                    <div class="col-12">
+                                        <label for="spAddAccount" class="form-label small mb-1">Account</label>
+                                        <select class="form-select form-select-sm" id="spAddAccount" required></select>
+                                    </div>
+                                    <div class="col-12">
+                                        <div class="btn-group btn-group-sm w-100" role="group" aria-label="Direction">
+                                            <input type="radio" class="btn-check" name="spAddDir" id="spAddDirOut" value="out" checked>
+                                            <label class="btn btn-outline-secondary" for="spAddDirOut">Money out</label>
+                                            <input type="radio" class="btn-check" name="spAddDir" id="spAddDirIn" value="in">
+                                            <label class="btn btn-outline-secondary" for="spAddDirIn">Money in</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-6">
+                                        <label for="spAddDate" class="form-label small mb-1">Date</label>
+                                        <input type="date" class="form-control form-control-sm" id="spAddDate" required>
+                                    </div>
+                                    <div class="col-6">
+                                        <label for="spAddAmount" class="form-label small mb-1">Amount</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-gt="0" class="form-control" id="spAddAmount" required>
+                                            <input type="text" class="form-control" id="spAddCurrency" maxlength="3" style="max-width:5ch" aria-label="Currency" value="EUR">
+                                        </div>
+                                    </div>
+                                    <div class="col-12">
+                                        <label for="spAddDescription" class="form-label small mb-1">Description</label>
+                                        <input type="text" class="form-control form-control-sm" id="spAddDescription" maxlength="200" placeholder="e.g. Plumber, cash payment" required>
+                                    </div>
+                                    <div class="col-12">
+                                        <label for="spAddCategory" class="form-label small mb-1">Category <span class="text-muted">(optional)</span></label>
+                                        <input type="text" class="form-control form-control-sm" id="spAddCategory" list="spCategoryList" autocomplete="off" placeholder="uncategorized">
+                                    </div>
+                                </div>
+                                <div class="small text-danger mt-2" id="spAddError" role="alert"></div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                                <button type="submit" class="btn btn-primary" id="spAddSaveBtn">Add</button>
+                            </div>
+                        </form>
                     </div>
                 </div>
 

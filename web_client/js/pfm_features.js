@@ -9861,6 +9861,7 @@ async function loadSpendingPage() {
     _wireSpOwnAccounts();
     _wireSpCategoryAddForm();
     _wireSpendingImportModal();
+    _wireSpAddModal();
     _wireSpCategoryCellEditing();
     _wireSpRecurringTab();
     _wireSpOneOff();
@@ -11953,6 +11954,99 @@ function _wireSpCategoryAddForm() {
             }
         });
     }
+}
+
+// Pure: the form values of "Add bank transaction" -> one /spending/save row,
+// or the message to show. The amount is typed positive; the direction gives
+// the sign. A blank category is "uncategorized".
+function spManualRow(f) {
+    const date = String(f.date || '').trim();
+    const dateIssue = pfmDateIssue(date, { required: true });
+    if (dateIssue) return { error: dateIssue };
+    const description = String(f.description || '').trim();
+    if (!description) return { error: 'Enter a description.' };
+    const amount = parseFloat(f.amount);
+    if (!isFinite(amount) || amount <= 0) return { error: 'Enter an amount above 0.' };
+    const currency = String(f.currency || '').trim().toUpperCase() || 'EUR';
+    if (!/^[A-Z]{3}$/.test(currency)) return { error: 'Currency is a 3-letter code, e.g. EUR.' };
+    const category = String(f.category || '').trim() || 'uncategorized';
+    return { row: { date, description, amount: f.direction === 'in' ? amount : -amount, currency, category } };
+}
+window.spManualRow = spManualRow;
+
+function _wireSpAddModal() {
+    const modal = document.getElementById('spAddModal');
+    const form = document.getElementById('spAddForm');
+    if (!modal || !form || form.dataset.wired) return;
+    form.dataset.wired = '1';
+    const el = id => document.getElementById(id);
+    let accounts = [];
+    modal.addEventListener('show.bs.modal', async () => {
+        el('spAddError').textContent = '';
+        if (!el('spAddDate').value) el('spAddDate').value = pfmLocalDate();
+        el('spAddDate').max = pfmDateBounds().max;
+        try {
+            accounts = (await window.apiClient.getPortfolios()).filter(p => p.account_type === 'bank');
+        } catch (err) {
+            el('spAddError').textContent = `Could not load the bank accounts: ${errText(err)}.`;
+            return;
+        }
+        const sel = el('spAddAccount');
+        const keep = sel.value || document.getElementById('spAccountFilter')?.value || '';
+        sel.innerHTML = accounts.length
+            ? accounts.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')
+            : '<option value="">No bank account yet: import a statement or add one on Brokers</option>';
+        if (accounts.some(p => String(p.id) === keep)) sel.value = keep;
+        sel.dispatchEvent(new Event('change'));
+    });
+    el('spAddAccount').addEventListener('change', () => {
+        const acc = accounts.find(p => String(p.id) === el('spAddAccount').value);
+        if (acc && acc.base_currency) el('spAddCurrency').value = acc.base_currency;
+    });
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const accountId = parseInt(el('spAddAccount').value, 10);
+        if (!accountId) { el('spAddError').textContent = 'Choose a bank account.'; return; }
+        const { row, error } = spManualRow({
+            date: el('spAddDate').value,
+            description: el('spAddDescription').value,
+            amount: el('spAddAmount').value,
+            currency: el('spAddCurrency').value,
+            category: el('spAddCategory').value,
+            direction: el('spAddDirIn').checked ? 'in' : 'out',
+        });
+        if (error) { el('spAddError').textContent = error; return; }
+        el('spAddError').textContent = '';
+        const btn = el('spAddSaveBtn');
+        btn.disabled = true;
+        try {
+            let result = await window.apiClient.saveSpendingTransactions(accountId, [row], 'skip');
+            if (!result.saved && result.duplicates_skipped) {
+                const again = await confirmDialog({
+                    title: 'Already there?',
+                    message: 'This account already has a row with this date, amount and description. Add it anyway?',
+                    confirmLabel: 'Add anyway',
+                });
+                if (!again) return;
+                result = await window.apiClient.saveSpendingTransactions(accountId, [row], 'add');
+            }
+            // The server files a category that does not fit money in/out
+            // under "uncategorized" rather than refusing the row.
+            const refiled = row.category !== 'uncategorized' && result.uncategorized > 0;
+            const note = refiled
+                ? `"${row.category}" does not fit money ${row.amount < 0 ? 'out' : 'in'}, so it was saved as uncategorized. Click its category in the table to change it.`
+                : null;
+            // The result dialog carries Undo: Spending rows have no delete.
+            showImportResult(result, { kind: 'spending', title: 'Transaction added', note, afterModal: modal });
+            bootstrap.Modal.getOrCreateInstance(modal).hide();
+            ['spAddDescription', 'spAddAmount', 'spAddCategory'].forEach(id => { el(id).value = ''; });
+            await _refreshSpendingData();
+        } catch (err) {
+            el('spAddError').textContent = `Could not add it: ${errText(err)}.`;
+        } finally {
+            btn.disabled = false;
+        }
+    });
 }
 
 // `ids` lets the same import-modal logic drive both the Spending page's own

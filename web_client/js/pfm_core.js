@@ -7072,6 +7072,9 @@ function showImportResult(result, opts) {
     const model = (o.kind === 'spending' ? spendingImportResultModel : importResultModel)(result);
     if (o.actions) model.actions = o.actions;
     addUndoImportAction(model, result && result.undo, o.onUndone);
+    // A single row added by hand words the dialog as that, not an import.
+    if (o.title) model.title = o.title;
+    if (o.note !== undefined) model.note = o.note;
     const open = () => showResultDialog(model);
     if (o.afterModal && o.afterModal.classList.contains('show')) {
         o.afterModal.addEventListener('hidden.bs.modal', open, { once: true });
