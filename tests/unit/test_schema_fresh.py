@@ -102,6 +102,13 @@ FRESH_SCHEMA_CASES = [
         {"snapshot_date", "portfolio_id", "value_eur", "cost_eur"},
         set(),
     ),
+    (49, "portfolios", {"custody_country"}, set()),
+    (
+        49,
+        "foreign_declarations",
+        {"year", "block", "value_eur", "filed_on", "note"},
+        set(),
+    ),
 ]
 
 

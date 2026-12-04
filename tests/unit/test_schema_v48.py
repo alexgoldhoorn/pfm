@@ -30,7 +30,7 @@ def test_migration_adds_the_column_off_and_the_empty_table(tmp_path):
         version = conn.execute("SELECT MAX(version) FROM database_version").fetchone()[
             0
         ]
-    assert version == DATABASE_VERSION == 48
+    assert version == DATABASE_VERSION
 
 
 def test_new_portfolios_default_to_included(tmp_path):

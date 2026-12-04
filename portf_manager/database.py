@@ -18,7 +18,7 @@ from pathlib import Path
 from portf_manager.services.merchant import fold_for_search, normalize_merchant
 
 # Database version for migration tracking
-DATABASE_VERSION = 48
+DATABASE_VERSION = 49
 
 # Two import paths can round one cash amount differently (a statement's cents
 # vs quantity x a rounded price); a stored transaction within this many units
@@ -325,6 +325,7 @@ class Database:
                     CHECK (account_type IN ('brokerage', 'bank')),
                 is_managed INTEGER NOT NULL DEFAULT 0,
                 exclude_from_performance INTEGER NOT NULL DEFAULT 0,
+                custody_country TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (entity_id) REFERENCES entities (id) ON DELETE SET NULL,
@@ -592,6 +593,7 @@ class Database:
         """
         )
         self._create_snapshot_parts_table(conn)
+        self._create_foreign_declarations_table(conn)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS watchlist (
@@ -1244,6 +1246,8 @@ class Database:
             self._migrate_to_v47(conn)
         if current_version < 48:
             self._migrate_to_v48(conn)
+        if current_version < 49:
+            self._migrate_to_v49(conn)
 
         self._set_database_version(conn, DATABASE_VERSION)
 
@@ -2426,6 +2430,42 @@ class Database:
             "CREATE INDEX IF NOT EXISTS idx_decisions_review "
             "ON decisions (reviewed_at, review_on)"
         )
+        conn.commit()
+
+    @staticmethod
+    def _create_foreign_declarations_table(conn: sqlite3.Connection) -> None:
+        """Create ``foreign_declarations``: what was last filed per block.
+
+        One row per (year, block) with the value declared on Modelo 720
+        (``accounts``, ``securities``) or 721 (``crypto``). The 20,000 EUR
+        re-filing rule compares a later year against it.
+        """
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS foreign_declarations (
+                year INTEGER NOT NULL,
+                block TEXT NOT NULL
+                    CHECK (block IN ('accounts', 'securities', 'crypto')),
+                value_eur REAL NOT NULL,
+                filed_on TEXT,
+                note TEXT,
+                PRIMARY KEY (year, block)
+            )
+        """
+        )
+        conn.commit()
+
+    def _migrate_to_v49(self, conn: sqlite3.Connection) -> None:
+        """Migrate from v48 to v49 — assets held abroad (Modelo 720 / 721).
+
+        Adds ``portfolios.custody_country`` (ISO 3166-1 alpha-2, NULL = not
+        set: the migration sets no portfolio, the user states where an account
+        is held) and ``foreign_declarations``. Guarded, so a rerun is harmless.
+        """
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(portfolios)")}
+        if cols and "custody_country" not in cols:
+            conn.execute("ALTER TABLE portfolios ADD COLUMN custody_country TEXT")
+        self._create_foreign_declarations_table(conn)
         conn.commit()
 
     @staticmethod
@@ -4359,6 +4399,7 @@ class Database:
         account_type: str = "brokerage",
         is_managed: bool = False,
         exclude_from_performance: bool = False,
+        custody_country: Optional[str] = None,
     ) -> int:
         """Create a new portfolio (a portfolio doubles as a broker/bank account).
 
@@ -4366,14 +4407,17 @@ class Database:
         robo-advisor): its holdings are tracked but never raise price signals.
         ``exclude_from_performance`` leaves it out of the return figures (TWR,
         IRR, risk) while it stays in net worth, holdings and tax.
+        ``custody_country`` is where the account is held (ISO 3166-1 alpha-2);
+        None means not set.
         """
         with self.get_connection() as conn:
             cursor = conn.execute(
                 """
                 INSERT INTO portfolios
                     (name, base_currency, entity_id, description, user_id,
-                     account_type, is_managed, exclude_from_performance)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                     account_type, is_managed, exclude_from_performance,
+                     custody_country)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
                 (
                     name,
@@ -4384,6 +4428,7 @@ class Database:
                     account_type,
                     1 if is_managed else 0,
                     1 if exclude_from_performance else 0,
+                    custody_country,
                 ),
             )
             conn.commit()
@@ -4493,6 +4538,7 @@ class Database:
             "is_active",
             "is_managed",
             "exclude_from_performance",
+            "custody_country",
         }
         update_fields = {k: v for k, v in kwargs.items() if k in valid_fields}
         for flag in ("is_managed", "exclude_from_performance"):
@@ -6770,6 +6816,55 @@ class Database:
                     "SELECT DISTINCT snapshot_date FROM portfolio_snapshot_parts"
                 ).fetchall()
             }
+
+    def upsert_foreign_declaration(
+        self,
+        year: int,
+        block: str,
+        value_eur: float,
+        filed_on: Optional[str] = None,
+        note: Optional[str] = None,
+    ) -> None:
+        """Record what was declared abroad for a year and block (replaces).
+
+        Raises:
+            ValueError: ``block`` is not accounts, securities or crypto.
+        """
+        if block not in ("accounts", "securities", "crypto"):
+            raise ValueError(f"unknown block: {block}")
+        with self.get_connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO foreign_declarations
+                    (year, block, value_eur, filed_on, note)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (year, block) DO UPDATE SET
+                    value_eur = excluded.value_eur,
+                    filed_on = excluded.filed_on,
+                    note = excluded.note
+                """,
+                (year, block, value_eur, filed_on, note),
+            )
+            conn.commit()
+
+    def list_foreign_declarations(self) -> List[Dict]:
+        """Every recorded foreign-assets declaration, oldest year first."""
+        with self.get_connection() as conn:
+            cursor = conn.execute(
+                "SELECT year, block, value_eur, filed_on, note "
+                "FROM foreign_declarations ORDER BY year, block"
+            )
+            return [dict(row) for row in cursor.fetchall()]
+
+    def delete_foreign_declaration(self, year: int, block: str) -> bool:
+        """Remove one recorded declaration; False when there was none."""
+        with self.get_connection() as conn:
+            cursor = conn.execute(
+                "DELETE FROM foreign_declarations WHERE year = ? AND block = ?",
+                (year, block),
+            )
+            conn.commit()
+            return cursor.rowcount > 0
 
     def get_performance_excluded_portfolios(self) -> List[Dict]:
         """Portfolios marked "leave out of performance": ``[{id, name}]``.

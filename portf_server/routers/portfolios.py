@@ -4,11 +4,12 @@ Portfolios Router for Portfolio Management API
 Handles portfolio management and analysis.
 """
 
+import re
 import time
 from datetime import date, timedelta
 from typing import Literal, Optional
 from fastapi import APIRouter, HTTPException, status, Depends, Request, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 import logging
 
 from portf_manager import market
@@ -105,6 +106,24 @@ def _get_fx_rate_on(database: Database, currency: str, on_date) -> float:
     return fx_convert.fx_on(database, currency, on_date, current_rate=_get_fx_rate)
 
 
+def _clean_country(value: Optional[str]) -> Optional[str]:
+    """Normalise a custody country to ISO 3166-1 alpha-2; empty means not set."""
+    if value is None:
+        return None
+    code = value.strip().upper()
+    if not code:
+        return None
+    if not re.fullmatch(r"[A-Z]{2}", code):
+        raise ValueError("custody_country must be a two-letter country code")
+    return code
+
+
+_CUSTODY_DESCRIPTION = (
+    "Where the account is held, ISO 3166-1 alpha-2 (e.g. ES, DE). Drives the "
+    "assets-abroad check (Modelo 720 / 721); null means not set"
+)
+
+
 class PortfolioCreate(BaseModel):
     """Schema for creating a portfolio."""
 
@@ -131,6 +150,9 @@ class PortfolioCreate(BaseModel):
             "e.g. employer shares; stays in net worth, holdings and tax"
         ),
     )
+    custody_country: Optional[str] = Field(None, description=_CUSTODY_DESCRIPTION)
+
+    _country = field_validator("custody_country")(_clean_country)
 
 
 class PortfolioUpdate(BaseModel):
@@ -142,6 +164,9 @@ class PortfolioUpdate(BaseModel):
     website: Optional[str] = None
     is_managed: Optional[bool] = None
     exclude_from_performance: Optional[bool] = None
+    custody_country: Optional[str] = Field(None, description=_CUSTODY_DESCRIPTION)
+
+    _country = field_validator("custody_country")(_clean_country)
 
 
 async def _get_api_key_auth(
@@ -157,22 +182,27 @@ async def _get_api_key_auth(
 KNOWN_BROKERS: dict[str, dict[str, str]] = {
     "myinvestor": {
         "website": "https://myinvestor.es",
+        "country": "ES",
         "description": "Spanish online bank and low-cost broker.",
     },
     "indexa capital": {
         "website": "https://indexacapital.com",
+        "country": "ES",
         "description": "Spanish automated index-fund manager (robo-advisor).",
     },
     "degiro": {
         "website": "https://www.degiro.com",
+        "country": "NL",
         "description": "European low-cost online broker.",
     },
     "trade republic": {
         "website": "https://traderepublic.com",
+        "country": "DE",
         "description": "European mobile-first broker and savings app.",
     },
     "coinbase": {
         "website": "https://www.coinbase.com",
+        "country": "IE",
         "description": "Cryptocurrency exchange and brokerage.",
     },
     "binance": {
@@ -181,30 +211,37 @@ KNOWN_BROKERS: dict[str, dict[str, str]] = {
     },
     "mintos": {
         "website": "https://www.mintos.com",
+        "country": "LV",
         "description": "Peer-to-peer lending marketplace (tracked as a generic holding).",
     },
     "bondora": {
         "website": "https://www.bondora.com",
+        "country": "EE",
         "description": "Peer-to-peer lending platform (tracked as a generic holding).",
     },
     "interactive brokers": {
         "website": "https://www.interactivebrokers.com",
+        "country": "IE",
         "description": "Global online broker with broad market access.",
     },
     "ibkr": {
         "website": "https://www.interactivebrokers.com",
+        "country": "IE",
         "description": "Global online broker with broad market access.",
     },
     "etoro": {
         "website": "https://www.etoro.com",
+        "country": "CY",
         "description": "Multi-asset social-investing broker.",
     },
     "revolut": {
         "website": "https://www.revolut.com",
+        "country": "LT",
         "description": "Fintech app with investing and trading features.",
     },
     "xtb": {
         "website": "https://www.xtb.com",
+        "country": "PL",
         "description": "European online broker (stocks, ETFs, CFDs).",
     },
 }
@@ -212,6 +249,11 @@ KNOWN_BROKERS: dict[str, dict[str, str]] = {
 
 def _broker_defaults(name: str) -> dict:
     return KNOWN_BROKERS.get((name or "").strip().lower(), {})
+
+
+def suggested_country(name: str) -> Optional[str]:
+    """Where a well-known broker holds its accounts; a suggestion, never stored."""
+    return _broker_defaults(name).get("country")
 
 
 @router.get("/")
@@ -247,6 +289,8 @@ async def list_portfolios(
                 "account_type": p.get("account_type", "brokerage"),
                 "is_managed": bool(p.get("is_managed")),
                 "exclude_from_performance": bool(p.get("exclude_from_performance")),
+                "custody_country": p.get("custody_country"),
+                "custody_country_suggested": defaults.get("country"),
                 "first_transaction_date": r.get("first_transaction_date"),
                 "last_transaction_date": r.get("last_transaction_date"),
                 "first_booking_date": r.get("first_booking_date"),
@@ -508,6 +552,7 @@ async def create_portfolio(
             account_type=portfolio.account_type,
             is_managed=portfolio.is_managed,
             exclude_from_performance=portfolio.exclude_from_performance,
+            custody_country=portfolio.custody_country,
         )
         return {
             "id": portfolio_id,
@@ -518,6 +563,7 @@ async def create_portfolio(
             "account_type": portfolio.account_type,
             "is_managed": portfolio.is_managed,
             "exclude_from_performance": portfolio.exclude_from_performance,
+            "custody_country": portfolio.custody_country,
         }
     except Exception as e:
         raise HTTPException(
@@ -536,6 +582,9 @@ async def update_portfolio(
 ) -> dict:
     """Update a portfolio."""
     fields = {k: v for k, v in update.model_dump().items() if v is not None}
+    # An explicit null clears the country; every other field ignores null.
+    if "custody_country" in update.model_fields_set:
+        fields["custody_country"] = update.custody_country
     if not fields:
         raise HTTPException(status_code=400, detail="No fields to update")
     ok = database.update_portfolio(portfolio_id, **fields)
