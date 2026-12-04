@@ -456,8 +456,8 @@ class TestPushTransactions:
         assert counts["dividends"] == 0
         assert counts["bookings"] == 0
 
-    def test_crypto_exchange_is_empty_in_push(self):
-        """Crypto assets must export with empty exchange."""
+    def test_crypto_exchange_is_crypto_in_push(self):
+        """Crypto assets export on PDT's "Crypto" exchange."""
         sync = _make_sync()
         written = {}
         sync._write_sheet = lambda name, rows: written.update({name: rows})
@@ -491,7 +491,7 @@ class TestPushTransactions:
         )
         sync.push(adapter)
         data_row = written["Transactions"][3]
-        assert _fmt(data_row[4]) == ""  # exchange column must be empty for crypto
+        assert _fmt(data_row[4]) == "Crypto"
 
     def test_transaction_row_values(self):
         sync = _make_sync()

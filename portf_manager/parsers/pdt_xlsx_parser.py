@@ -613,8 +613,8 @@ def _pdt_exchange(
 ) -> str:
     """Return the PDT-canonical exchange value for a given asset type.
 
-    Crypto and commodity assets must have an empty exchange field per PDT spec.
-    Bonds get the literal "Bonds" the same way. Mutual funds must have the literal exchange value "Funds" — PDT's Google
+    Crypto assets get the literal exchange "Crypto"; commodity assets an empty
+    one. Bonds get the literal "Bonds" the same way. Mutual funds must have the literal exchange value "Funds" — PDT's Google
     Sheets import docs (help.portfoliodividendtracker.com/article/126) say
     "wanneer de transactie gaat om een fund type, selecteer dan de beurs
     'Funds'" (for a fund-type transaction, select the exchange "Funds").
@@ -624,7 +624,12 @@ def _pdt_exchange(
     stock/ETF/index with an ISIN symbol, infer a reasonable default from the
     ISIN country prefix to avoid PDT validation errors.
     """
-    if asset_type.lower() in ("crypto", "commodity"):
+    # Coins go on PDT's "Crypto" exchange (in its Exchanges tab). Exported
+    # empty, every coin except BTC (exported as a stock on "Crypto") landed in
+    # the import review as an unmatched suggestion (2026-12-04).
+    if asset_type.lower() == "crypto":
+        return "Crypto"
+    if asset_type.lower() == "commodity":
         return ""
     if asset_type.lower() == "mutual_fund":
         return "Funds"

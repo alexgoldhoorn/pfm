@@ -954,8 +954,8 @@ class TestPDTXLSXExporter:
         finally:
             os.unlink(tmp_path)
 
-    def test_crypto_asset_exports_empty_exchange(self):
-        """Crypto assets must have empty exchange per PDT spec."""
+    def test_crypto_asset_exports_crypto_exchange(self):
+        """Crypto assets export on PDT's "Crypto" exchange."""
         adapter = _make_db_adapter(
             transactions=[
                 {
@@ -990,7 +990,7 @@ class TestPDTXLSXExporter:
             export_pdt_xlsx(adapter, tmp_path)
             result = parse_pdt_xlsx(tmp_path)
             assert len(result.transactions) == 1
-            assert result.transactions[0].exchange == ""
+            assert result.transactions[0].exchange == "Crypto"
             assert result.transactions[0].pdt_type == "Crypto"
         finally:
             os.unlink(tmp_path)
@@ -1158,8 +1158,10 @@ class TestPDTXLSXExporter:
 
 
 class TestPdtExchange:
-    def test_crypto_returns_empty(self):
-        assert _pdt_exchange("Crypto", "crypto") == ""
+    def test_crypto_returns_crypto_exchange(self):
+        assert _pdt_exchange("Crypto", "crypto") == "Crypto"
+        assert _pdt_exchange(None, "crypto") == "Crypto"
+        assert _pdt_exchange("Coinbase", "crypto") == "Crypto"
 
     def test_commodity_returns_empty(self):
         assert _pdt_exchange("Some Exchange", "commodity") == ""
