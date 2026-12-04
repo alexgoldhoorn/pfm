@@ -5598,6 +5598,25 @@ class Database:
             row = cursor.fetchone()
             return dict(row) if row else None
 
+    def get_bank_balance_series(self, portfolio_id: int, end_date: str) -> List[Dict]:
+        """Statement rows of an account up to ``end_date``, oldest first.
+
+        Every ``spending_transactions`` row dated on or before ``end_date``
+        with its ``date``, ``balance`` (None when the statement had none) and
+        ``currency``, in statement order (date, then id), so the last
+        balance-bearing row of a day is that day's closing balance.
+        """
+        with self.get_connection() as conn:
+            cursor = conn.execute(
+                """
+                SELECT date, balance, currency FROM spending_transactions
+                WHERE portfolio_id = ? AND date <= ?
+                ORDER BY date, id
+                """,
+                (portfolio_id, end_date),
+            )
+            return [dict(row) for row in cursor.fetchall()]
+
     def get_latest_bank_balance_before(
         self, portfolio_id: int, before_date: str
     ) -> Optional[Dict]:

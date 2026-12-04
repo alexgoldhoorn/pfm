@@ -3,10 +3,10 @@
 from typing import Any, Callable, Optional
 
 
-def cash_by_portfolio(
+def cash_events(
     db: Any, fx_on: Callable[[str, Any], float], transactions: Optional[list] = None
-) -> dict[int, dict]:
-    """Compute the EUR cash balance and last activity date per portfolio.
+) -> list[tuple[Any, Optional[str], float]]:
+    """Every movement of broker cash as ``(portfolio_id, day, signed_eur)``.
 
     Each amount is in the transaction's own currency (falling back to the
     asset's). Deposits, sells, dividends and interest add cash (dividends and interest
@@ -24,8 +24,8 @@ def cash_by_portfolio(
         transactions: Optional pre-loaded transactions, to avoid a second read.
 
     Returns:
-        ``{portfolio_id: {"cash_eur": float, "as_of": "YYYY-MM-DD"}}``. A
-        portfolio with no transactions and no bookings is absent.
+        One tuple per movement, transactions first, then bookings; ``day`` is
+        ``YYYY-MM-DD`` or None for an undated row.
     """
     if transactions is None:
         transactions = db.get_all_transactions()
@@ -39,14 +39,10 @@ def cash_by_portfolio(
             assets[aid] = (cur, bool(a) and a.get("asset_type") == "cash")
         return assets[aid]
 
-    result: dict[int, dict] = {}
+    events: list[tuple[Any, Optional[str], float]] = []
 
     def add(pid, amount: float, on_date) -> None:
-        entry = result.setdefault(pid, {"cash_eur": 0.0, "as_of": None})
-        entry["cash_eur"] += amount
-        day = str(on_date)[:10] if on_date else None
-        if day and (entry["as_of"] is None or day > entry["as_of"]):
-            entry["as_of"] = day
+        events.append((pid, str(on_date)[:10] if on_date else None, amount))
 
     for tx in transactions:
         asset_currency, is_cash = asset_info(tx["asset_id"])
@@ -75,4 +71,29 @@ def cash_by_portfolio(
             amt if bk.get("action") == "Deposit" else -amt,
             bk.get("date"),
         )
+    return events
+
+
+def cash_by_portfolio(
+    db: Any, fx_on: Callable[[str, Any], float], transactions: Optional[list] = None
+) -> dict[int, dict]:
+    """Compute the EUR cash balance and last activity date per portfolio.
+
+    The sum of :func:`cash_events` per portfolio (see there for what counts).
+
+    Args:
+        db: Database instance.
+        fx_on: ``fx_on(currency, on_date)`` returning the EUR rate on that date.
+        transactions: Optional pre-loaded transactions, to avoid a second read.
+
+    Returns:
+        ``{portfolio_id: {"cash_eur": float, "as_of": "YYYY-MM-DD"}}``. A
+        portfolio with no transactions and no bookings is absent.
+    """
+    result: dict[int, dict] = {}
+    for pid, day, amount in cash_events(db, fx_on, transactions):
+        entry = result.setdefault(pid, {"cash_eur": 0.0, "as_of": None})
+        entry["cash_eur"] += amount
+        if day and (entry["as_of"] is None or day > entry["as_of"]):
+            entry["as_of"] = day
     return result
