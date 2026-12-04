@@ -119,6 +119,7 @@ Never print to stdout from a tool: stdout is the protocol channel.
 | `return_attribution` | What drove the return: gain per holding, type and broker |
 | `position_caps` | Position, sector and asset-type caps vs current weights: headroom in € and pp, ok/near/breached, plus the implicit single-stock cap |
 | `stress_test` | Shock the held portfolio through the fund look-through (presets: equity_bear, ai_bubble, semis_crash, usd_down, rates_up, crypto_winter, stagflation): loss, top losers, net worth before/after, retirement verdict after |
+| `foreign_assets_check` | Assets held outside Spain per block (accounts, securities and funds, crypto): 31 December value, Q4 average of accounts, whether Modelo 720 / 721 is due, and what is held where |
 | `year_end_tax` | Year-end IRPF planner: realised gains and income, harvestable losses with the tax each would save, 2-month-rule blocks, loss carry-forward from prior years, days to 31 December |
 | `decisions` | The decision journal with the price move since each call |
 | `research_scorecard` | How good past research targets were, per report and in total |

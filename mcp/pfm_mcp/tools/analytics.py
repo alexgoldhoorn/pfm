@@ -736,6 +736,96 @@ def stress_test(scenario: str = "equity_bear") -> str:
     return "\n".join(lines)
 
 
+_FOREIGN_VERDICTS = {
+    "file": "FILE",
+    "refile": "FILE AGAIN",
+    "no_need": "NO NEED",
+    "incomplete": "INCOMPLETE",
+}
+
+
+@tool
+def foreign_assets_check(year: Optional[int] = None) -> str:
+    """
+    Assets held outside Spain and whether the informative returns are due:
+    Modelo 720 (accounts; securities and funds) and Modelo 721 (crypto). Per
+    block: the 31 December value, the Q4 average of accounts, the verdict
+    (file above 50,000 EUR, file again after growing more than 20,000 EUR over
+    the last declaration, no need, or incomplete) and what is held where. Uses
+    the custody country set on each broker or account. Not tax advice.
+
+    Args:
+        year: The year declared, default the current one (position so far).
+    """
+    try:
+        data = client._get(
+            "/api/v1/analytics/foreign-assets", {"year": year} if year else None
+        )
+    except Exception as e:
+        return f"Error fetching assets abroad: {e}"
+
+    dl = data.get("deadline") or {}
+    so_far = ", position so far" if data.get("provisional") else ""
+    lines = [
+        f"ASSETS ABROAD {data.get('year', year or '?')} "
+        f"(as of {data.get('as_of', '?')}{so_far}; file by {dl.get('to', '?')}, "
+        f"{dl.get('days_left', '?')} days left):"
+    ]
+    for b in data.get("blocks") or []:
+        verdict = (
+            "FILED"
+            if b.get("declared")
+            else _FOREIGN_VERDICTS.get(b.get("verdict"), str(b.get("verdict")).upper())
+        )
+        lines.append(
+            f"  {b.get('label', '?')} (Modelo {b.get('form', '?')}): {verdict}"
+        )
+        figures = f"    Value {_fmt_currency(b.get('value_eur', 0))}"
+        if b.get("q4_average_eur") is not None:
+            figures += f", Q4 average {_fmt_currency(b['q4_average_eur'])}"
+        last = b.get("last_declared")
+        if last:
+            figures += (
+                f", last declared {_fmt_currency(last.get('value_eur', 0))} "
+                f"for {last.get('year', '?')}"
+            )
+        lines.append(figures)
+        if b.get("reason"):
+            lines.append(f"    {b['reason']}")
+        for r in b.get("rows") or []:
+            value = (
+                _fmt_currency(r["value_eur"])
+                if r.get("value_eur") is not None
+                else "no value"
+            )
+            what = "" if r.get("kind") == "bank_account" else f": {r.get('name', '?')}"
+            lines.append(
+                f"      {r.get('custodian', '?')} [{r.get('country', '?')}]{what}  {value}"
+            )
+    unclassified = data.get("unclassified") or []
+    if unclassified:
+        names = ", ".join(
+            u.get("name", "?")
+            + (
+                f" (probably {u['suggested_country']})"
+                if u.get("suggested_country")
+                else ""
+            )
+            for u in unclassified
+        )
+        lines.append(f"  Country not set: {names}")
+    not_covered = data.get("not_covered") or []
+    if not_covered:
+        lines.append(
+            "  Not covered: " + ", ".join(n.get("name", "?") for n in not_covered)
+        )
+    for w in data.get("warnings") or []:
+        lines.append(f"  Note: {w}")
+    if data.get("note"):
+        lines.append(f"  {data['note']}")
+    return "\n".join(lines)
+
+
 @tool
 def year_end_tax(year: Optional[int] = None) -> str:
     """
