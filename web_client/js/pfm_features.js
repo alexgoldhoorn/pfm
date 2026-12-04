@@ -2684,6 +2684,55 @@ window.chatFollowupsHtml = chatFollowupsHtml;
 window.chatReportDefaultTitle = chatReportDefaultTitle;
 
 // A file name for an exported thread: the name, slugified, plus the date.
+// ── Chat: an answer whose connection dropped ─────────────────────────────────
+// A chat turn is one request that stays silent until the answer is ready,
+// which can take minutes; a phone (or a proxy) may drop it first. The server
+// still finishes and saves the turn, so the page waits for the saved answer.
+const CHAT_RECOVER_EVERY_MS = 5000;
+const CHAT_RECOVER_MAX_MS = 5 * 60 * 1000;
+
+// True when the request was lost on the way (dropped connection, timeout,
+// a proxy that stopped waiting), not answered with an error. Pure.
+function chatIsConnectionLoss(err) {
+    if (!err) return false;
+    const status = Number(err.status) || 0;
+    if (status) return status === 504 || status === 408;
+    const t = errText(err);
+    return t === 'no connection to the server' || t === 'the server took too long to answer';
+}
+window.chatIsConnectionLoss = chatIsConnectionLoss;
+
+// The assistant turn the server saved for the question sent when the thread
+// held `before` messages; null while it is still working. Pure.
+function chatSavedAnswer(reply, before) {
+    const list = Array.isArray(reply) ? reply : ((reply && reply.messages) || []);
+    const mine = list.slice(Math.max(0, Number(before) || 0));
+    const last = mine[mine.length - 1];
+    return mine.length >= 2 && last && last.role === 'assistant' ? last : null;
+}
+window.chatSavedAnswer = chatSavedAnswer;
+
+// Ask for the thread's messages until the answer is there. Resolves with the
+// saved assistant message, or null when the time is up or the thread is no
+// longer wanted. A failed check (still offline) is just another miss.
+async function chatAwaitSavedAnswer(fetchMessages, before, opts) {
+    const o = opts || {};
+    const everyMs = o.everyMs || CHAT_RECOVER_EVERY_MS;
+    const maxMs = o.maxMs || CHAT_RECOVER_MAX_MS;
+    const sleep = o.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms)));
+    const stillWanted = o.stillWanted || (() => true);
+    for (let waited = 0; waited <= maxMs; waited += everyMs) {
+        if (!stillWanted()) return null;
+        try {
+            const found = chatSavedAnswer(await fetchMessages(), before);
+            if (found) return found;
+        } catch (e) { /* still no connection: try again */ }
+        if (waited + everyMs <= maxMs) await sleep(everyMs);
+    }
+    return null;
+}
+window.chatAwaitSavedAnswer = chatAwaitSavedAnswer;
+
 function chatExportFilename(name, ext) {
     const slug = String(name || 'chat').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'chat';
     return `${slug}-${new Date().toISOString().slice(0, 10)}.${ext}`;
@@ -3260,24 +3309,49 @@ function setupChatPage() {
     // One turn: show the question, the typing dots, then the answer with its
     // model and tools (or the error in its own bubble).
     async function sendMessage(text) {
+        // What the thread held before this turn, to find its saved answer.
+        const before = currentMessages.length;
+        const sentIn = sessionId;
         appendMessage('user', text, new Date().toISOString());
         setBusy(true);
         showTyping();
+        const turnDone = () => {
+            const s = sessions.find(x => x.id === sentIn);
+            if (s) {
+                s.message_count = (s.message_count || 0) + 2;
+                s.last_message_at = new Date().toISOString();
+            }
+        };
         try {
             const data = await window.apiClient.sendChat(text, sessionId, selectedTier(), webSearchOn());
             hideTyping();
             appendMessage('assistant', data.answer || '(no response)', new Date().toISOString(),
                 { model: data.model, tier: data.tier, tools_used: data.tools_used, sources: data.sources, followups: data.followups });
-            const s = sessions.find(x => x.id === sessionId);
-            if (s) {
-                s.message_count = (s.message_count || 0) + 2;
-                s.last_message_at = new Date().toISOString();
-            }
+            turnDone();
             applySessionName(data.session_name);
             renderSessionsList();
         } catch (err) {
+            // The connection dropped while the server was still working (a
+            // long answer on a phone): the turn is saved when it finishes,
+            // so keep the typing dots and wait for it.
+            let saved = null;
+            if (sentIn && chatIsConnectionLoss(err)) {
+                saved = await chatAwaitSavedAnswer(
+                    () => window.apiClient.getChatSessionMessages(sentIn), before,
+                    { stillWanted: () => sessionId === sentIn });
+            }
+            // The user opened another thread meanwhile: that thread loads the
+            // saved turn itself when it is opened again.
+            if (sessionId !== sentIn) return;
             hideTyping();
-            appendMessage('assistant', errSentence(err), new Date().toISOString(), { error: true });
+            if (saved) {
+                appendMessage('assistant', saved.content || '(no response)', saved.ts || new Date().toISOString(),
+                    { model: saved.model, tier: saved.tier, tools_used: saved.tools_used, sources: saved.sources, followups: saved.followups });
+                turnDone();
+                renderSessionsList();
+            } else {
+                appendMessage('assistant', errSentence(err), new Date().toISOString(), { error: true });
+            }
         } finally {
             setBusy(false);
             inputEl.focus();
