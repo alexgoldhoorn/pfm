@@ -50,6 +50,7 @@ remote_gateway/server.py".
   and a `Left-out part:` line (gain since its first holding, IRR, value) when
   the API returns `excluded_portfolios` / `excluded_summary` (2026-11-30);
   `list_portfolios` tags such a portfolio `[left out of performance returns]`.
+- `foreign_assets_check(year)` (2026-12-04) reads `/analytics/foreign-assets`: per block the value, the Q4 average, the verdict (a block with `declared` reads FILED) and one line per holding or account with its custodian and country. `list_portfolios` adds `[held in XX]` or `[custody country not set]` when the API returns `custody_country`. Not on the gateway until it is registered in the three places above.
 - `performance`, `networth` and `portfolio_holdings` end with `  Note: <fx_note>`
   when the response has `fx_stale` (a live FX rate could not be refreshed and the
   last good one was used; `client._fx_note_line`). Nothing else changed shape.

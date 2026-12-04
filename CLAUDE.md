@@ -29,7 +29,7 @@ Portfolio Manager: a Python CLI + FastAPI server + web client for tracking stock
 - `docs/features/` — per-feature reference. `docs/claude-reference/` — detail moved out of this file. `docs/superpowers/` — specs and plans. `docs/api-specification/` is the original 2025 design spec (JWT, React SPA — never built), kept for history; only `portfolio-management-api.md` there is maintained.
 
 ## Key Patterns
-- **Database:** SQLite by default (`portfolio.db`), PostgreSQL via `DATABASE_URL`; `database_factory.get_database_adapter(url)` raises on an unknown scheme (no silent fallback). **Current schema version: 48**; migrations run on startup. Before adding a migration or touching the schema, read `docs/claude-reference/database-and-migrations.md` (per-version history).
+- **Database:** SQLite by default (`portfolio.db`), PostgreSQL via `DATABASE_URL`; `database_factory.get_database_adapter(url)` raises on an unknown scheme (no silent fallback). **Current schema version: 49**; migrations run on startup. Before adding a migration or touching the schema, read `docs/claude-reference/database-and-migrations.md` (per-version history).
 - **Transaction SELECTs** use an explicit column list with `COALESCE(t.currency, a.currency) AS currency`, never `t.*` (`sqlite3.Row` takes the first of two same-named columns). `_TX_COLS` queries are f-strings — the `f` is load-bearing; never run F541-fixers on triple-quoted strings in `database.py` (`uv run python scripts/fix_f541.py` is the safe one).
 - **New `asset_type` value:** add to BOTH Pydantic (`portf_server/schemas/assets.py`) AND the `models.py` enum, or `/assets` 500s. **New `transaction_type`:** `models.py TransactionType` + SQLAlchemy CHECK + `transactions` table rebuild.
 - **Transactions:** `create_transaction()` needs `portfolio_id` and `asset_id` (`get_asset_by_symbol` / `create_asset`), and always `currency=`. Use `db.get_or_create_portfolio(name, base_currency="EUR")`.
@@ -77,7 +77,7 @@ Full rules (Bootstrap `d-flex` hiding, colours, help text, dashboard blocks, PWA
 ## Testing
 - Unit: `uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e` (~2.9k tests, ~4 min; add `-n auto` for ~2 min on 4 cores). JS: `make test-js`. Integration + e2e: `uv run pytest tests/integration tests/e2e` (~30 s, needs Chromium).
 - Tests can't reach the network (autouse guard); mock at the seam. Write files under `tmp_path`. Assert the exact outcome, never "any of 200/403/500".
-- DB version bump: update every `== 48` assertion in `tests/test_database.py` and check `tests/unit/test_schema_v*.py`.
+- DB version bump: update every `== 49` assertion in `tests/test_database.py` and check `tests/unit/test_schema_v*.py`.
 - More (seams to mock, live-network marker, pytest.ini traps, Node version for JS tests): `docs/TESTING.md`, section "Rules summary".
 
 ## Documentation (Default Behaviour)

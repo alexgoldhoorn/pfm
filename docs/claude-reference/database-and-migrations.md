@@ -4,7 +4,7 @@
 
 SQLite by default (`portfolio.db`), PostgreSQL via `DATABASE_URL` env var. Use `portf_manager/database.py` for SQLite, `database_factory.py` for auto-detection.
 
-**Current schema version: 48.** Migrations run automatically on startup.
+**Current schema version: 49.** Migrations run automatically on startup.
 
 **Connections (SQLite).** `get_connection()` opens a connection per call.
 `PRAGMA journal_mode = WAL` is persistent in the file, so `_open_connection()`
@@ -60,6 +60,7 @@ Migration history (condensed — see `_migrate_to_vN` for full schema detail):
 - v46: `planned_items` (date, description, amount [signed], currency, kind [`spending`|`savings`|`income`], portfolio_id, done, notes) — hand-entered future one-offs placed once in the cash-flow forecast; never part of an average. See `docs/features/cashflow-forecast.md`.
 - v47: `networth_snapshots` (snapshot_date PK, net_worth_eur, investments/cash/property/other_assets/liabilities_eur, detail, warnings JSON) — one stored balance sheet a day, no backfill; `recurring_resolutions` (portfolio_id, merchant UNIQUE, status `cancelled`|`paid_elsewhere`, since, note); `month_closes` (month PK, closed_at, figures, checklist, report_id, notes). See `docs/features/networth-portfolios.md`, `spending.md`.
 - v48: `portfolios.exclude_from_performance` (INTEGER NOT NULL DEFAULT 0; the migration sets no portfolio) and `portfolio_snapshot_parts` (snapshot_date, portfolio_id, value_eur, cost_eur; PK (snapshot_date, portfolio_id); no FK, portfolios are soft-deleted) — each portfolio's share of a daily snapshot, written next to `portfolio_snapshots` by `POST /snapshot` and the backfill, so performance can subtract the left-out portfolios without a rebuild. Not backfilled by the migration: the first backfill fills it (`_heal_history` starts one while `app_settings.snapshot_parts_ready` is unset). See `docs/features/analytics.md`, "Leave a portfolio out of performance".
+- v49: `portfolios.custody_country` (TEXT, nullable, ISO 3166-1 alpha-2; the migration sets no portfolio) and `foreign_declarations` (year, block [`accounts`|`securities`|`crypto`], value_eur, filed_on, note; PK (year, block)) — what was last filed on Modelo 720 / 721, the baseline of the 20,000 EUR re-filing rule. See `docs/features/analytics.md`, "Assets abroad".
 
 ⚠️ **New tables must appear in BOTH `_create_all_tables` (fresh DBs) AND `_migrate_to_vN` (existing DBs)** — migration-only adds break fresh installs/tests with "no such table".
 ⚠️ **CHECK constraint rebuilds** require `PRAGMA legacy_alter_table=ON` around the `RENAME` — see `_migrate_to_v13`.

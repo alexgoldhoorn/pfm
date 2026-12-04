@@ -47,6 +47,8 @@
 
 ### Month close (2026-11-18)
 
+`check_foreign_assets` (in `_CHECKS`, `services/foreign_assets.py`) raises one item from 1 January to 31 March, `tax:foreign-assets:<year>` (category `tax`, `link_page` `analytics`): `high` when Modelo 720 or 721 is due for last year and not yet recorded as filed, `medium` when the check is incomplete (an account without a country, a holding without a price). See `analytics.md`, "Assets abroad".
+
 `check_month_close_ready` (in `_CHECKS`, `services/month_close.py`) raises one low item, `spending:month-close:<YYYY-MM>` ("October is ready to close", category `spending`, `link_page` `budget`), only for the last complete calendar month, only from the 5th of the following month, only while that month's imports step is `ok` (every bank account reaches its last day and rows exist) and the month is not closed. Older months never raise one. Closing the month, or reopening it and the imports no longer reaching, removes it. It carries the `spending` priority weight like the other spending items. See `spending.md` -> Month close.
 
 ### Triage: groups, priority, top 5 (2026-11-18, `services/action_item_groups.py`)
