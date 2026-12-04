@@ -528,7 +528,8 @@ class PDTSheetsSync:
         )
 
         return {
-            "warnings": self._broker_warnings(tx_rows, div_rows, book_rows),
+            "warnings": self._broker_warnings(tx_rows, div_rows, book_rows)
+            + self._exchange_warnings(tx_rows, div_rows),
             "transactions": len(tx_rows) - _N_HEADERS,
             "dividends": len(div_rows) - _N_HEADERS,
             "bookings": len(book_rows) - _N_HEADERS,
@@ -546,6 +547,34 @@ class PDTSheetsSync:
             if p:
                 return to_pdt(p.get("name", ""), self._broker_map)
         return ""
+
+    def _exchange_warnings(self, *sheets: list) -> List[str]:
+        """Warn about exported exchange names missing from the Exchanges tab.
+
+        PDT rejects such a row with "Geselecteerde Exchange is ongeldig". The
+        check is advisory: when the tab can't be read or is still loading it
+        returns nothing, since the broker check already reports that state.
+        """
+        used: dict = {}
+        for rows in sheets:
+            for row in rows[_N_HEADERS:]:
+                if row and len(row) > 4 and row[4]:
+                    used.setdefault(row[4], row[1])
+        if not used:
+            return []
+        try:
+            valid = {r[0] for r in self._read_sheet("Exchanges") if r and r[0]}
+        except Exception:
+            return []
+        if len(valid) < _MIN_BROKERS_LOADED:
+            return []
+        return [
+            f"Exchange '{ex}' (e.g. {name}) is not in PDT's exchange list; its "
+            f"rows will fail the PDT import. Set the asset's exchange to a name "
+            f"from the Exchanges tab."
+            for ex, name in sorted(used.items())
+            if ex not in valid
+        ]
 
     def _broker_warnings(self, *sheets: list) -> List[str]:
         """Warn about exported broker names missing from the Brokers tab."""

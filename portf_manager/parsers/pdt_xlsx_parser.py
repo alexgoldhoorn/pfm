@@ -600,9 +600,40 @@ _ISIN_EXCHANGE_FALLBACK: dict = {
     "US": "Nasdaq",
     "DE": "XETRA Exchange",
     "GB": "London Stock Exchange",
-    "FR": "Euronext",
-    "NL": "Euronext",
-    "BE": "Euronext",
+    "FR": "Euronext Paris",
+    "NL": "Euronext Amsterdam",
+    "BE": "Euronext Brussels",
+}
+
+# Exchange names pfm stores that PDT's import rejects ("Geselecteerde Exchange
+# is ongeldig"), mapped to the name in PDT's Exchanges tab. Keys are lower case.
+_PDT_EXCHANGE_ALIASES: dict = {
+    "milan": "Borsa Italiana",
+    "mil": "Borsa Italiana",
+    "borsa italiana milan": "Borsa Italiana",
+    "xetra": "XETRA Exchange",
+    "xetr": "XETRA Exchange",
+    "ger": "XETRA Exchange",
+    "frankfurt": "Frankfurt Exchange",
+    "fra": "Frankfurt Exchange",
+    "amsterdam": "Euronext Amsterdam",
+    "ams": "Euronext Amsterdam",
+    "paris": "Euronext Paris",
+    "epa": "Euronext Paris",
+    "brussels": "Euronext Brussels",
+    "lisbon": "Euronext Lisbon",
+    "dublin": "Euronext Dublin",
+    "london": "London Stock Exchange",
+    "lse": "London Stock Exchange",
+    "madrid": "Bolsa de Madrid",
+    "bme": "Bolsa de Madrid",
+    "nyse": "New York Stock Exchange",
+    "nasdaq": "Nasdaq",
+    "nms": "Nasdaq",
+    "copenhagen": "Copenhagen Exchange",
+    "stockholm": "Stockholm Exchange",
+    "swiss": "SIX Swiss Exchange",
+    "six": "SIX Swiss Exchange",
 }
 
 
@@ -638,7 +669,7 @@ def _pdt_exchange(
     if asset_type.lower() == "bond":
         return "Bonds"
     if exchange:
-        return exchange
+        return _PDT_EXCHANGE_ALIASES.get(exchange.strip().lower(), exchange)
     # Try to infer from ISIN country prefix (first 2 chars)
     if symbol and len(symbol) == 12 and symbol[:2].isalpha():
         prefix = symbol[:2].upper()

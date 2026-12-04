@@ -716,6 +716,17 @@ class TestBrokerMapping:
         assert len(counts["warnings"]) == 1
         assert "hasn't loaded yet" in counts["warnings"][0]
 
+    def test_push_warns_about_exchange_pdt_does_not_list(self):
+        sync, _ = self._sync()
+        exchanges = [[f"Exchange {i}"] for i in range(30)]
+        brokers = [["Example Broker"], *([f"Broker {i}"] for i in range(30))]
+        sync._read_sheet = MagicMock(
+            side_effect=lambda name: (brokers if name == "Brokers" else exchanges)
+        )
+        counts = sync.push(_push_adapter('{"Example Plan Bank": "Example Broker"}'))
+        assert len(counts["warnings"]) == 1
+        assert "is not in PDT's exchange list" in counts["warnings"][0]
+
     def test_push_warns_when_brokers_tab_unreadable(self):
         sync, _ = self._sync()
         sync._read_sheet = MagicMock(side_effect=Exception("no such tab"))

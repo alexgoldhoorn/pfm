@@ -7,6 +7,7 @@
 
 Last updated: 2026-12-04
 
+**Recent (2026-12-04):** **PDT export: exchange names PDT accepts.** Short names like "Milan" and "XETRA" become "Borsa Italiana" and "XETRA Exchange", and the Sheets push warns about any exported exchange missing from PDT's Exchanges tab.
 **Recent (2026-12-04):** **PDT export: crypto on the "Crypto" exchange.** Coins exported with an empty exchange and PDT's import stopped on each one as an unmatched suggestion; they now carry the exchange "Crypto" from PDT's Exchanges list.
 **Recent (2026-12-04):** **Add a bank transaction by hand.** Spending has an *Add transaction* button: one row for a bank account (money out/in, date, amount, description, optional category), saved through `/spending/save` with duplicate check, transfer linking and Undo.
 

@@ -1166,6 +1166,15 @@ class TestPdtExchange:
     def test_commodity_returns_empty(self):
         assert _pdt_exchange("Some Exchange", "commodity") == ""
 
+    def test_exchange_alias_maps_to_pdt_name(self):
+        assert _pdt_exchange("Milan", "etf") == "Borsa Italiana"
+        assert _pdt_exchange("XETRA", "etf") == "XETRA Exchange"
+        assert _pdt_exchange(" xetra ", "stock") == "XETRA Exchange"
+
+    def test_isin_fallback_uses_pdt_euronext_names(self):
+        assert _pdt_exchange(None, "stock", "FR0000000001") == "Euronext Paris"
+        assert _pdt_exchange(None, "stock", "NL0000000001") == "Euronext Amsterdam"
+
     def test_stock_returns_exchange(self):
         assert _pdt_exchange("XETRA Exchange", "stock") == "XETRA Exchange"
 
