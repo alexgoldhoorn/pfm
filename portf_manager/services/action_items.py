@@ -23,6 +23,7 @@ from portf_manager.services import budget as budget_service
 from portf_manager.services.caps import check_position_caps
 from portf_manager.services.month_close import check_month_close_ready
 from portf_manager.services.year_end_tax import check_year_end_tax
+from portf_manager.services.foreign_assets import check_foreign_assets
 
 STALE_IMPORT_DAYS = 60
 
@@ -1346,6 +1347,7 @@ _CHECKS = (
     check_bookings_without_bank_leg,
     check_decision_reviews,
     check_year_end_tax,
+    check_foreign_assets,
     check_position_caps,
     check_month_close_ready,
 )

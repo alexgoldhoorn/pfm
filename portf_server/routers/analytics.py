@@ -1200,6 +1200,71 @@ def get_tax_optimizer(
     return compute_year_end_tax(db, year)
 
 
+class ForeignDeclarationBody(BaseModel):
+    """What was declared for one block of assets abroad."""
+
+    value_eur: float = Field(..., ge=0, description="Value declared, in EUR")
+    filed_on: Optional[date] = Field(None, description="Day the form was filed")
+    note: Optional[str] = Field(None, max_length=500)
+
+
+ForeignBlock = Literal["accounts", "securities", "crypto"]
+
+
+@router.get("/foreign-assets")
+@reuses_connection
+def get_foreign_assets(
+    year: Optional[int] = Query(None, ge=1990),
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(_auth),
+):
+    """Assets held outside Spain per block (accounts, securities, crypto), with
+    the 31 December value, the Q4 average of accounts and whether Modelo 720 or
+    721 is due. The current year is the position to date. Informational only."""
+    from portf_manager.services.foreign_assets import compute_foreign_assets
+
+    try:
+        return compute_foreign_assets(
+            db, year, fx_on=lambda cur, day: _fx_on(db, cur, day)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.put("/foreign-assets/declarations/{year}/{block}")
+def put_foreign_declaration(
+    year: int,
+    block: ForeignBlock,
+    body: ForeignDeclarationBody,
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(_auth),
+):
+    """Record what was declared for a year and block: the baseline of the
+    20,000 EUR re-filing rule in later years. Replaces an earlier record."""
+    filed_on = body.filed_on.isoformat() if body.filed_on else None
+    db.upsert_foreign_declaration(year, block, body.value_eur, filed_on, body.note)
+    return {
+        "year": year,
+        "block": block,
+        "value_eur": body.value_eur,
+        "filed_on": filed_on,
+        "note": body.note,
+    }
+
+
+@router.delete("/foreign-assets/declarations/{year}/{block}", status_code=204)
+def delete_foreign_declaration(
+    year: int,
+    block: ForeignBlock,
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(_auth),
+):
+    """Remove a recorded declaration."""
+    if not db.delete_foreign_declaration(year, block):
+        raise HTTPException(status_code=404, detail="No declaration recorded")
+    return Response(status_code=204)
+
+
 # ── Diversification & Risk ─────────────────────────────────────────────────────
 
 
