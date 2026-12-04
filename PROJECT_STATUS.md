@@ -5,7 +5,9 @@
 > Data Import table) may lag the code — verify against `CLAUDE.md` and the
 > codebase before relying on them.
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
+
+**Recent (2026-12-04):** **AI import: fund confirmations.** A MyInvestor fund subscription failed the whole import because the model wrote prose before `[]` in the cash-movement pass. Replies ending in JSON after prose now parse, the cash prompt rules out trade confirmations, and a failed cash pass keeps the extracted trades with a warning.
 
 **Recent (2026-12-03):** **AI import: day/month swaps.** The extraction prompt reads Coinbase and other US-style slashed dates month first, and each extracted row whose source date reads validly both ways (e.g. "03/12/2026", also with `-` or `.`) is marked `*` in the import previews, with one footnote saying whether dates were read as day/month (local) or month/day (US). A warning only.
 

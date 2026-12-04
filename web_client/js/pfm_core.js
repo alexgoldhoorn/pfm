@@ -4981,7 +4981,7 @@ function createAPIClient() {
                 await new Promise(r => setTimeout(r, 1800));
                 const s = await this.getExtractStatus(job_id);
                 if (onProgress) onProgress(Math.round((Date.now() - started) / 1000));
-                if (s.status === 'done') return { transactions: s.transactions || [], bookings: s.bookings || [] };
+                if (s.status === 'done') return { transactions: s.transactions || [], bookings: s.bookings || [], warnings: s.warnings || [] };
                 if (s.status === 'error') throw new Error(s.error || 'Extraction failed');
             }
             throw new Error('Extraction is taking too long — try a shorter statement or split it.');

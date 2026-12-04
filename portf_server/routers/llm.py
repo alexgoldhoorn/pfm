@@ -1441,10 +1441,24 @@ def _run_extraction_job(job_id: str, text: str) -> None:
                     "date_ambiguity": t.date_ambiguity,
                 }
             )
-        bookings = client.extract_bookings(text)
+        warnings: List[str] = []
+        try:
+            bookings = client.extract_bookings(text)
+        except Exception as e:  # noqa: BLE001
+            # Keep the trades already extracted; say the cash pass failed
+            # rather than failing the whole import.
+            logger.warning("Cash movement extraction failed: %s", e)
+            bookings = []
+            warnings.append(
+                f"Cash movements could not be read ({e}). Trades are shown; "
+                "add any deposit or withdrawal by hand."
+            )
         with _EXTRACT_JOBS_LOCK:
             _EXTRACT_JOBS[job_id].update(
-                status="done", transactions=transactions, bookings=bookings
+                status="done",
+                transactions=transactions,
+                bookings=bookings,
+                warnings=warnings,
             )
     except Exception as e:  # noqa: BLE001
         logger.exception("Async extraction failed")
@@ -1467,6 +1481,7 @@ async def extract_async(
             "status": "pending",
             "transactions": [],
             "bookings": [],
+            "warnings": [],
             "error": None,
             "created": time.time(),
         }
@@ -1491,6 +1506,7 @@ async def extract_status(
             "transactions": job["transactions"],
             "bookings": job["bookings"],
             "count": len(job["transactions"]),
+            "warnings": job.get("warnings", []),
             "error": job["error"],
         }
 

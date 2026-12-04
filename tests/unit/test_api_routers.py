@@ -489,6 +489,38 @@ class TestLLMRouter:
         finally:
             llm_router._EXTRACT_JOBS.pop("job1", None)
 
+    def test_async_job_keeps_trades_when_cash_pass_fails(self, monkeypatch):
+        from portf_server.routers import llm as llm_router
+
+        trade = (
+            '[{"tx_type": "buy", "symbol": "LU0000000001", "asset_name": '
+            '"Example Fund", "quantity": 2, "price": 10, "date": "2026-11-28", '
+            '"currency": "EUR", "raw_text": "SUSCRIPCION"}]'
+        )
+        replies = iter([trade, "No cash movement here, sorry."])
+
+        class _Seq:
+            model_name = "fake"
+
+            def generate(self, prompt: str) -> str:
+                return next(replies)
+
+        monkeypatch.setattr(llm_router, "get_llm_client", lambda **_kw: _Seq())
+        llm_router._EXTRACT_JOBS["job2"] = {"status": "pending"}
+        try:
+            llm_router._run_extraction_job("job2", "statement")
+            job = llm_router._EXTRACT_JOBS["job2"]
+            assert job["status"] == "done"
+            assert [t["symbol"] for t in job["transactions"]] == ["LU0000000001"]
+            assert job["bookings"] == []
+            (warning,) = job["warnings"]
+            assert warning.startswith("Cash movements could not be read (")
+            assert warning.endswith(
+                "Trades are shown; add any deposit or withdrawal by hand."
+            )
+        finally:
+            llm_router._EXTRACT_JOBS.pop("job2", None)
+
     @pytest.mark.asyncio
     async def test_chat_llm_failure_is_502_and_leaves_history_clean(
         self, async_test_client: AsyncClient, auth_headers, monkeypatch

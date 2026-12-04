@@ -10,8 +10,35 @@ from .llm_types import LLMTransaction
 logger = logging.getLogger(__name__)
 
 
+def _trailing_json(text: str) -> tuple[bool, object]:
+    """Find a JSON value that ends the text, after leading prose.
+
+    The model sometimes explains itself first ("This is a fund purchase,
+    not a cash movement ... []"). The answer is the JSON value that runs to
+    the end of the reply; the earliest such start wins, so the outermost
+    value is returned, not an inner element.
+
+    Returns:
+        ``(True, value)`` when found, else ``(False, None)``.
+    """
+    decoder = json.JSONDecoder()
+    for i, ch in enumerate(text):
+        if ch not in "[{":
+            continue
+        try:
+            value, end = decoder.raw_decode(text, i)
+        except json.JSONDecodeError:
+            continue
+        if not text[end:].strip():
+            return True, value
+    return False, None
+
+
 def _json_from_reply(reply: str, what: str):
-    """Parse an LLM reply as JSON, tolerating a surrounding markdown fence.
+    """Parse an LLM reply as JSON, tolerating a markdown fence or a prose lead-in.
+
+    A reply that is prose followed by a JSON value counts as that value; a
+    reply with no JSON value at its end is still an error.
 
     Raises:
         LLMResponseError: The reply isn't JSON. The message quotes only the
@@ -25,6 +52,10 @@ def _json_from_reply(reply: str, what: str):
     try:
         return json.loads(text)
     except json.JSONDecodeError:
+        found, value = _trailing_json(text)
+        if found:
+            logger.warning("Dropped prose before the JSON in the %s reply", what)
+            return value
         snippet = text[:120] + ("…" if len(text) > 120 else "")
         raise LLMResponseError(
             f"The model's reply to the {what} request wasn't valid JSON "
@@ -293,6 +324,7 @@ Output: {{
 LANGUAGE MAPPING (Spanish to English):
 - "Compra" / "Compra de acciones" → "buy"
 - "Venta" / "Venta de acciones" / "Venta De Valores" / "VD" → "sell"
+- "Suscripción" / "SUSCRIPCION I.I.C." (fund subscription) → "buy"; "Reembolso" (fund redemption) → "sell"
 - "Abono De Dividendo" / "Dividendo" / "AD" → "dividend" (quantity 1, price = the € amount)
 - "Transferencia Sepa" / "TS" → a CASH TRANSFER, NOT a trade → SKIP it here
 - "Liquidac. Intereses" / "LI" (cash interest, no security) → SKIP it here
@@ -471,8 +503,11 @@ Output: [{{"date": "2026-08-28", "action": "Deposit", "amount": 3000.0, "currenc
 marks it as funding the brokerage -> "Deposit". "Fecha Operación" is the date.)
 
 Rules:
-- Return ONLY the JSON array, no prose.
+- Return ONLY the JSON array, no prose: start your reply with "[".
 - If there are no cash movements, return [].
+- A securities trade confirmation (compra, venta, suscripción, reembolso of
+  shares, funds or ETFs) is NOT a cash movement, even when it says the amount
+  was charged to or credited on the cash account: return [] for it.
 - amount is always positive; the direction is in "action".
 - Never drop a real cash movement just because no date is written — use null instead.
 

@@ -819,6 +819,34 @@ class TestExtractionReplies:
             "2025-02-01",
         )
 
+    def test_prose_before_the_json_is_dropped(self):
+        # Seen live: the model explains a fund purchase, then answers [].
+        reply = (
+            "This is a fund subscription (SUSCRIPCION), a securities trade, "
+            "not a cash movement (see note (1)).\n\n[]"
+        )
+        assert GeminiClient(llm=_Reply(reply)).extract_bookings("text") == []
+
+    def test_prose_before_a_json_list_keeps_the_whole_list(self):
+        reply = 'Found one:\n[{"action": "deposit", "amount": 5, "date": "2026-11-28"}]'
+        (booking,) = GeminiClient(llm=_Reply(reply)).extract_bookings("text")
+        assert (booking["action"], booking["amount"]) == ("Deposit", 5.0)
+
+    def test_json_followed_by_prose_is_still_an_error(self):
+        with pytest.raises(LLMResponseError):
+            GeminiClient(llm=_Reply("[] (nothing found)")).extract_bookings("text")
+
+    def test_bookings_prompt_says_trade_confirmations_are_not_cash(self):
+        seen = []
+
+        class _Spy(_Reply):
+            def generate(self, prompt):
+                seen.append(prompt)
+                return "[]"
+
+        GeminiClient(llm=_Spy("")).extract_bookings("text")
+        assert "suscripción" in seen[0] and 'start your reply with "["' in seen[0]
+
     @pytest.mark.parametrize("method", ["extract_bookings", "extract_deposits"])
     def test_unreadable_reply_raises_instead_of_empty(self, method):
         client = GeminiClient(llm=_Reply("Sorry, I cannot do that."))

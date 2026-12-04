@@ -4210,6 +4210,9 @@ function setupImportExportPage() {
             textStep1.style.display = 'none'; textStep2.style.display = '';
             extractBtn.style.display = 'none'; textBackBtn.style.display = '';
             textSaveBtn.style.display = (extractedText.length > 0 || extractedTextBookings.length > 0) ? '' : 'none';
+            // A failed cash-movement pass keeps the trades and says so here.
+            const extractWarnHtml = (result.warnings || []).map(w =>
+                `<div class="alert alert-warning py-1 mb-2 small"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${esc(w)}</div>`).join('');
             const dupControl = _dupControl(extractedText, extractedTextBookings);
             const dupBadge = '<span class="badge pfm-chip pfm-tag pfm-chip-warn ms-1">Duplicate</span>';
             // Cash movements extracted from free text/emails often have no
@@ -4253,13 +4256,13 @@ function setupImportExportPage() {
                     </td>
                     <td><input type="text" inputmode="decimal" autocomplete="off" data-pfm-num="money" data-min="0" class="form-control form-control-sm" id="iotx_fees_${i}" value="${parseFloat(tx.fees)||0}"></td>
                 </tr>`).join('');
-            textPreview.innerHTML = extractedText.length === 0
+            textPreview.innerHTML = extractWarnHtml + (extractedText.length === 0
                 ? (bookingsSummary + dupControl || '<div class="alert alert-warning">No transactions or cash movements could be extracted.</div>')
                 : bookingsSummary + dupControl
                    + `<p class="text-muted small mb-2">Found <strong>${extractedText.length}</strong> ${pluralWord(extractedText.length, 'transaction')}. Uncheck any to skip.</p>
                    <div class="table-responsive"><table class="table table-sm table-hover">
                    <thead><tr><th></th><th>Date</th><th>Asset</th><th>Type</th><th>Qty</th><th>Price / Cur</th><th>Fees</th></tr></thead>
-                   <tbody>${rows}</tbody></table></div>${txDateFootnoteHtml(extractedText)}`;
+                   <tbody>${rows}</tbody></table></div>${txDateFootnoteHtml(extractedText)}`);
         } catch (err) {
             notify('Error extracting: ' + errText(err));
         } finally {
