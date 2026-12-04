@@ -94,3 +94,25 @@ test("chatExportFilename: slug from the name plus the date and extension", () =>
     assert.match(name, /^research-exa-q3-\d{4}-\d{2}-\d{2}\.md$/);
     assert.match(win.chatExportFilename("", "html"), /^chat-\d{4}-\d{2}-\d{2}\.html$/);
 });
+
+// The chat panel takes its height from the measured viewport, so it reaches
+// the bottom of the screen whatever the browser's toolbars or top bar do.
+test("chatPanelHeight: fills from the panel's top to the bottom of the viewport", () => {
+    assert.equal(win.chatPanelHeight({ viewportH: 844, panelTop: 57, bottomGap: 0, min: 300 }), 787);
+    assert.equal(win.chatPanelHeight({ viewportH: 740, panelTop: 57, bottomGap: 0, min: 300 }), 683);
+});
+
+test("chatPanelHeight: keeps the page's bottom padding free", () => {
+    assert.equal(win.chatPanelHeight({ viewportH: 1024, panelTop: 136, bottomGap: 16, min: 420 }), 872);
+});
+
+test("chatPanelHeight: never below the minimum, and whole pixels", () => {
+    assert.equal(win.chatPanelHeight({ viewportH: 390, panelTop: 136, bottomGap: 16, min: 420 }), 420);
+    assert.equal(win.chatPanelHeight({ viewportH: 700.6, panelTop: 57.2, bottomGap: 0, min: 300 }), 643);
+});
+
+test("chatPanelHeight: no usable measurement gives null (CSS fallback stays)", () => {
+    assert.equal(win.chatPanelHeight({ viewportH: 0, panelTop: 57, bottomGap: 0, min: 300 }), null);
+    assert.equal(win.chatPanelHeight({ viewportH: NaN, panelTop: 57, bottomGap: 0, min: 300 }), null);
+    assert.equal(win.chatPanelHeight({}), null);
+});

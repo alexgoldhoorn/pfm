@@ -1870,7 +1870,7 @@ function createNavigationManager() {
                 case 'watchlist':    window.pageManager.loadWatchlistPage(); break;
                 case 'goals':        window.pageManager.loadGoalsPage(); break;
                 case 'decisions':    window.pageManager.loadDecisionsPage(); break;
-                case 'chat':         if (window.chatPageHandlePendingContext) window.chatPageHandlePendingContext(); break;
+                case 'chat':         if (window.chatPageHandlePendingContext) window.chatPageHandlePendingContext(); if (window.fitChatPanelSoon) window.fitChatPanelSoon(); break;
                 case 'importexport': if (window.loadImportExportPage) window.loadImportExportPage(); break;
                 case 'portfolios':   window.pageManager.loadPortfoliosPage(); break;
                 case 'research':     if (window.loadResearchPage) window.loadResearchPage(); break;
@@ -2227,6 +2227,50 @@ function chatIsSendKey(e, coarse = false) {
     if (coarse) return false;
     return !e.shiftKey && !e.altKey;
 }
+
+// The chat panel's height in px: from its top to the bottom of the visible
+// viewport, less the page's own bottom padding. Measured, because CSS viewport
+// units and a fixed top-bar height do not hold on every phone browser (the
+// panel then stops short of the bottom). null = nothing usable to measure, so
+// the CSS height stays. Pure.
+function chatPanelHeight({ viewportH, panelTop, bottomGap = 0, min = 0 } = {}) {
+    const vh = Number(viewportH);
+    const top = Number(panelTop);
+    if (!(vh > 0) || !Number.isFinite(top)) return null;
+    return Math.max(Math.floor(vh - top - (Number(bottomGap) || 0)), Number(min) || 0);
+}
+window.chatPanelHeight = chatPanelHeight;
+
+// Size the chat panel to the screen it is actually on. Runs when the page
+// opens and whenever the viewport changes (rotation, a browser toolbar
+// showing or hiding, a window resize).
+function fitChatPanel() {
+    const page = document.getElementById('chatPage');
+    const panel = page && page.querySelector('.chat-panel');
+    if (!panel || !panel.getClientRects().length) return;
+    const content = page.closest('.app-content');
+    // What the page keeps free under the panel: the content padding, which
+    // the phone layout cancels with a negative page margin.
+    const gap = Math.max(0,
+        (content ? parseFloat(getComputedStyle(content).paddingBottom) || 0 : 0)
+        + (parseFloat(getComputedStyle(page).marginBottom) || 0));
+    const phone = window.matchMedia('(max-width: 575.98px)').matches;
+    const h = chatPanelHeight({
+        viewportH: window.innerHeight,
+        panelTop: panel.getBoundingClientRect().top + window.scrollY,
+        bottomGap: gap,
+        min: phone ? 300 : 420,
+    });
+    if (h) panel.style.height = h + 'px';
+}
+window.fitChatPanel = fitChatPanel;
+
+// After the page's fade-in (it shifts the panel by a few px while it runs).
+function fitChatPanelSoon() {
+    requestAnimationFrame(fitChatPanel);
+    setTimeout(fitChatPanel, 350);
+}
+window.fitChatPanelSoon = fitChatPanelSoon;
 
 // Plain words for the model tiers; the exact model goes in a tooltip only.
 const CHAT_TIER_LABELS = { fast: 'Quick', main: 'Standard', heavy: 'Thorough' };
@@ -2942,6 +2986,11 @@ function setupChatPage() {
     const webSearchWrap = document.getElementById('chatWebSearchWrap');
     const webSearchEl  = document.getElementById('chatWebSearch');
     if (!messagesEl || !inputEl) return;
+
+    // Keep the panel filling the screen as the viewport changes.
+    window.addEventListener('resize', fitChatPanel);
+    window.addEventListener('orientationchange', fitChatPanelSoon);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', fitChatPanel);
 
     let sessionId = null;
     let sessions = [];
