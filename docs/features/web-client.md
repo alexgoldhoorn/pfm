@@ -154,6 +154,15 @@ Under 576px the chat fills everything below the sticky top bar: `#chatPage` has
 a negative margin equal to the `.app-content` padding (change both together), the
 page title row is hidden, and the panel is `100dvh − 57px` high (57px is the top
 bar; `100vh` fallback), so the composer stays above the mobile browser's toolbar.
+That CSS height is only the starting value: `fitChatPanel()` (`pfm_features.js`)
+then sets the panel's height inline from what it measures, `window.innerHeight`
+minus the panel's top minus the page's bottom padding (`chatPanelHeight`, pure,
+tested in `js/tests/chat.test.mjs`), at every width. It runs when the page opens
+(`fitChatPanelSoon`, again after the 0.3 s fade-in, which shifts the panel) and on
+`resize`, `orientationchange` and `visualViewport` resize. Added 2026-12-04 after
+the panel stopped short of the bottom on a phone: the viewport units and the
+57px constant do not hold in every mobile browser. Don't size the panel from a
+new CSS constant; change the measurement.
 The header is one row (web search and Extract show their icon only, the model
 picker is capped at 6.5rem) and the composer is one row (textarea beside the
 buttons), which leaves the thread about 690px of an 844px screen, up from 490px.
