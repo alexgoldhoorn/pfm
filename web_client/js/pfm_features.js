@@ -3843,6 +3843,8 @@ function setupPortfoliosPage() {
         if (managedEl) managedEl.checked = false;
         const exclPerfEl = document.getElementById('portfolioExcludePerf');
         if (exclPerfEl) exclPerfEl.checked = false;
+        const countryEl = document.getElementById('portfolioCustodyCountry');
+        if (countryEl) { countryEl.value = ''; countryEl.placeholder = 'e.g. ES'; }
         const typeSel = document.getElementById('portfolioAccountType');
         if (typeSel) { typeSel.value = 'brokerage'; typeSel.disabled = false; }
         const typeHint = document.getElementById('portfolioAccountTypeHint');
@@ -3861,6 +3863,8 @@ function setupPortfoliosPage() {
             website: document.getElementById('portfolioWebsite').value.trim() || null,
             is_managed: !!(document.getElementById('portfolioManaged') && document.getElementById('portfolioManaged').checked),
             exclude_from_performance: !!(document.getElementById('portfolioExcludePerf') && document.getElementById('portfolioExcludePerf').checked),
+            // An empty field clears the country (the API takes an explicit null).
+            custody_country: ((document.getElementById('portfolioCustodyCountry') || {}).value || '').trim().toUpperCase() || null,
         };
         if (!id) {
             const typeSel = document.getElementById('portfolioAccountType');
@@ -3906,7 +3910,7 @@ window.setAssetPrice = async function(id, symbol, currency) {
     }
 };
 
-window.editPortfolio = function(id, name, currency, description, website, accountType, isManaged, excludePerf) {
+window.editPortfolio = function(id, name, currency, description, website, accountType, isManaged, excludePerf, custodyCountry, suggestedCountry) {
     document.getElementById('portfolioEditId').value           = id;
     document.getElementById('portfolioName').value             = name;
     document.getElementById('portfolioCurrency').value         = currency;
@@ -3916,6 +3920,12 @@ window.editPortfolio = function(id, name, currency, description, website, accoun
     if (managedEl) managedEl.checked = !!Number(isManaged);
     const exclPerfEl = document.getElementById('portfolioExcludePerf');
     if (exclPerfEl) exclPerfEl.checked = !!Number(excludePerf);
+    const countryEl = document.getElementById('portfolioCustodyCountry');
+    if (countryEl) {
+        countryEl.value = custodyCountry || '';
+        // A known broker's usual country is only a hint: the user confirms it.
+        countryEl.placeholder = suggestedCountry ? `probably ${suggestedCountry}` : 'e.g. ES';
+    }
     const resolvedType = (accountType === 'null' || !accountType) ? 'brokerage' : accountType;
     const typeSel = document.getElementById('portfolioAccountType');
     if (typeSel) { typeSel.value = resolvedType; typeSel.disabled = true; }
@@ -9292,7 +9302,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     const anTaxYear = document.getElementById('anTaxYear');
     if (anTaxYear) {
-        anTaxYear.addEventListener('change', () => { loadAnalyticsTax(); loadAnalyticsTaxReport(); loadTaxOptimizer(); });
+        anTaxYear.addEventListener('change', () => { loadAnalyticsTax(); loadAnalyticsTaxReport(); loadTaxOptimizer(); loadForeignAssets(); });
     }
     const anTaxReportCsvBtn = document.getElementById('anTaxReportCsvBtn');
     if (anTaxReportCsvBtn) {

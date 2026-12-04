@@ -4699,6 +4699,32 @@ function createAPIClient() {
             return resp.json();
         },
 
+        async getForeignAssets(year) {
+            const resp = await fetch(this.baseURL + '/api/v1/analytics/foreign-assets' + (year ? `?year=${year}` : ''), {
+                headers: { 'X-API-Key': this.apiKey }
+            });
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
+            return resp.json();
+        },
+
+        async saveForeignDeclaration(year, block, body) {
+            const resp = await fetch(this.baseURL + `/api/v1/analytics/foreign-assets/declarations/${year}/${block}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey },
+                body: JSON.stringify(body)
+            });
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
+            return resp.json();
+        },
+
+        async deleteForeignDeclaration(year, block) {
+            const resp = await fetch(this.baseURL + `/api/v1/analytics/foreign-assets/declarations/${year}/${block}`, {
+                method: 'DELETE',
+                headers: { 'X-API-Key': this.apiKey }
+            });
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
+        },
+
         async getResearchAlerts() {
             const resp = await fetch(this.baseURL + '/api/v1/research/alerts/check', {
                 headers: { 'X-API-Key': this.apiKey }

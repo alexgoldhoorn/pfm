@@ -1582,6 +1582,20 @@
                                 </div>
                             </div>
                         </div>
+                        <div class="col-12 pfm-tax-half">
+                            <!-- Assets held abroad: Modelo 720 / 721 check -->
+                            <div class="card mb-4" id="anForeignAssetsCard">
+                                <div class="card-header fw-semibold">
+                                    <i class="bi bi-globe-europe-africa me-2 text-secondary"></i>Assets abroad (Modelo 720 / 721)
+                                    <i class="bi bi-info-circle text-muted" style="cursor:help;" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="What you hold in accounts outside Spain on 31 December, per block. Above €50,000 in a block, the informative return is due between 1 January and 31 March: Modelo 720 for accounts and securities, Modelo 721 for crypto. Once filed, a block is filed again only after it grows by more than €20,000. Uses the country set on each broker or account."></i>
+                                </div>
+                                <div class="card-body" id="anForeignAssetsBody">
+                                    <div class="text-center text-muted py-4">
+                                        <div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading…
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Detailed tax report (per-lot FIFO + dividend withholding) -->
@@ -5953,6 +5967,11 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             <label class="form-label" for="portfolioWebsite">Broker website</label>
                             <input type="url" class="form-control" id="portfolioWebsite" placeholder="https://…">
                             <div class="form-text">Known brokers are pre-filled automatically; leave blank to use the suggestion.</div>
+                        </div>
+                        <div class="mb-3" id="portfolioCustodyCountryGroup">
+                            <label class="form-label" for="portfolioCustodyCountry">Held in (country code)</label>
+                            <input type="text" class="form-control" id="portfolioCustodyCountry" maxlength="2" autocapitalize="characters" autocomplete="off" placeholder="e.g. ES" aria-describedby="portfolioCustodyCountryHelp" style="max-width: 8rem; text-transform: uppercase;">
+                            <div class="form-text" id="portfolioCustodyCountryHelp">Two letters for the country where this account is held, such as ES, DE or IE. Accounts outside Spain count in the assets abroad check (Modelo 720 / 721).</div>
                         </div>
                         <div class="form-check mb-3" id="portfolioManagedGroup">
                             <input class="form-check-input" type="checkbox" id="portfolioManaged">

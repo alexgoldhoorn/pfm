@@ -388,6 +388,10 @@ def compute_foreign_assets(
                 + "."
             )
         last = _last_declared(declarations, key, year)
+        filed = next(
+            (d for d in declarations if d["block"] == key and d["year"] == year),
+            None,
+        )
         verdict, reason = _verdict(value, average, last, gap)
         blocks.append(
             {
@@ -399,6 +403,14 @@ def compute_foreign_assets(
                 "threshold_eur": THRESHOLD_EUR,
                 "refile_increase_eur": REFILE_INCREASE_EUR,
                 "last_declared": last,
+                "declared": (
+                    {
+                        "value_eur": float(filed["value_eur"]),
+                        "filed_on": filed.get("filed_on"),
+                    }
+                    if filed
+                    else None
+                ),
                 "verdict": verdict,
                 "reason": reason,
                 "rows": block_rows,
@@ -432,7 +444,12 @@ def check_foreign_assets(
         return []
     year = today.year - 1
     data = compute_foreign_assets(db, year, today, fx_on)
-    due = [b for b in data["blocks"] if b["verdict"] in ("file", "refile")]
+    # A block already recorded as filed for the year is done.
+    due = [
+        b
+        for b in data["blocks"]
+        if b["verdict"] in ("file", "refile") and not b["declared"]
+    ]
     incomplete = [b for b in data["blocks"] if b["verdict"] == "incomplete"]
     if not due and not incomplete:
         return []

@@ -3512,7 +3512,7 @@ const _AN_TAB_MAP = {
     anTabPerformance: { key: 'performance', loader: () => { loadAnalyticsPerformance(); loadAnalyticsNetworth(); } },
     anTabDividends:   { key: 'dividends',   loader: () => { loadAnalyticsDividends(); } },
     anTabGainLoss:    { key: 'gainloss',    loader: () => { loadAnalyticsGainLoss(); } },
-    anTabTax:         { key: 'tax',         loader: () => { loadAnalyticsTax(); loadAnalyticsTaxReport(); loadTaxOptimizer(); } },
+    anTabTax:         { key: 'tax',         loader: () => { loadAnalyticsTax(); loadAnalyticsTaxReport(); loadTaxOptimizer(); loadForeignAssets(); } },
     anTabRisk:        { key: 'risk',        loader: () => { loadAnalyticsRisk(); _wireDiversificationButtons(); } },
     anTabFees:        { key: 'fees',        loader: () => { loadAnalyticsFees(); } },
     anTabStress:      { key: 'stress',      loader: () => { loadStressCard(); loadAnalyticsStress('2008'); } },
@@ -3999,6 +3999,179 @@ async function loadTaxOptimizer() {
         body.innerHTML = cardErrorHtml('the tax optimizer', err, () => loadTaxOptimizer());
     }
 }
+
+// ── Assets abroad (Modelo 720 / 721) ─────────────────────────────────────────
+// What the server's verdict reads as, and its tag tone. Filing is an
+// obligation with a deadline, so "file" is the alarm tone; "incomplete" is a
+// caution; "no need" is a plain fact.
+const FOREIGN_VERDICTS = {
+    file: { label: f => `File Modelo ${f}`, tone: 'bad' },
+    refile: { label: f => `File Modelo ${f} again`, tone: 'bad' },
+    incomplete: { label: () => 'Incomplete', tone: 'warn' },
+    no_need: { label: () => 'No need to file', tone: '' },
+};
+
+// The card's view of GET /analytics/foreign-assets. Pure.
+function foreignAssetsModel(d) {
+    const data = d || {};
+    const provisional = !!data.provisional;
+    const blocks = (data.blocks || []).map(b => {
+        const v = FOREIGN_VERDICTS[b.verdict] || FOREIGN_VERDICTS.no_need;
+        const due = b.verdict === 'file' || b.verdict === 'refile';
+        const filed = !!b.declared;
+        return {
+            key: b.key,
+            form: b.form,
+            title: b.label,
+            verdictLabel: filed ? 'Filed' : v.label(b.form),
+            verdictTone: filed ? 'good' : v.tone,
+            valueEur: b.value_eur,
+            q4Eur: b.q4_average_eur == null ? null : b.q4_average_eur,
+            reason: b.reason || '',
+            rows: b.rows || [],
+            declared: b.declared || null,
+            lastDeclared: b.last_declared || null,
+            canRecord: due && !filed && !provisional,
+            canUndo: filed,
+        };
+    });
+    return {
+        year: data.year,
+        asOf: data.as_of,
+        provisional,
+        deadline: data.deadline || null,
+        blocks,
+        unclassified: data.unclassified || [],
+        notCovered: data.not_covered || [],
+        warnings: data.warnings || [],
+        note: data.note || '',
+    };
+}
+window.foreignAssetsModel = foreignAssetsModel;
+
+// One holding or account behind a block. Pure.
+function foreignAssetRowHtml(r) {
+    const what = r.kind === 'bank_account' ? 'Bank account' : r.kind === 'broker_cash' ? 'Cash' : (r.name || r.symbol || '');
+    const id = r.isin || (r.kind === 'position' ? r.symbol : '') || '';
+    const qty = r.quantity == null ? '' : Fmt.num(r.quantity, 0, 6);
+    const value = r.value_eur == null ? '<span class="text-muted">No price</span>' : anFmtEur2(r.value_eur);
+    const stale = r.stale_price && r.price_date ? `<div class="small text-muted">Price of ${Fmt.date(r.price_date)}</div>` : '';
+    const q4 = r.q4_average_eur != null && r.kind !== 'position' ? `<div class="small text-muted">Q4 average ${anFmtEur2(r.q4_average_eur)}</div>` : '';
+    return `<tr>
+        <td>${esc(what)}${id ? `<div class="small text-muted">${esc(id)}</div>` : ''}</td>
+        <td>${esc(r.custodian || '')}<div class="small text-muted">${esc(r.country || '')}</div></td>
+        <td class="text-end">${qty}</td>
+        <td class="text-end">${value}${stale}${q4}</td>
+    </tr>`;
+}
+
+// One block: name, verdict tag, figures, the server's reason, its rows. Pure.
+function foreignAssetBlockHtml(b, year) {
+    const figures = [`Value ${anFmtEur2(b.valueEur)}`];
+    if (b.q4Eur != null) figures.push(`Q4 average ${anFmtEur2(b.q4Eur)}`);
+    if (b.declared) figures.push(`declared ${anFmtEur2(b.declared.value_eur)}${b.declared.filed_on ? ` on ${Fmt.date(b.declared.filed_on)}` : ''}`);
+    const action = b.canRecord
+        ? `<button type="button" class="btn btn-sm btn-outline-secondary" onclick="recordForeignDeclaration(${Number(year)}, '${esc(b.key)}')">I filed this</button>`
+        : b.canUndo
+            ? `<button type="button" class="btn btn-sm btn-link p-0" onclick="undoForeignDeclaration(${Number(year)}, '${esc(b.key)}')">Not filed after all</button>`
+            : '';
+    const rows = b.rows.length ? `<details class="small mt-2">
+            <summary class="fw-semibold">${b.rows.length} ${b.rows.length === 1 ? 'row' : 'rows'} to declare</summary>
+            <div class="table-responsive mt-2">
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Holding</th><th>Held at</th><th class="text-end">Quantity</th><th class="text-end">Value</th></tr></thead>
+                    <tbody>${b.rows.map(foreignAssetRowHtml).join('')}</tbody>
+                </table>
+            </div>
+        </details>` : '';
+    return `<div class="py-3 border-top" data-foreign-block="${esc(b.key)}">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-semibold">${esc(b.title)}</span>
+            <span class="small text-muted">Modelo ${esc(b.form)}</span>
+            ${pfmTag(b.verdictLabel, b.verdictTone)}
+            <span class="ms-auto">${action}</span>
+        </div>
+        <div class="small mt-1">${figures.join(' · ')}</div>
+        <div class="small text-muted">${serverTextHtml(b.reason)}</div>
+        ${rows}
+    </div>`;
+}
+
+// The whole card body. Pure.
+function foreignAssetsCardHtml(d) {
+    const m = foreignAssetsModel(d);
+    const nothing = !m.unclassified.length && m.blocks.every(b => !b.rows.length);
+    const when = m.provisional
+        ? `Position so far, on ${Fmt.date(m.asOf)}. The figures that count are those of 31 December.`
+        : `Position on ${Fmt.date(m.asOf)}. File between ${Fmt.date(m.deadline ? m.deadline.from : '')} and ${Fmt.date(m.deadline ? m.deadline.to : '')}.`;
+    const unclassified = m.unclassified.length ? `<div class="small mt-3" data-testid="foreignUnclassified">
+            <span class="fw-semibold">Country not set:</span>
+            ${m.unclassified.map(u => esc(u.name) + (u.suggested_country ? ` (probably ${esc(u.suggested_country)})` : '')).join(', ')}.
+            <a href="#" onclick="window.navigationManager.showPage('portfolios'); return false;">Set where each is held</a> to complete the check.
+        </div>` : '';
+    const notCovered = m.notCovered.length ? `<p class="small text-muted mt-3 mb-0">Not covered (manual net-worth lines carry no country): ${m.notCovered.map(n => esc(n.name)).join(', ')}.</p>` : '';
+    const warnings = m.warnings.map(x => `<p class="small text-muted mb-0">${serverTextHtml(x)}</p>`).join('');
+    const body = nothing
+        ? '<p class="small mb-0">Nothing is recorded as held outside Spain. Set the country on a broker or account that is.</p>'
+        : m.blocks.map(b => foreignAssetBlockHtml(b, m.year)).join('');
+    return `<div data-testid="foreignAssets">
+        <p class="small text-muted mb-2">${when}</p>
+        ${body}
+        ${unclassified}
+        ${warnings ? `<div class="mt-3">${warnings}</div>` : ''}
+        ${notCovered}
+        ${m.note ? `<p class="text-muted small mt-3 mb-0"><em>${esc(m.note)}</em></p>` : ''}
+    </div>`;
+}
+window.foreignAssetsCardHtml = foreignAssetsCardHtml;
+
+let _foreignAssetsData = null;
+
+async function loadForeignAssets() {
+    const body = document.getElementById('anForeignAssetsBody');
+    if (!body) return;
+    const year = (document.getElementById('anTaxYear') || {}).value || new Date().getFullYear();
+    body.innerHTML = '<div class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm me-2"></div>Loading…</div>';
+    try {
+        _foreignAssetsData = await window.apiClient.getForeignAssets(year);
+        body.innerHTML = foreignAssetsCardHtml(_foreignAssetsData);
+        initTooltips();
+    } catch (err) {
+        body.innerHTML = cardErrorHtml('the assets abroad check', err, () => loadForeignAssets());
+    }
+}
+window.loadForeignAssets = loadForeignAssets;
+
+// Record a block as filed with the value the card shows (the Q4 average when
+// that is what passed the threshold).
+window.recordForeignDeclaration = async function(year, key) {
+    const block = ((_foreignAssetsData || {}).blocks || []).find(b => b.key === key);
+    if (!block) return;
+    const value = Math.max(block.value_eur || 0, block.q4_average_eur || 0);
+    const ok = await confirmDialog({
+        title: `Modelo ${block.form} filed?`,
+        message: `Record ${Fmt.money(value, 'EUR')} as declared for ${block.label.toLowerCase()} in ${year}. Later years are compared with it: a new filing is only due when the value has grown by more than ${Fmt.money(block.refile_increase_eur, 'EUR', 0)}.`,
+        confirmLabel: 'Record as filed',
+    });
+    if (!ok) return;
+    try {
+        await window.apiClient.saveForeignDeclaration(year, key, { value_eur: value, filed_on: new Date().toISOString().slice(0, 10) });
+        notify(`Recorded as filed for ${year}.`, 'success');
+        loadForeignAssets();
+    } catch (err) {
+        notify('Could not record the filing: ' + errText(err));
+    }
+};
+
+window.undoForeignDeclaration = async function(year, key) {
+    try {
+        await window.apiClient.deleteForeignDeclaration(year, key);
+        notify('Filing record removed.');
+        loadForeignAssets();
+    } catch (err) {
+        notify('Could not remove the filing record: ' + errText(err));
+    }
+};
 
 // Region keys as the API returns them, and how they read in the UI.
 const REGION_LABELS = {

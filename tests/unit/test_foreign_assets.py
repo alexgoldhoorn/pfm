@@ -353,3 +353,18 @@ def test_a_negative_broker_cash_ledger_counts_as_zero_with_a_warning(db):
     assert b["value_eur"] == 49900.0
     assert all(r["kind"] != "broker_cash" for r in b["rows"])
     assert any("negative" in w for w in data["warnings"])
+
+
+def test_a_block_filed_for_the_year_carries_its_declaration(db):
+    hold(db, broker(db), 200)
+    assert block(run(db), "securities")["declared"] is None
+    db.upsert_foreign_declaration(2025, "securities", 60000.0, filed_on="2026-02-01")
+    b = block(run(db), "securities")
+    assert b["declared"] == {"value_eur": 60000.0, "filed_on": "2026-02-01"}
+    assert b["verdict"] == "file"
+
+
+def test_no_action_item_once_every_due_block_is_filed(db):
+    hold(db, broker(db), 200)
+    db.upsert_foreign_declaration(2025, "securities", 60000.0)
+    assert check_foreign_assets(db, today=date(2026, 2, 1), fx_on=_fx) == []
