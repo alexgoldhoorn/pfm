@@ -5,8 +5,9 @@
 > Data Import table) may lag the code — verify against `CLAUDE.md` and the
 > codebase before relying on them.
 
-Last updated: 2026-12-04
+Last updated: 2026-12-18
 
+**Recent (2026-12-18):** **Bank statement import no longer reports a saved file as "all duplicates".** The Save button is disabled while a save runs; a double click used to post the rows twice, and the second answer (every row already there) replaced the real one.
 **Recent (2026-12-04):** **Assets abroad: Modelo 720 / 721 check.** Each broker or account has a "Held in (country code)" field; the Analytics Tax tab shows, per block (accounts, securities and funds, crypto), the 31 December value of what is held outside Spain, the Q4 average of accounts, whether the informative return is due (above €50,000, or more than €20,000 above the last filing) and the rows to declare. An Action Item names the forms due from January to March; MCP tool `foreign_assets_check`. Schema v49.
 **Recent (2026-12-04):** **AI chat: a long answer no longer ends in "No connection to the server."** A phone drops a chat request that stays silent for more than about a minute while the server is still working; the page now waits for the answer the server saves and shows it.
 **Recent (2026-12-04):** **AI Chat fills the screen.** The chat panel's height is now measured from the visible viewport (top of the panel to the bottom of the screen) when the page opens and when the viewport changes, instead of relying on CSS viewport units and a fixed top-bar height, which left the lower part of a phone screen unused.

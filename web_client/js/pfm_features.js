@@ -12249,7 +12249,10 @@ function _wireSpendingImportModal(ids) {
         saveBtn.dataset.wired = '1';
         saveBtn.addEventListener('click', async () => {
             const preview_ = window._spImportPreview;
-            if (!preview_) return;
+            // A second click while a save runs would post the rows again and
+            // its "all duplicates" result would replace the real one.
+            if (!preview_ || saveBtn.disabled) return;
+            saveBtn.disabled = true;
             status.textContent = 'Saving…';
             try {
                 // AI-accepted suggestions become permanent rules so future imports auto-match.
@@ -12264,11 +12267,16 @@ function _wireSpendingImportModal(ids) {
                 );
                 status.textContent = `Saved ${result.saved} ${pluralWord(result.saved, 'row')}.`;
                 showImportResult(result, { kind: 'spending' });
+                window._spImportPreview = null;
                 preview.innerHTML = '';
                 saveBtn.style.display = 'none';
                 suggestBtn.style.display = 'none';
                 await ids.onSaved();
-            } catch (err) { status.textContent = err.message; }
+            } catch (err) {
+                status.textContent = err.message;
+            } finally {
+                saveBtn.disabled = false;
+            }
         });
     }
 }
