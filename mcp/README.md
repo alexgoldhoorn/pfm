@@ -87,6 +87,7 @@ Never print to stdout from a tool: stdout is the protocol channel.
 | `portfolio_health` | Scored health analysis and recommendations |
 | `rebalance_analysis` | Allocation drift against the targets |
 | `data_freshness` | How current the price data is |
+| `pdt_reconcile` | pfm open positions against Portfolio Dividend Tracker: unit mismatches, value differences, old prices on either side, PDT cash below zero |
 | `research_lookup` | Research snapshot for one ticker |
 | `research_compare` | Saved research compared across tickers |
 | `tax_report` | Spanish IRPF summary with realised lots |

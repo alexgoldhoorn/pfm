@@ -24,6 +24,7 @@ from portf_manager.services.caps import check_position_caps
 from portf_manager.services.month_close import check_month_close_ready
 from portf_manager.services.year_end_tax import check_year_end_tax
 from portf_manager.services.foreign_assets import check_foreign_assets
+from portf_manager.services.pdt_reconcile import check_pdt_reconcile
 
 STALE_IMPORT_DAYS = 60
 
@@ -1350,6 +1351,7 @@ _CHECKS = (
     check_foreign_assets,
     check_position_caps,
     check_month_close_ready,
+    check_pdt_reconcile,
 )
 
 

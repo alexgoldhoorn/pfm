@@ -598,6 +598,18 @@ hypothetical moves.
   investable_override_eur=)`, which replaces only the investments part of the pot.
 - Chat tool `get_stress_test(scenario)`, MCP tool `stress_test(scenario)`.
 
+### Reconciliation against PDT (`portf_manager/services/pdt_reconcile.py`, 2026-12-18)
+
+Portfolio Dividend Tracker holds a second copy of the ledger (pfm pushes to it, see `imports-exports.md`) and prices it from its own sources, so a difference between the two points at an error in one of them. `GET /analytics/dq/pdt-reconcile` reads PDT's `GET /portfolio/holdings` and compares it with pfm's open positions. It reads on both sides and writes nothing to PDT.
+
+- **Matching:** the stored `pdt_symbol_quotes` map (pfm asset id → PDT symbol quote id, filled by the PDT push) first, the ISIN second. Coins have no ISIN and match only through the map. Synthetic assets (`_pdt_exports_asset` is false, the Mintos pool) are left out, as PDT never gets them. A bond is compared in nominal: PDT counts lots of 100 at a percent-of-par price, so its units are ×100.
+- **Flags per row:** `units` for any difference beyond export rounding (relative `1e-6`): units come from the ledgers alone, so this is an error, never noise. `value` from €50, or from 2% when that is at least €5: funds are priced days apart by the two systems, so this is a hint. `pdt_stale` / `pfm_stale` for a price older than 7 days (no pfm price at all counts as stale).
+- **Also returned:** `only_in_pfm`, `only_in_pdt`, PDT's `cash` per currency (a negative balance means trades booked without an exchange rate), `totals` over the matched rows, and `summary` (the counts, the symbols with a unit mismatch, the currencies below zero).
+- **Values on the pfm side** are quantity × latest stored price × live FX, the same as the exposure report, without its sector lookups (those call Yahoo per stock).
+- **Action Items:** each run stores `summary` in `app_settings` (`pdt_reconcile_last`); `check_pdt_reconcile` raises one medium data-quality item per unit mismatch (`pdt_reconcile:units:<symbol>`) from a summary at most 7 days old. The check never calls PDT. Value and stale-price findings raise no item: they are reported, not alarmed.
+- **Errors:** 400 without `PDT_API_TOKEN`, 502 when PDT cannot be read. Nothing is stored on a failure, so an outage never clears or raises an item.
+- **MCP:** `pdt_reconcile` (flagged rows, strays, cash below zero).
+
 ### Reports API (`portf_server/routers/reports.py` + `services/pdf_reports.py`)
 - `GET /api/v1/reports/portfolio?sections=networth,performance,diversification,health` — general portfolio-report PDF, `sections` a comma-separated subset (default: all four; unknown value → 400). Gathers data by calling other routers' endpoint functions **directly, in-process**, the same `api_key_info={}` reuse pattern `action_items.py` uses for its checks — `networth.get_networth` + `portfolios.get_holdings` (net worth), `analytics.get_performance`/`get_risk` (performance & risk), `analytics.get_diversification` (fund look-through) — so the PDF can never disagree with the page/endpoint each section summarises.
 - **The Portfolio Health section reads `db.cache_get("portf:advisor:all")` only — it never triggers a fresh LLM run.** Running the advisor synchronously inside a PDF request risked the same `proxy_read_timeout` class of failure documented for the Spending AI-suggest batch cap; if nothing is cached yet, the PDF says so and points at the Research page instead of blocking.
@@ -729,6 +741,8 @@ the pill row move only between visible pills (`analyticsSubtabStep`, a
 capture listener in front of Bootstrap's). Tests: `js/tests/ux9_ui.test.mjs`.
 
 ## Must-know gotchas before editing
+
+- **PDT reconciliation is read-only and must stay so.** `pdt_reconcile.py` uses only `client.get`. A unit mismatch is the one finding that becomes an Action Item; do not promote value differences (funds are priced on different days) without a per-type tolerance.
 
 - Assets abroad: a negative broker-cash ledger means a deposit was never imported, so it counts as 0 with a warning, makes the accounts block `incomplete`, and is never netted against other accounts (bank balances do net). An unclassified account with nothing in it on the valuation day is ignored, or every empty account would block a clean verdict. Never turn `incomplete` into `no_need`: a missing country or price can only hide value. The thresholds are law, not preferences: check the AEAT rules before changing `THRESHOLD_EUR` or `REFILE_INCREASE_EUR`.
 

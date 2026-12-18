@@ -881,3 +881,71 @@ def year_end_tax(year: Optional[int] = None) -> str:
     for n in data.get("notes") or []:
         lines.append(f"  Note: {n}")
     return "\n".join(lines)
+
+
+_PDT_FLAG_TEXT = {
+    "units": "UNITS DIFFER",
+    "value": "value differs",
+    "pdt_stale": "PDT price old",
+    "pfm_stale": "pfm price old",
+}
+
+
+@tool
+def pdt_reconcile() -> str:
+    """
+    Compare pfm's open positions with Portfolio Dividend Tracker (PDT), the
+    second copy of the same ledger. Lists positions whose units differ (an
+    error in one of the two: a missing or doubled trade), whose EUR value
+    differs by 50 EUR or 2%, or whose price is over a week old on either
+    side, plus positions only one side holds and PDT cash balances below
+    zero. Read-only on both sides; calls PDT, so it takes a few seconds.
+    """
+    try:
+        data = client._get("/api/v1/analytics/dq/pdt-reconcile")
+    except Exception as e:
+        return f"Error fetching the PDT reconciliation: {e}"
+
+    totals = data.get("totals") or {}
+    summary = data.get("summary") or {}
+    flagged = [r for r in data.get("rows") or [] if r.get("flags")]
+    lines = [
+        f"PDT RECONCILIATION ({data.get('as_of', '?')}): "
+        f"{totals.get('matched', 0)} positions matched, "
+        f"pfm {totals.get('pfm_value_eur', 0):,.0f} EUR vs "
+        f"PDT {totals.get('pdt_value_eur', 0):,.0f} EUR "
+        f"({totals.get('diff_eur', 0):+,.0f})",
+        f"  Units differ: {len(summary.get('unit_mismatches') or [])}; "
+        f"value differs: {summary.get('value_differences', 0)}; "
+        f"old prices: PDT {summary.get('stale_pdt_prices', 0)}, "
+        f"pfm {summary.get('stale_pfm_prices', 0)}",
+    ]
+    for r in flagged:
+        flags = ", ".join(_PDT_FLAG_TEXT.get(f, f) for f in r.get("flags") or [])
+        lines.append(
+            f"  {r.get('name')} ({r.get('symbol')}): units pfm "
+            f"{r.get('pfm_units', 0):g} / PDT {r.get('pdt_units', 0):g}; value pfm "
+            f"{r.get('pfm_value_eur', 0):,.0f} / PDT {r.get('pdt_value_eur', 0):,.0f} "
+            f"EUR ({r.get('diff_eur', 0):+,.0f}); prices pfm "
+            f"{r.get('pfm_price_date') or 'none'} / PDT "
+            f"{r.get('pdt_price_date') or 'none'} [{flags}]"
+        )
+    if not flagged:
+        lines.append("  Every matched position agrees.")
+    for label, key, id_key in (
+        ("Only in pfm", "only_in_pfm", "symbol"),
+        ("Only in PDT", "only_in_pdt", "isin"),
+    ):
+        for r in data.get(key) or []:
+            lines.append(
+                f"  {label}: {r.get('name')} ({r.get(id_key) or 'no ISIN'}), "
+                f"{r.get('units', 0):g} units, {r.get('value_eur', 0):,.0f} EUR"
+            )
+    negative = [c for c in data.get("cash") or [] if c.get("balance", 0) < -0.005]
+    for c in negative:
+        lines.append(
+            f"  PDT cash below zero: {c.get('currency')} {c.get('balance', 0):,.2f} "
+            f"({c.get('value_eur', 0):,.0f} EUR): trades booked without an "
+            "exchange rate"
+        )
+    return "\n".join(lines)

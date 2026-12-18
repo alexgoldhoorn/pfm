@@ -7,6 +7,8 @@
 
 Last updated: 2026-12-18
 
+**Recent (2026-12-18):** **pfm is checked against PDT.** `GET /analytics/dq/pdt-reconcile` (MCP `pdt_reconcile`) compares open positions with Portfolio Dividend Tracker: units (any difference raises an Action Item), EUR value, prices older than a week on either side, and PDT cash below zero. Read-only on both sides. Docs `analytics.md`.
+
 **Recent (2026-12-18):** **PDT exports carry exchange rates.** A trade in USD, GBP, SEK or DKK now goes to Portfolio Dividend Tracker (sheet, XLSX and direct push) with its trade-date rate into EUR, so PDT settles it in EUR as the broker did. Without it PDT showed negative foreign cash equal to the trade totals and an exchange loss on it. Rows PDT already holds are listed in the push notes and repaired once with `scripts/pdt_repair_rates.py` (preview first). Docs `imports-exports.md`.
 
 **Recent (2026-12-18):** **Return attribution is priced before June 2026.** The history rebuild now keeps the daily closes it downloads, so a period that starts before the first daily price update (2026-05-30) values its opening positions at their price, not at cost. Year-to-date attribution counted each position's whole gain since purchase; after one rebuild (Analytics › Net worth › Rebuild history, or any automatic repair) only assets without a market price stay "valued at cost". Docs `analytics.md`.

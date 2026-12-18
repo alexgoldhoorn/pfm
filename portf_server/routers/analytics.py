@@ -2221,6 +2221,38 @@ def _within_pct(a: float, b: float, pct: float) -> bool:
     return abs(a - b) / max(abs(a), abs(b)) <= pct
 
 
+@router.get("/dq/pdt-reconcile")
+def get_pdt_reconcile(
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(_auth),
+) -> dict:
+    """pfm's open positions against Portfolio Dividend Tracker's, read-only.
+
+    Per security: units and EUR value on both sides, the price dates, and
+    flags (``units``, ``value``, ``pdt_stale``, ``pfm_stale``); plus what only
+    one side holds and PDT's cash per currency. See
+    ``services/pdt_reconcile.py`` for the thresholds. The summary is kept for
+    Action Items. 400 without ``PDT_API_TOKEN``; a PDT failure is a 502, never
+    an empty comparison. Sync (plain ``def``): the PDT call blocks.
+    """
+    from portf_manager.services import pdt_api, pdt_reconcile
+
+    client = pdt_api.client_from_env()
+    if client is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{pdt_api.TOKEN_ENV} is not set on the server.",
+        )
+    try:
+        return pdt_reconcile.reconcile(db, client)
+    except pdt_api.PDTApiError as e:
+        logger.warning("PDT reconciliation failed: %s", e)
+        raise HTTPException(
+            status_code=502,
+            detail={"message": f"PDT API: {e}", "code": e.code},
+        )
+
+
 @router.get("/dq/duplicates")
 def dq_duplicates(
     db: Database = Depends(get_database), api_key_info: dict = Depends(_auth)
