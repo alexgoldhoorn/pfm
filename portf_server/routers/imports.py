@@ -983,10 +983,17 @@ def _save_import(
                 # later re-imported from IndexaCapital which tags it
                 # "mutual_fund").
                 # Correct it so filtering by type stays accurate.
+                # "stock" is also what a parser or the LLM says when it does
+                # not know, so it never replaces a more specific stored type
+                # (a pasted exchange order once turned a coin into a stock).
                 if (
                     tx.asset_type
                     and tx.asset_type != asset.get("asset_type")
                     and tx.asset_type in _VALID_ASSET_TYPES
+                    and not (
+                        tx.asset_type == "stock"
+                        and asset.get("asset_type") not in (None, "", "stock")
+                    )
                 ):
                     db.update_asset(asset_id, asset_type=tx.asset_type)
                     if journal is not None:

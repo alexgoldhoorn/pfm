@@ -618,6 +618,50 @@ class TestImportSave:
         assert matching[0]["asset_type"] == "etf"
 
     @pytest.mark.asyncio
+    async def test_save_keeps_a_specific_type_when_the_import_says_stock(
+        self, async_test_client: AsyncClient, auth_headers
+    ):
+        """ "stock" is the default guess; it must not undo "crypto"."""
+        await async_test_client.post(
+            "/api/v1/assets",
+            json={
+                "symbol": "EXC",
+                "name": "Example Coin",
+                "asset_type": "crypto",
+                "currency": "EUR",
+            },
+            headers=auth_headers,
+        )
+        payload = {
+            "transactions": [
+                {
+                    "symbol": "EXC",
+                    "name": "Example Coin",
+                    "asset_type": "stock",
+                    "tx_type": "buy",
+                    "date": "2024-06-15",
+                    "quantity": 2.0,
+                    "price": 100.0,
+                    "currency": "EUR",
+                    "fees": 0.0,
+                    "notes": "",
+                }
+            ]
+        }
+        response = await async_test_client.post(
+            "/api/v1/import/save", json=payload, headers=auth_headers
+        )
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json()["saved"] == 1
+
+        assets_resp = await async_test_client.get(
+            "/api/v1/assets", headers=auth_headers
+        )
+        matching = [a for a in assets_resp.json() if a["symbol"] == "EXC"]
+        assert len(matching) == 1
+        assert matching[0]["asset_type"] == "crypto"
+
+    @pytest.mark.asyncio
     async def test_save_requires_date(
         self, async_test_client: AsyncClient, auth_headers
     ):

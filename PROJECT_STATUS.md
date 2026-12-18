@@ -7,6 +7,7 @@
 
 Last updated: 2026-12-18
 
+**Recent (2026-12-18):** **An import no longer turns a coin into a stock.** An import that names an asset "stock" (the default when the type is unknown) leaves a more specific stored type alone; a pasted exchange order had retyped ETH. Docs `imports-exports.md`.
 **Recent (2026-12-18):** **Push to PDT without the Google Sheet.** Import/Export › Sync has a "Push to PDT" button that talks to Portfolio Dividend Tracker's API: it shows what PDT lacks, then creates only those transactions, dividends and bookings. Rows already there (from the sheet import) are recognised and left alone, nothing in PDT is changed or deleted, and a row PDT refuses comes back with its reason. Needs `PDT_API_TOKEN`. Docs `imports-exports.md`.
 **Recent (2026-12-18):** **Bank statement import no longer reports a saved file as "all duplicates".** The Save button is disabled while a save runs; a double click used to post the rows twice, and the second answer (every row already there) replaced the real one.
 **Recent (2026-12-04):** **Assets abroad: Modelo 720 / 721 check.** Each broker or account has a "Held in (country code)" field; the Analytics Tax tab shows, per block (accounts, securities and funds, crypto), the 31 December value of what is held outside Spain, the Q4 average of accounts, whether the informative return is due (above €50,000, or more than €20,000 above the last filing) and the rows to declare. An Action Item names the forms due from January to March; MCP tool `foreign_assets_check`. Schema v49.
