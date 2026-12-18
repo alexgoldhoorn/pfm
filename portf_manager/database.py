@@ -6,6 +6,7 @@ including asset tracking, transaction recording, price history, and configuratio
 """
 
 import json
+import math
 import sqlite3
 import threading
 import re
@@ -19,6 +20,10 @@ from portf_manager.services.merchant import fold_for_search, normalize_merchant
 
 # Database version for migration tracking
 DATABASE_VERSION = 49
+
+# ``prices.source`` of a close the snapshot backfill took from Yahoo's history,
+# as opposed to one the daily price update fetched on its day.
+BACKFILL_PRICE_SOURCE = "yfinance-backfill"
 
 # Two import paths can round one cash amount differently (a statement's cents
 # vs quantity x a rounded price); a stored transaction within this many units
@@ -6261,6 +6266,52 @@ class Database:
             )
             conn.commit()
             return cursor.rowcount > 0
+
+    def add_missing_prices(
+        self,
+        asset_id: int,
+        rows: Iterable[Tuple[str, float]],
+        source: str = BACKFILL_PRICE_SOURCE,
+        price_type: str = "close",
+    ) -> int:
+        """Store historical closes for the days that have no price yet.
+
+        A day that already has a price keeps it, whatever its source: the
+        daily update's own price and a manual one outrank a refetched history.
+        Prices that are not positive finite numbers are left out.
+
+        Args:
+            asset_id: The asset.
+            rows: ``(YYYY-MM-DD, price)`` pairs, in the asset's currency.
+            source: Stored in ``prices.source``.
+            price_type: Stored in ``prices.price_type``.
+
+        Returns:
+            How many rows were added.
+        """
+        params = []
+        for day, price in rows:
+            try:
+                value = float(price)
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(value) or value <= 0:
+                continue
+            params.append((asset_id, value, str(day)[:10], price_type, source))
+        if not params:
+            return 0
+        with self.get_connection() as conn:
+            before = conn.total_changes
+            conn.executemany(
+                """
+                INSERT OR IGNORE INTO prices
+                    (asset_id, price, price_date, price_type, source)
+                VALUES (?, ?, ?, ?, ?)
+            """,
+                params,
+            )
+            conn.commit()
+            return conn.total_changes - before
 
     def insert_price_record(
         self,

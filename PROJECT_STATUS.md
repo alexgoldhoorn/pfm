@@ -7,6 +7,8 @@
 
 Last updated: 2026-12-18
 
+**Recent (2026-12-18):** **Return attribution is priced before June 2026.** The history rebuild now keeps the daily closes it downloads, so a period that starts before the first daily price update (2026-05-30) values its opening positions at their price, not at cost. Year-to-date attribution counted each position's whole gain since purchase; after one rebuild (Analytics › Net worth › Rebuild history, or any automatic repair) only assets without a market price stay "valued at cost". Docs `analytics.md`.
+
 **Recent (2026-12-18):** **An import no longer turns a coin into a stock.** An import that names an asset "stock" (the default when the type is unknown) leaves a more specific stored type alone; a pasted exchange order had retyped ETH. Docs `imports-exports.md`.
 **Recent (2026-12-18):** **Push to PDT without the Google Sheet.** Import/Export › Sync has a "Push to PDT" button that talks to Portfolio Dividend Tracker's API: it shows what PDT lacks, then creates only those transactions, dividends and bookings. Rows already there (from the sheet import) are recognised and left alone, nothing in PDT is changed or deleted, and a row PDT refuses comes back with its reason. Needs `PDT_API_TOKEN`. Docs `imports-exports.md`.
 **Recent (2026-12-18):** **Bank statement import no longer reports a saved file as "all duplicates".** The Save button is disabled while a save runs; a double click used to post the rows twice, and the second answer (every row already there) replaced the real one.

@@ -953,6 +953,10 @@ def _yf_symbol(asset: dict) -> str:
 
 _BACKFILL_LOCK = threading.Lock()
 
+# The backfill stores an asset's Yahoo closes from this many days before its
+# first trade, so a period that starts just before a purchase is still priced.
+PRICE_HISTORY_LEAD_DAYS = 31
+
 
 def _start_backfill(db, force: bool = False) -> bool:
     """Start ``_run_backfill`` in a background thread unless one is running.
@@ -1000,7 +1004,13 @@ def _run_backfill(db, force: bool = False) -> None:
             min(d10(t["transaction_date"]) for t in txs), "%Y-%m-%d"
         ).date()
         today = date.today()
+        today_s = today.isoformat()
         aids = {t["asset_id"] for t in txs}
+        first_trade: dict = {}
+        for t in txs:
+            day = d10(t["transaction_date"])
+            if day < first_trade.get(t["asset_id"], "9999"):
+                first_trade[t["asset_id"]] = day
         assets = {aid: db.get_asset(aid) for aid in aids}
         fx_on = _fx_on_db(db)
         eur_txs = to_eur_transactions(txs, fx_on)
@@ -1022,9 +1032,12 @@ def _run_backfill(db, force: bool = False) -> None:
                 # as GBP would be 100x too high.
                 gbx = ticker.fast_info.currency == "GBp"
                 for idx, row in h.iterrows():
-                    merged[idx.date().isoformat()] = float(row["Close"]) / (
-                        100.0 if gbx else 1.0
-                    )
+                    close = float(row["Close"])
+                    # Yahoo leaves a day without a quote as NaN; taken as a
+                    # price it would turn that day's whole snapshot into NaN.
+                    if not math.isfinite(close) or close <= 0:
+                        continue
+                    merged[idx.date().isoformat()] = close / (100.0 if gbx else 1.0)
             except LookupError:
                 merged = {}
             except Exception as e:
@@ -1034,6 +1047,31 @@ def _run_backfill(db, force: bool = False) -> None:
                     aid,
                     e,
                 )
+            # Keep the closes: attribution and any as-of view read ``prices``,
+            # and without them a boundary before the first daily update is
+            # valued at cost. Today is left to the price update.
+            if merged:
+                # From a month before the asset's first trade: earlier closes
+                # value nothing and would only grow the table.
+                keep_from = (
+                    datetime.strptime(first_trade[aid], "%Y-%m-%d").date()
+                    - timedelta(days=PRICE_HISTORY_LEAD_DAYS)
+                ).isoformat()
+                try:
+                    db.add_missing_prices(
+                        aid,
+                        [
+                            (ds, c)
+                            for ds, c in merged.items()
+                            if keep_from <= ds < today_s
+                        ],
+                    )
+                except Exception as e:  # noqa: BLE001
+                    logger.warning(
+                        "Snapshot backfill: closes not stored for asset %s: %s",
+                        aid,
+                        e,
+                    )
             for row in db.get_price_history(aid, start_date=start_d.isoformat()):
                 if row.get("price") is not None:
                     merged[d10(row["price_date"])] = float(row["price"])

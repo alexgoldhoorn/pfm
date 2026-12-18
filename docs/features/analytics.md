@@ -149,6 +149,16 @@ GIPS 2020.
   labelled "price only" — they leave out ~1.5–2%/yr of dividends. The web
   `PREFS.benchmark` default moved from `^GSPC` to `VWCE.DE`, with a one-time
   migration of a stored `^GSPC` (`benchmarkV2`).
+- **The backfill keeps the closes it downloads** (2026-12-18). Every Yahoo
+  close before today, from `PRICE_HISTORY_LEAD_DAYS` (31) before the asset's
+  first trade, goes into `prices` with `source='yfinance-backfill'`
+  (`Database.add_missing_prices`, `INSERT OR IGNORE`: a day that already has a
+  price keeps it, and the daily update's `INSERT OR REPLACE` still overwrites a
+  backfilled day). This happens on every run, also without `force`, and changes
+  no snapshot: a stored price already won over the Yahoo close. Attribution,
+  the Modelo 720 year-end value and the research scorecard read `prices`, so
+  they gain the history. A NaN or non-positive close is no price (it used to
+  turn the day's snapshot into NaN and stop the run).
 - **Snapshots** (`POST /snapshot`, `_run_backfill`) share `portfolio_totals`:
   cost at transaction-date FX, value at the day's FX. The backfill prefers the
   app's own stored price for a day (what the cron recorded), then the Yahoo
@@ -414,6 +424,12 @@ when it sits in several brokers, best first, with `top_contributors` and
 - A line with no stored price on or before a boundary is valued at its EUR
   cost there and flagged `priced: false`; the symbol is listed in `unpriced`.
   The Mintos and bond lines pinned at par therefore show only their interest.
+  Before 2026-12-18 this hit every period that started before the first daily
+  price update (2026-05-30): `prices` held nothing older, so a position held at
+  the start was valued at cost and its whole gain since purchase counted as
+  the period's gain. The backfill now stores the Yahoo closes it downloads
+  (see "Snapshots" above), so after one backfill run only assets Yahoo cannot
+  price stay `unpriced`.
 - `totals.return_pct` is a **simple Dietz**: gain over the start value plus
   half the net money invested during the window (`None` when that is ≤ 0).
   `weight_start_pct` and `contribution_pct` are shares of the total start
