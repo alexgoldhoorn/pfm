@@ -145,6 +145,14 @@ def _standard_window_lines(windows: list) -> list[str]:
             unit = " pts/yr" if w.get("difference_basis") == "annualised" else " pts"
             gap = f"  difference {diff:+.2f}{unit}"
         lines.append(f"    {label:<16} you {you}  benchmark {bench}{gap}")
+        if w.get("mwr_pct") is not None:
+            own = pct(w.get("mwr_pct"))
+            if w.get("mwr_annualised_pct") is not None:
+                own += f" ({pct(w.get('mwr_annualised_pct'), '%/yr')})"
+            lines.append(
+                f"    {'':<16} on your money (money-weighted, counts when "
+                f"you added it): {own}"
+            )
     return lines
 
 

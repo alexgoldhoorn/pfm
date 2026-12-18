@@ -157,6 +157,83 @@ def _drawdowns(returns: list[float]) -> tuple[float, float]:
     return max_dd, index / peak - 1
 
 
+def drawdown_series(
+    snapshots: list[dict],
+    realised: dict[str, float],
+    window: str = "all",
+    today: Optional[date] = None,
+) -> dict[str, Any]:
+    """The drawdown on every day: how far below its earlier high the portfolio is.
+
+    Built on the same flow-adjusted daily returns as the risk metrics, so a
+    deposit is not a recovery and a withdrawal is not a loss. Measured within
+    the window, like ``max_drawdown_pct`` of :func:`compute_risk_metrics`.
+
+    Args:
+        snapshots: daily ``{snapshot_date, total_value_eur, total_cost_eur}``.
+        realised: realised EUR gain per day.
+        window: ``"all"`` or ``"1y"``.
+        today: reference date for the window.
+
+    Returns:
+        ``window``, ``start_date``, ``end_date``, ``points``
+        (``[{"date", "drawdown_pct"}]``, 0 at a high, negative below it),
+        ``max_drawdown_pct`` with ``trough_date`` and the ``peak_date`` it
+        fell from, ``recovered_date`` (first day back at that high, None when
+        still below) and ``current_drawdown_pct``. Empty ``points`` and None
+        figures when there are fewer than two returns.
+    """
+    returns = flow_adjusted_returns(snapshots, realised)
+    if window in WINDOW_YEARS:
+        cutoff = trailing_start(WINDOW_YEARS[window], today or date.today()).isoformat()
+        returns = [(d, r) for d, r in returns if d > cutoff]
+    out: dict[str, Any] = {
+        "window": window,
+        "start_date": None,
+        "end_date": None,
+        "points": [],
+        "max_drawdown_pct": None,
+        "peak_date": None,
+        "trough_date": None,
+        "recovered_date": None,
+        "current_drawdown_pct": None,
+    }
+    if len(returns) < 2:
+        return out
+    index = peak = 1.0
+    peak_day = returns[0][0]
+    worst = 0.0
+    worst_peak_day = worst_day = None
+    recovered = None
+    points = []
+    for day, r in returns:
+        index *= 1 + r
+        if index >= peak:
+            # back at (or above) the high the worst fall started from
+            if (
+                worst_day is not None
+                and recovered is None
+                and worst_peak_day == peak_day
+            ):
+                recovered = day
+            peak, peak_day = index, day
+        dd = index / peak - 1
+        if dd < worst:
+            worst, worst_day, worst_peak_day, recovered = dd, day, peak_day, None
+        points.append({"date": day, "drawdown_pct": round(dd * 100, 2)})
+    out.update(
+        start_date=returns[0][0],
+        end_date=returns[-1][0],
+        points=points,
+        max_drawdown_pct=round(worst * 100, 2),
+        peak_date=worst_peak_day,
+        trough_date=worst_day,
+        recovered_date=recovered,
+        current_drawdown_pct=points[-1]["drawdown_pct"],
+    )
+    return out
+
+
 def compute_risk_metrics(
     snapshots: list[dict],
     realised: dict[str, float],

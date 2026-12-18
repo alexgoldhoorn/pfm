@@ -598,6 +598,12 @@ hypothetical moves.
   investable_override_eur=)`, which replaces only the investments part of the pot.
 - Chat tool `get_stress_test(scenario)`, MCP tool `stress_test(scenario)`.
 
+### Drawdown series and money-weighted windows (2026-12-18)
+
+- **`GET /analytics/drawdown?window=all|1y`** (`risk_metrics.drawdown_series`): per day how far the portfolio was below its earlier high (`points: [{date, drawdown_pct}]`, 0 at a high), `max_drawdown_pct` with `peak_date` (the high the worst fall started from), `trough_date` and `recovered_date` (first day back at that high; None while still below), and `current_drawdown_pct`. Same snapshots, flow adjustment and left-out portfolios as `/analytics/risk`, so the two agree; a deposit is not a recovery. Under two daily returns the points are empty and the figures None. No chart in the web client yet.
+- **Money-weighted return per window.** Each `standard_windows` row of `/analytics/performance` adds `mwr_pct` and, for the annualised windows, `mwr_annualised_pct` (`performance.window_money_weighted`): the opening value as the stake, each day's net flow (`ΔCost − realised gain`, the same flow the time-weighted chain removes) on its day, the last value to close. It answers "what did my euros earn", so money added late in a rise pulls it below the time-weighted figure. The since-inception IRR of the response (`money_weighted_irr_pct`) is still the one from the real transaction dates and is the more exact of the two for that window. None when the window has no time-weighted figure.
+- **Still open from the plan:** a blended benchmark (needs the blend from the owner) and holdings as of a past date.
+
 ### Fund constituents and issuer exposure (`portf_manager/services/fund_constituents.py`, schema v50, 2026-12-18)
 
 A fund profile says how a fund splits by region and sector; it cannot say that a world fund is 3% one company. `fund_constituents` stores each held fund's largest holdings with their weight in the fund, so a company held directly and again inside funds shows its whole weight.

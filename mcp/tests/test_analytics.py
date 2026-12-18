@@ -499,3 +499,32 @@ def test_performance_without_exclusions_has_no_excludes_line():
     with patch("pfm_mcp.client._get", return_value=reply({})):
         result = analytics.performance(period="ytd")
     assert "Excludes" not in result
+
+
+def test_standard_windows_show_the_money_weighted_return():
+    windows = [
+        {
+            "key": "ytd",
+            "twr_pct": 12.37,
+            "benchmark_return_pct": 11.0,
+            "difference_pts": 1.37,
+            "difference_basis": "cumulative",
+            "mwr_pct": 8.17,
+        },
+        {
+            "key": "inception",
+            "twr_pct": 30.0,
+            "twr_annualised_pct": 9.1,
+            "mwr_pct": 25.0,
+            "mwr_annualised_pct": 7.7,
+        },
+        {"key": "1y", "twr_pct": 5.0},
+    ]
+
+    lines = analytics._standard_window_lines(windows)
+    text = "\n".join(lines)
+
+    assert "on your money (money-weighted, counts when you added it): +8.17%" in text
+    assert "counts when you added it): +25.00% (+7.70%/yr)" in text
+    # a window without the figure gets no second line
+    assert text.count("on your money") == 2

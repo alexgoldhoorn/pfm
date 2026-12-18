@@ -1342,6 +1342,29 @@ def get_fund_overlap(
     }
 
 
+@router.get("/drawdown")
+def get_drawdown(
+    window: str = Query(
+        "all", pattern="^(all|1y)$", description="all history, or trailing 1y"
+    ),
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(_auth),
+) -> dict:
+    """How far below its earlier high the portfolio was on each day.
+
+    The daily series behind ``max_drawdown_pct`` of ``/analytics/risk``: same
+    snapshots, same flow adjustment, same portfolios left out. Also the peak
+    the worst fall started from, its low, and the day it was made good.
+    """
+    from portf_manager.services.perf_scope import performance_series
+    from portf_manager.services.risk_metrics import drawdown_series
+
+    scope = performance_series(db, _fx_on_db(db))
+    out = drawdown_series(scope["snapshots"], scope["realised"], window=window)
+    out["excluded_portfolios"] = scope["excluded"]
+    return out
+
+
 @router.get("/risk")
 def get_risk(
     benchmark: str = Query(

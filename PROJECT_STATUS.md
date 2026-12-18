@@ -7,6 +7,8 @@
 
 Last updated: 2026-12-18
 
+**Recent (2026-12-18):** **Drawdown by day, and the return on your own money per window.** `GET /analytics/drawdown` returns the daily drawdown series with the peak, low and recovery dates of the worst fall. Each standard window of `/analytics/performance` adds the money-weighted return (`mwr_pct`), printed by MCP `performance`. No chart yet. Docs `analytics.md`.
+
 **Recent (2026-12-18):** **A gain is split into price, exchange rate and costs.** `GET /portfolios/holdings?gain_split=true` adds `cost_basis_eur_paid`, `pnl_eur` and its parts `pnl_price_eur`, `pnl_fx_eur`, `pnl_costs_eur` per open holding and in the summary; MCP `portfolio_holdings` prints them. Existing fields unchanged. No web page yet. Docs `networth-portfolios.md`.
 
 **Recent (2026-12-18):** **Companies are counted through the funds.** Schema v50 `fund_constituents`: each held fund's top 100 holdings, read from PDT's X-Ray (`POST /analytics/fund-constituents/refresh`). `GET /analytics/issuer-exposure` (MCP `issuer_exposure`) gives each company's weight held directly plus through funds. Caps: a stock's status still follows its direct weight (5%), and `caps/status` adds `lookthrough_pct`; at 7% counting funds (`max_lookthrough_stock_pct`) the allocator proposes no more of it, unless the stock has its own higher cap. No web page yet. Docs `analytics.md`, `research-rebalance.md`.

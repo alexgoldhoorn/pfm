@@ -630,6 +630,55 @@ def _annualise(total_pct: Optional[float], days: int) -> Optional[float]:
     return round((growth ** (365.25 / days) - 1) * 100, 2)
 
 
+def window_money_weighted(
+    window: list[dict], realised: dict[str, float]
+) -> tuple[Optional[float], Optional[float]]:
+    """Money-weighted return over a run of daily snapshots.
+
+    The value on the first day is the opening stake, each day's net flow
+    (``ΔCost − realised gain``, as in the time-weighted chain) goes in or
+    out on its day, and the last value closes it. Unlike the time-weighted
+    figure it is moved by when money was added: it is the return on the
+    euros that were actually in.
+
+    Args:
+        window: snapshots in date order, the first one being the start.
+        realised: realised EUR gain per day.
+
+    Returns:
+        ``(period_pct, annualised_pct)``, or ``(None, None)`` when it cannot
+        be solved (under two snapshots, nothing invested).
+    """
+    if len(window) < 2:
+        return None, None
+    first = date.fromisoformat(_d10(window[0]["snapshot_date"]))
+    last = date.fromisoformat(_d10(window[-1]["snapshot_date"]))
+    flows: list[tuple[date, float]] = []
+    opening = float(window[0].get("total_value_eur") or 0)
+    if opening > 0:
+        flows.append((first, -opening))
+    for prev, cur in zip(window, window[1:]):
+        d0, d1 = _d10(prev["snapshot_date"]), _d10(cur["snapshot_date"])
+        gain = sum(g for d, g in realised.items() if d0 < d <= d1)
+        flow = (
+            float(cur.get("total_cost_eur") or 0)
+            - float(prev.get("total_cost_eur") or 0)
+            - gain
+        )
+        if abs(flow) > 0.005:
+            flows.append((date.fromisoformat(d1), -flow))
+    if not flows:
+        return None, None
+    annual, _reason = money_weighted_irr_with_reason(
+        flows, float(window[-1].get("total_value_eur") or 0), today=last
+    )
+    days = (last - flows[0][0]).days
+    if annual is None or days <= 0:
+        return None, None
+    period = ((1 + annual / 100) ** (days / 365.25) - 1) * 100
+    return round(period, 2), annual
+
+
 def standard_windows(
     snapshots: list[dict],
     realised: dict[str, float],
@@ -659,7 +708,10 @@ def standard_windows(
         ``benchmark_return_pct``, ``benchmark_annualised_pct``,
         ``difference_pts`` (annualised when both sides are, else cumulative),
         ``difference_basis`` (``annualised`` | ``cumulative`` | None) and
-        ``reason`` (``no_history`` | ``younger`` | None).
+        ``reason`` (``no_history`` | ``younger`` | None). Also
+        ``mwr_pct`` and, for the annualised windows, ``mwr_annualised_pct``:
+        the money-weighted return over the same days
+        (:func:`window_money_weighted`), None when it cannot be solved.
     """
     today = today or date.today()
     ordered = sorted(snapshots, key=lambda s: _d10(s["snapshot_date"]))
@@ -676,6 +728,8 @@ def standard_windows(
             "difference_pts": None,
             "difference_basis": None,
             "reason": None,
+            "mwr_pct": None,
+            "mwr_annualised_pct": None,
         }
         rows.append(row)
         if start is None or inception is None:
@@ -696,6 +750,10 @@ def standard_windows(
             continue
         days = (today - start).days
         row["twr_pct"] = total
+        mwr, mwr_annual = window_money_weighted(window, realised)
+        row["mwr_pct"] = mwr
+        if key in _ANNUALISED_WINDOWS:
+            row["mwr_annualised_pct"] = mwr_annual
         # The benchmark over exactly the portfolio's days: from the window's
         # start to its last snapshot.
         end = _d10(window[-1]["snapshot_date"])
