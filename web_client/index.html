@@ -28,7 +28,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 
     <!-- Custom CSS -->
-    <link href="css/styles.css?v=1792000018" rel="stylesheet">
+    <link href="css/styles.css?v=1792000019" rel="stylesheet">
     <style>
         /* Privacy mode: blur monetary amounts until hovered */
         body.pfm-privacy .pfm-amt { filter: blur(0.45em); transition: filter .12s ease; user-select: none; }
@@ -3268,6 +3268,26 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
 
                         <div class="tab-pane fade" id="ioTabSync">
                             <div class="row g-3">
+                                <!-- Direct PDT API push -->
+                                <div class="col-12">
+                                    <div class="card">
+                                        <div class="card-header fw-semibold">
+                                            <i class="bi bi-cloud-arrow-up me-2"></i>Portfolio Dividend Tracker: direct push
+                                        </div>
+                                        <div class="card-body">
+                                            <p class="text-muted small mb-3">
+                                                Sends transactions, dividends and bookings straight to PDT through its API.
+                                                Only rows PDT does not have yet are created; nothing in PDT is changed or deleted.
+                                                You see what will be sent before anything is.
+                                            </p>
+                                            <div id="pdtApiInfo" class="mb-3"></div>
+                                            <button class="btn btn-sm btn-outline-primary" id="pdtApiPushBtn">
+                                                <i class="bi bi-cloud-arrow-up me-2"></i>Push to PDT
+                                            </button>
+                                            <div id="pdtApiStatus" class="mt-3"></div>
+                                        </div>
+                                    </div>
+                                </div>
                                 <!-- Config card -->
                                 <div class="col-12">
                                     <div class="card">
@@ -6168,7 +6188,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 
     <!-- Centralized help text (must load before the app scripts) -->
-    <script src="js/help_text.js?v=1792000018"></script>
+    <script src="js/help_text.js?v=1792000019"></script>
 
     <!-- App scripts: portfolio_debug.js was split into these four classic
          scripts. They share one global scope and MUST load in this order:
@@ -6327,10 +6347,10 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
       </div>
     </div>
 
-    <script src="js/pfm_core.js?v=1792000018"></script>
-    <script src="js/pfm_pages.js?v=1792000018"></script>
-    <script src="js/pfm_analytics.js?v=1792000018"></script>
-    <script src="js/pfm_features.js?v=1792000018"></script>
+    <script src="js/pfm_core.js?v=1792000019"></script>
+    <script src="js/pfm_pages.js?v=1792000019"></script>
+    <script src="js/pfm_analytics.js?v=1792000019"></script>
+    <script src="js/pfm_features.js?v=1792000019"></script>
     <script>
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js');

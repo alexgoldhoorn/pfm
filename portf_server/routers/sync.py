@@ -6,11 +6,14 @@ Endpoints:
   PUT  /api/v1/sync/pdt-config   – persist spreadsheet ID to DB (app_settings)
   POST /api/v1/sync/pdt-pull     – read from Google Sheet → save to DB
   POST /api/v1/sync/pdt-push     – write DB data → Google Sheet
+  POST /api/v1/sync/pdt-api-preview – compare with PDT over its API (reads only)
+  POST /api/v1/sync/pdt-api-push    – create the missing rows in PDT over its API
 """
 
 import json
 import logging
 import os
+import threading
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -31,6 +34,7 @@ from portf_manager.parsers.pdt_xlsx_parser import (
 )
 from portf_manager.currency_utils import normalize_gbx_amounts
 from portf_manager.database import Database
+from portf_manager.services import pdt_api
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -97,6 +101,8 @@ class SyncConfigResponse(BaseModel):
     default_spreadsheet_id: Optional[str] = None
     # pfm portfolio name -> PDT broker name (setting ``pdt_broker_map``)
     broker_map: dict[str, str] = {}
+    # Whether PDT_API_TOKEN is set (the direct API push)
+    api_token_configured: bool = False
 
 
 class SyncConfigUpdate(BaseModel):
@@ -125,6 +131,33 @@ class PushResponse(BaseModel):
     spreadsheet_url: str
     # Broker names PDT's import will reject, and other non-fatal problems
     warnings: list[str] = []
+
+
+class PdtApiCounts(BaseModel):
+    transactions: int = 0
+    dividends: int = 0
+    bookings: int = 0
+
+
+class PdtApiResponse(BaseModel):
+    """Result of the PDT API preview or push."""
+
+    # False for the preview, True once rows were sent
+    pushed: bool = False
+    # Rows pfm holds that PDT lacks (preview), or that were created (push)
+    to_create: PdtApiCounts = PdtApiCounts()
+    created: PdtApiCounts = PdtApiCounts()
+    # Rows PDT already holds
+    in_sync: PdtApiCounts = PdtApiCounts()
+    # PDT rows that match nothing in pfm; never touched
+    only_in_pdt: PdtApiCounts = PdtApiCounts()
+    # Rows left out because of a problem below
+    skipped: int = 0
+    problems: list[str] = []
+    # Rows that changed in pfm after they reached PDT; never touched
+    changed: list[str] = []
+    # Which PDT security a newly matched asset was tied to
+    notes: list[str] = []
 
 
 class BackupResponse(BaseModel):
@@ -157,6 +190,7 @@ def _sync_config(db: Database) -> SyncConfigResponse:
             db.get_setting("google_spreadsheet_id") or _default_spreadsheet_id()
         ),
         broker_map=load_broker_map(db),
+        api_token_configured=bool((os.getenv(pdt_api.TOKEN_ENV) or "").strip()),
     )
 
 
@@ -524,3 +558,95 @@ def download_sheet(
         media_type=mime,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+# ---------------------------------------------------------------------------
+# Direct PDT API push
+# ---------------------------------------------------------------------------
+
+# One comparison or push at a time: two overlapping pushes would both see the
+# same rows as missing (PDT does not guard overlapping creates either)
+_pdt_api_lock = threading.Lock()
+
+
+def _counts(by_kind: dict) -> PdtApiCounts:
+    return PdtApiCounts(
+        transactions=by_kind.get("transaction", 0),
+        dividends=by_kind.get("dividend", 0),
+        bookings=by_kind.get("booking", 0),
+    )
+
+
+def _pdt_api_client() -> "pdt_api.PDTApiClient":
+    client = pdt_api.client_from_env()
+    if client is None:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"{pdt_api.TOKEN_ENV} is not set. Create a token in PDT under "
+                "Integrations > API and add it to the server's environment."
+            ),
+        )
+    return client
+
+
+def _pdt_api_http_error(e: "pdt_api.PDTApiError") -> HTTPException:
+    """Turn a PDT failure into a 502 that names the rows PDT refused."""
+    detail: dict = {
+        "message": f"PDT API: {e}",
+        "code": e.code,
+        "errors": e.lines(),
+        "force_available": e.force_available,
+    }
+    return HTTPException(status_code=502, detail=detail)
+
+
+def _plan_response(plan: "pdt_api.Plan") -> PdtApiResponse:
+    return PdtApiResponse(
+        to_create=_counts(plan.counts()),
+        in_sync=_counts(plan.in_sync),
+        only_in_pdt=_counts(plan.only_in_pdt),
+        skipped=plan.skipped,
+        problems=plan.problems,
+        changed=plan.changed,
+        notes=plan.notes,
+    )
+
+
+@router.post("/pdt-api-preview", response_model=PdtApiResponse)
+def preview_pdt_api(
+    db: Database = Depends(get_database), api_key_info: dict = Depends(_auth)
+):
+    """Compare pfm with PDT over PDT's API. Reads PDT, changes nothing there."""
+    client = _pdt_api_client()
+    with _pdt_api_lock:
+        try:
+            plan = pdt_api.build_plan(db, client)
+        except pdt_api.PDTApiError as e:
+            logger.warning("PDT API preview failed: %s", e)
+            raise _pdt_api_http_error(e)
+    return _plan_response(plan)
+
+
+@router.post("/pdt-api-push", response_model=PdtApiResponse)
+def push_pdt_api(
+    force: bool = Query(
+        default=False,
+        description="Pass PDT's force flag on transactions (broker/exchange warnings)",
+    ),
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(_auth),
+):
+    """Create in PDT every row pfm holds that PDT lacks. Never updates or deletes."""
+    client = _pdt_api_client()
+    with _pdt_api_lock:
+        try:
+            plan = pdt_api.build_plan(db, client)
+            created = pdt_api.apply_plan(db, client, plan, force=force)
+        except pdt_api.PDTApiError as e:
+            logger.warning("PDT API push failed: %s", e)
+            raise _pdt_api_http_error(e)
+    resp = _plan_response(plan)
+    resp.pushed = True
+    resp.created = _counts(created)
+    return resp

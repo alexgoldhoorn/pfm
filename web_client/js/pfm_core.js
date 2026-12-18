@@ -5102,6 +5102,23 @@ function createAPIClient() {
             return resp.json();
         },
 
+        // Compare with PDT over its API (push=false) or create the missing rows.
+        // A failure carries PDT's own lines in err.lines and err.forceAvailable.
+        async pdtApiSync(push, force) {
+            const url = this.baseURL + '/api/v1/sync/pdt-api-' + (push ? 'push' : 'preview')
+                + (push && force ? '?force=true' : '');
+            const resp = await fetch(url, { method: 'POST', headers: { 'X-API-Key': this.apiKey } });
+            if (!resp.ok) {
+                const body = await resp.json().catch(() => ({}));
+                const d = body && body.detail;
+                const err = new Error(typeof d === 'string' ? d : ((d && d.message) || `HTTP ${resp.status}`));
+                err.lines = (d && Array.isArray(d.errors)) ? d.errors : [];
+                err.forceAvailable = !!(d && d.force_available);
+                throw err;
+            }
+            return resp.json();
+        },
+
         async syncPush(sheetId) {
             const url = this.baseURL + '/api/v1/sync/pdt-push'
                 + (sheetId ? `?spreadsheet_id=${encodeURIComponent(sheetId)}` : '');

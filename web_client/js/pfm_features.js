@@ -4818,6 +4818,33 @@ async function _refreshSpendingDataIfLoaded() {
 // ---------------------------------------------------------------------------
 // Google Sheets sync page
 // ---------------------------------------------------------------------------
+// "3 transactions, 1 dividend" from {transactions, dividends, bookings}; "" when all 0.
+function pdtApiCountsText(c) {
+    const one = { transactions: 'transaction', dividends: 'dividend', bookings: 'booking' };
+    return Object.keys(one)
+        .filter(k => c && c[k] > 0)
+        .map(k => `${Fmt.num(c[k], 0)} ${c[k] === 1 ? one[k] : k}`)
+        .join(', ');
+}
+
+// Server-written lines as an escaped list; "" for none.
+function pdtApiListHtml(lines) {
+    const items = (lines || []).filter(Boolean);
+    if (!items.length) return '';
+    return `<ul class="small mb-0 mt-2 ps-3">${items.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
+}
+
+// What the PDT comparison found besides the rows to create.
+function pdtApiNotesHtml(r) {
+    const lines = [];
+    (r.problems || []).forEach(p => lines.push(`Not pushed: ${p}`));
+    (r.changed || []).forEach(c => lines.push(c));
+    const extra = pdtApiCountsText(r.only_in_pdt);
+    if (extra) lines.push(`Only in PDT, left alone: ${extra}.`);
+    (r.notes || []).forEach(n => lines.push(n));
+    return pdtApiListHtml(lines);
+}
+
 function setupGoogleSheetsPage() {
     const syncSheetInput  = document.getElementById('syncSheetId');
     const syncConfigInfo  = document.getElementById('syncConfigInfo');
@@ -4848,6 +4875,14 @@ function setupGoogleSheetsPage() {
                     ${cfg.service_account_configured && cfg.service_account_email ?
                         `<div class="alert alert-info py-1 mb-0 small"><i class="bi bi-info-circle me-1"></i>Share your Google Sheet with <strong>${cfg.service_account_email}</strong> (Editor access).</div>` : ''}
                 </div>`;
+            const pdtApiInfo = document.getElementById('pdtApiInfo');
+            if (pdtApiInfo) {
+                pdtApiInfo.innerHTML = '<span class="text-muted small me-2">API token:</span>' + (cfg.api_token_configured
+                    ? pfmTag('Configured', 'good')
+                    : `${pfmTag('Not configured', 'bad')} — set <code>PDT_API_TOKEN</code> (PDT › Integrations › API)`);
+            }
+            const pdtBtn = document.getElementById('pdtApiPushBtn');
+            if (pdtBtn) pdtBtn.disabled = !cfg.api_token_configured;
             if (cfg.default_spreadsheet_id && syncSheetInput && !syncSheetInput.value)
                 syncSheetInput.value = cfg.default_spreadsheet_id;
         } catch (e) {
@@ -4984,6 +5019,74 @@ function setupGoogleSheetsPage() {
         } finally {
             syncDownloadBtn.disabled = false;
             syncDownloadBtn.innerHTML = '<i class="bi bi-file-earmark-arrow-down me-2"></i>Download as Excel';
+        }
+    });
+
+    // Direct PDT API push: preview first, then create only what PDT lacks
+    const pdtApiBtn    = document.getElementById('pdtApiPushBtn');
+    const pdtApiStatus = document.getElementById('pdtApiStatus');
+    const PDT_API_BTN_HTML = '<i class="bi bi-cloud-arrow-up me-2"></i>Push to PDT';
+
+    function setPdtApiStatus(html, type = 'info') {
+        if (pdtApiStatus) pdtApiStatus.innerHTML = `<div class="alert alert-${type} py-2 small mb-0">${html}</div>`;
+    }
+
+    function setPdtApiBusy(label) {
+        if (!pdtApiBtn) return;
+        pdtApiBtn.disabled = !!label;
+        pdtApiBtn.innerHTML = label
+            ? `<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${esc(label)}`
+            : PDT_API_BTN_HTML;
+    }
+
+    async function runPdtApiPush(force) {
+        setPdtApiBusy('Sending to PDT…');
+        const r = await window.apiClient.pdtApiSync(true, force);
+        const made = pdtApiCountsText(r.created);
+        setPdtApiStatus(
+            `Created in PDT: ${esc(made || 'nothing')}.` + pdtApiNotesHtml(r),
+            (r.problems || []).length ? 'warning' : 'success'
+        );
+    }
+
+    if (pdtApiBtn) pdtApiBtn.addEventListener('click', async () => {
+        setPdtApiBusy('Checking PDT…');
+        if (pdtApiStatus) pdtApiStatus.innerHTML = '';
+        try {
+            const plan = await window.apiClient.pdtApiSync(false);
+            const todo = pdtApiCountsText(plan.to_create);
+            if (!todo) {
+                setPdtApiStatus(
+                    `PDT is up to date (${esc(pdtApiCountsText(plan.in_sync) || 'no rows')}).` + pdtApiNotesHtml(plan),
+                    (plan.problems || []).length ? 'warning' : 'success'
+                );
+                return;
+            }
+            const ok = await confirmDialog({
+                title: 'Push to PDT',
+                message: `Create in PDT: ${todo}.\nAlready there: ${pdtApiCountsText(plan.in_sync) || 'nothing'}.`,
+                detailHtml: pdtApiNotesHtml(plan),
+                confirmLabel: 'Push',
+            });
+            if (!ok) { setPdtApiStatus('Nothing was sent.'); return; }
+            try {
+                await runPdtApiPush(false);
+            } catch (err) {
+                if (!err.forceAvailable) throw err;
+                // PDT only warns (a broker/exchange it finds unusual): ask, then force
+                const again = await confirmDialog({
+                    title: 'PDT has warnings',
+                    message: 'PDT accepts these rows only when told to ignore its warnings. Push anyway?',
+                    detailHtml: pdtApiListHtml(err.lines),
+                    confirmLabel: 'Push anyway',
+                });
+                if (!again) { setPdtApiStatus('Nothing was sent.'); return; }
+                await runPdtApiPush(true);
+            }
+        } catch (err) {
+            setPdtApiStatus(`${esc(errText(err))}${pdtApiListHtml(err.lines)}`, 'danger');
+        } finally {
+            setPdtApiBusy('');
         }
     });
 
