@@ -316,7 +316,24 @@ The stored Dashboard layout (`GET/PUT /api/v1/system/dashboard-layout`) also
 takes `lead`: `total_value` (default, left out of the answer), `net_worth` or
 `positions_value`, the figure on the lead KPI tile.
 
+### Gain split: price, exchange rate, costs (2026-12-18)
+
+`GET /portfolios/holdings?gain_split=true` adds, per holding and as summary totals, the gain in euros against the euros actually paid and its three parts. Nothing that was there changed meaning (`cost_basis`, `pnl_amount`, `pnl_pct` stay in the asset's currency; `summary.total_cost` stays the native cost at today's rate).
+
+- `cost_basis_eur_paid`: the open units' cost in EUR at each trade's own date (`positions.eur_cost_positions`: average cost like `compute_positions`, every trade converted at its trade-date rate, pence as a hundredth of a pound).
+- `pnl_eur` = value in EUR today − `cost_basis_eur_paid`, and (`positions.gain_split`):
+  - `pnl_price_eur`: (value − cost, both in the asset's currency) at today's rate, with the buying fees taken back out;
+  - `pnl_fx_eur`: the cost in the asset's currency at today's rate, less the euros paid. Zero for a position priced and bought in EUR;
+  - `pnl_costs_eur`: the buying fees still in the position, negative. A sale takes its share of them out with the cost; selling fees are not in an open position.
+  The three add up to `pnl_eur`.
+- A USD listing bought in EUR has an exchange part too: its cost in USD is fixed at the trade-date rate, and that USD cost is worth more or fewer euros today.
+- **Opt-in.** The plain call never looks up a trade-date rate (same-currency trades need none, and a test guards it); the split needs one per foreign trade (kv-cached per currency and year), so it is behind the flag. Callers that take a holdings dict directly (`get_movers`) pass no flag.
+- Open positions only. Realised gains are not split.
+- MCP `portfolio_holdings` prints the split under each holding with an exchange part, and as an "AGAINST EUR PAID" line. No web page yet.
+
 ## Must-know gotchas before editing
+
+- **Two costs, on purpose.** `cost_basis` (asset currency) with `summary.total_cost` (that cost at today's rate) answer "what did the price do"; `cost_basis_eur_paid` answers "what did I pay". Do not replace one with the other: `pnl_pct` and the MCP and chat tools read the first. `gain_split` is the bridge between them.
 
 _Area: Net worth, balance sheet, loans, retirement, brokers/portfolios, goals, sync. Kept here from the CLAUDE.md feature table._
 

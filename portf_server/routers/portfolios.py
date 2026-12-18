@@ -15,7 +15,12 @@ import logging
 from portf_manager import market
 from portf_manager.services import fx_convert
 from portf_manager.database import Database
-from portf_manager.positions import compute_positions, native_positions
+from portf_manager.positions import gain_split as split_gain
+from portf_manager.positions import (
+    compute_positions,
+    eur_cost_positions,
+    native_positions,
+)
 from portf_manager.services.cash_ledger import cash_by_portfolio
 from portf_manager.services.movers import compute_movers
 from ..dependencies import get_database, reuses_connection
@@ -437,6 +442,11 @@ def get_holdings(
     portfolio_id: Optional[int] = Query(
         None, description="Filter positions to a single broker/portfolio"
     ),
+    gain_split: bool = Query(
+        False,
+        description="Add the EUR gain against the euros paid, split into "
+        "price, exchange rate and costs (looks up trade-date FX)",
+    ),
     database: Database = Depends(get_database),
 ) -> dict:
     """Get current holdings (positions with total value) computed from transactions.
@@ -454,12 +464,26 @@ def get_holdings(
     ``summary.total_cost`` is each native cost at today's rate (unchanged), so
     EUR and native P/L percentages agree; the trade-date EUR cost lives in
     ``/portfolios/values``.
+
+    With ``gain_split=true`` (off by default: it needs a trade-date rate for
+    every foreign trade, which the plain call never looks up), each holding
+    and the summary also carry the split.
+    ``pnl_eur`` is the gain in euros against the euros actually paid
+    (``cost_basis_eur_paid``, trade-date rates), split into ``pnl_price_eur``
+    (the price, before buying fees), ``pnl_fx_eur`` (the exchange rate) and
+    ``pnl_costs_eur`` (buying fees, negative); the three add up to it. The
+    summary carries the same four as totals. See ``positions.gain_split``.
     """
+    # Other routers call this function directly without the argument; its
+    # default is then FastAPI's Query object, which must not read as "on".
+    gain_split = gain_split is True
     transactions = database.get_all_transactions(portfolio_id=portfolio_id)
 
     # Shared chronological position helper (handles buy/sell/splits), with
     # every trade first converted to its asset's currency.
     positions, _ = native_positions(database, transactions)
+    # The same positions in the euros actually paid, for the gain split.
+    paid = eur_cost_positions(database, transactions) if gain_split else {}
 
     def to_eur(amount: float, currency: str) -> float:
         if amount == 0.0:
@@ -469,6 +493,7 @@ def get_holdings(
     result = []
     grand_total_value_eur = 0.0
     grand_total_cost_eur = 0.0
+    split_totals = {"total_eur": 0.0, "price_eur": 0.0, "fx_eur": 0.0, "costs_eur": 0.0}
 
     for asset_id, data in positions.items():
         qty = data["quantity"]
@@ -494,6 +519,27 @@ def get_holdings(
         grand_total_value_eur += total_value_eur
         grand_total_cost_eur += cost_basis_eur
 
+        row_split = {}
+        if gain_split:
+            eur = paid.get(asset_id) or {}
+            parts = split_gain(
+                total_value,
+                cost_basis,
+                float(eur.get("cost_eur", cost_basis_eur)),
+                float(eur.get("fees_eur", 0.0)),
+                _get_fx_rate(currency),
+            )
+            for part, amount in parts.items():
+                split_totals[part] += amount
+            row_split = {
+                "cost_basis_eur_paid": round(
+                    float(eur.get("cost_eur", cost_basis_eur)), 2
+                ),
+                "pnl_eur": round(parts["total_eur"], 2),
+                "pnl_price_eur": round(parts["price_eur"], 2),
+                "pnl_fx_eur": round(parts["fx_eur"], 2),
+                "pnl_costs_eur": round(parts["costs_eur"], 2),
+            }
         result.append(
             {
                 "asset_id": asset_id,
@@ -511,6 +557,7 @@ def get_holdings(
                 "pnl_amount": round(pnl_amount, 2),
                 "pnl_pct": round(pnl_pct, 2),
                 "cost_approximate": bool(data.get("cost_approximate")),
+                **row_split,
             }
         )
 
@@ -523,6 +570,16 @@ def get_holdings(
             "total_cost": round(grand_total_cost_eur, 2),
             "total_pnl": round(grand_total_value_eur - grand_total_cost_eur, 2),
             "cost_approximate_count": sum(1 for h in result if h["cost_approximate"]),
+            **(
+                {
+                    "pnl_eur": round(split_totals["total_eur"], 2),
+                    "pnl_price_eur": round(split_totals["price_eur"], 2),
+                    "pnl_fx_eur": round(split_totals["fx_eur"], 2),
+                    "pnl_costs_eur": round(split_totals["costs_eur"], 2),
+                }
+                if gain_split
+                else {}
+            ),
             "total_pnl_pct": round(
                 (
                     (grand_total_value_eur - grand_total_cost_eur)

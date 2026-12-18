@@ -235,6 +235,120 @@ def native_transactions(db: Any, transactions: List[dict]) -> List[dict]:
     return to_asset_currency(transactions, asset_currency_of, fx_on)
 
 
+def eur_cost_positions(
+    db: Any,
+    transactions: List[dict],
+    key: Callable[[dict], Hashable] = lambda tx: tx["asset_id"],
+) -> Dict[Hashable, dict]:
+    """Open positions with their cost in the euros actually paid.
+
+    Every trade is converted at its own date's rate, so ``cost_eur`` is what
+    the open units cost in EUR when they were bought (average cost, as
+    :func:`compute_positions`). ``fees_eur`` is the part of that cost that
+    was buying fees. Together with :func:`native_positions` this splits an
+    unrealised gain into price, exchange rate and costs (:func:`gain_split`).
+
+    Args:
+        db: Database handle (historical FX).
+        transactions: transaction rows.
+        key: grouping, as in :func:`compute_positions`.
+
+    Returns:
+        ``key -> {"quantity", "cost_eur", "fees_eur", "approximate"}``;
+        ``approximate`` when a trade still in the position used a rate that
+        is not its trade date's.
+    """
+    from datetime import date as _date
+
+    from portf_manager import market
+
+    memo: Dict[Tuple[str, str], Tuple[float, bool]] = {}
+
+    def fx_on(currency: str, day: str) -> Tuple[float, bool]:
+        if currency == "EUR":
+            return 1.0, False
+        if (currency, day) not in memo:
+            try:
+                on = _date.fromisoformat(day)
+            except ValueError:
+                rate, _stale = market.get_fx_eur(db, currency)
+                memo[(currency, day)] = (rate, True)
+            else:
+                memo[(currency, day)] = market.get_fx_eur_on(db, currency, on)
+        return memo[(currency, day)]
+
+    paid: List[dict] = []
+    fees: List[dict] = []
+    for tx in transactions:
+        code, factor = _split_currency(tx.get("currency") or "EUR")
+        rate, stale = fx_on(code, str(tx.get("transaction_date") or "")[:10])
+        to_eur = factor * rate
+        is_buy = (tx.get("transaction_type") or "").lower() == "buy"
+        paid.append(
+            {
+                **tx,
+                "total_amount": float(tx.get("total_amount") or 0) * to_eur,
+                "fx_approximate": bool(stale) or bool(tx.get("fx_approximate")),
+            }
+        )
+        # Only buying fees sit in the cost of the open units; a sale takes
+        # its share of them out, exactly as it does of the cost.
+        fees.append(
+            {
+                **tx,
+                "total_amount": (
+                    abs(float(tx.get("fees") or 0)) * to_eur if is_buy else 0.0
+                ),
+            }
+        )
+    cost_pos, _ = compute_positions(paid, key)
+    fee_pos, _ = compute_positions(fees, key)
+    return {
+        k: {
+            "quantity": pos["quantity"],
+            "cost_eur": pos["cost"],
+            "fees_eur": fee_pos.get(k, {}).get("cost", 0.0),
+            "approximate": bool(pos.get("cost_approximate")),
+        }
+        for k, pos in cost_pos.items()
+    }
+
+
+def gain_split(
+    value_native: float,
+    cost_native: float,
+    cost_eur: float,
+    fees_eur: float,
+    fx_now: float,
+) -> Dict[str, float]:
+    """Split an open position's EUR gain into price, exchange rate and costs.
+
+    * ``price_eur``: what the price did, in the asset's currency, at today's
+      rate, before buying fees.
+    * ``fx_eur``: what the exchange rate did to the money put in: the cost in
+      the asset's currency at today's rate, less the euros paid.
+    * ``costs_eur``: the buying fees still in the position (negative).
+
+    The three add up to ``total_eur`` = value in EUR less the euros paid.
+
+    Args:
+        value_native: Value today in the asset's currency.
+        cost_native: Cost of the open units in the asset's currency.
+        cost_eur: The same cost in the euros paid (trade-date rates).
+        fees_eur: Buying fees inside ``cost_eur``.
+        fx_now: Today's EUR rate of the asset's currency.
+    """
+    total = value_native * fx_now - cost_eur
+    fx_part = cost_native * fx_now - cost_eur
+    price_part = (value_native - cost_native) * fx_now + fees_eur
+    return {
+        "total_eur": total,
+        "price_eur": price_part,
+        "fx_eur": fx_part,
+        "costs_eur": -fees_eur,
+    }
+
+
 def native_positions(
     db: Any,
     transactions: List[dict],

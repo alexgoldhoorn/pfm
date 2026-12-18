@@ -6,6 +6,15 @@ from pfm_mcp import client, tool
 from pfm_mcp.client import FULL_HISTORY_LIMIT, _fmt_currency, _fx_note_line
 
 
+def _gain_split_text(row: dict) -> str:
+    """One line: the EUR gain and its price, exchange-rate and cost parts."""
+    return (
+        f"in EUR {row.get('pnl_eur', 0):+,.0f}: price "
+        f"{row.get('pnl_price_eur', 0):+,.0f}, exchange rate "
+        f"{row.get('pnl_fx_eur', 0):+,.0f}, costs {row.get('pnl_costs_eur', 0):+,.0f}"
+    )
+
+
 @tool
 def portfolio_holdings(
     portfolio_id: Optional[int] = None,
@@ -30,8 +39,10 @@ def portfolio_holdings(
         limit: Return only the top N holdings after sorting.
     """
     try:
-        params = {"portfolio_id": portfolio_id} if portfolio_id else {}
-        data = client._get("/api/v1/portfolios/holdings", params or None)
+        params = {"gain_split": "true"}
+        if portfolio_id:
+            params["portfolio_id"] = portfolio_id
+        data = client._get("/api/v1/portfolios/holdings", params)
     except Exception as e:
         return f"Error fetching holdings: {e}"
 
@@ -87,6 +98,9 @@ def portfolio_holdings(
             f"  P&L {pnl_sign}{_fmt_currency(h['pnl_amount'], h['currency'])} ({pnl_sign}{h['pnl_pct']:.1f}%)"
             f"{name_str}"
         )
+        # In euros against the euros paid, for a position in another currency
+        if h.get("pnl_eur") is not None and abs(h.get("pnl_fx_eur") or 0) >= 0.5:
+            lines.append("      " + _gain_split_text(h))
 
     # Summary — recompute from filtered set if filtered, else use API totals
     if asset_type:
@@ -109,6 +123,10 @@ def portfolio_holdings(
             f"TOTAL P&L:    {pnl_sign}{_fmt_currency(summary.get('total_pnl', 0))}"
             f" ({pnl_sign}{summary.get('total_pnl_pct', 0):.1f}%)"
         )
+        if summary.get("pnl_eur") is not None:
+            lines.append(
+                "AGAINST EUR PAID: " + _gain_split_text(summary) + " (open positions)"
+            )
     fx_line = _fx_note_line(data)
     if fx_line:
         lines.append(fx_line)

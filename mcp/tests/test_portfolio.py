@@ -283,3 +283,64 @@ def test_watchlist_reports_error_on_failure():
     with patch("pfm_mcp.client._get", side_effect=urllib.error.URLError("boom")):
         result = portfolio.watchlist()
     assert "Error fetching watchlist:" in result
+
+
+def test_holdings_show_the_eur_gain_split_for_foreign_positions():
+    payload = {
+        "holdings": [
+            {
+                "symbol": "US0000000001",
+                "asset_type": "stock",
+                "quantity": 10,
+                "avg_price": 101.0,
+                "currency": "USD",
+                "current_price": 120.0,
+                "total_value": 1200.0,
+                "total_value_eur": 1080.0,
+                "pnl_amount": 190.0,
+                "pnl_pct": 18.8,
+                "name": "Example Corp",
+                "pnl_eur": 272.0,
+                "pnl_price_eur": 179.0,
+                "pnl_fx_eur": 101.0,
+                "pnl_costs_eur": -8.0,
+            },
+            {
+                "symbol": "ES0000000001",
+                "asset_type": "stock",
+                "quantity": 1,
+                "avg_price": 10.0,
+                "currency": "EUR",
+                "current_price": 11.0,
+                "total_value": 11.0,
+                "total_value_eur": 11.0,
+                "pnl_amount": 1.0,
+                "pnl_pct": 10.0,
+                "name": "Home Corp",
+                "pnl_eur": 1.0,
+                "pnl_price_eur": 1.0,
+                "pnl_fx_eur": 0.0,
+                "pnl_costs_eur": 0.0,
+            },
+        ],
+        "summary": {
+            "total_value": 1091.0,
+            "total_cost": 920.0,
+            "total_pnl": 171.0,
+            "total_pnl_pct": 18.6,
+            "pnl_eur": 273.0,
+            "pnl_price_eur": 180.0,
+            "pnl_fx_eur": 101.0,
+            "pnl_costs_eur": -8.0,
+        },
+    }
+    with patch("pfm_mcp.client._get", return_value=payload):
+        result = portfolio.portfolio_holdings()
+
+    assert "      in EUR +272: price +179, exchange rate +101, costs -8" in result
+    # a euro position has no exchange part, so no second line
+    assert result.count("in EUR +") == 2
+    assert (
+        "AGAINST EUR PAID: in EUR +273: price +180, exchange rate +101, costs -8 "
+        "(open positions)" in result
+    )
