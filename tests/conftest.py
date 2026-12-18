@@ -280,3 +280,21 @@ def _no_real_network(request, monkeypatch):
             f"@pytest.mark.network: {sorted(set(calls))}",
             pytrace=False,
         )
+
+
+# EUR per unit, for every PDT export in the suite (see ``_pdt_fixed_fx``).
+PDT_TEST_FX = {"USD": 0.8, "GBP": 1.25, "SEK": 0.1, "DKK": 0.125}
+
+
+@pytest.fixture(autouse=True)
+def _pdt_fixed_fx(monkeypatch):
+    """PDT exports add a trade-date exchange rate to foreign-currency rows.
+    Give them a fixed table instead of Yahoo's history, so every export test
+    is offline and exact. A currency outside the table has no rate."""
+
+    def fixed(_db, currency, _on):
+        if currency not in PDT_TEST_FX:
+            raise LookupError(f"no test rate for {currency}")
+        return PDT_TEST_FX[currency], False
+
+    monkeypatch.setattr("portf_manager.parsers.pdt_xlsx_parser._historic_fx", fixed)

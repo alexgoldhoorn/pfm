@@ -27,6 +27,8 @@ except ImportError as exc:  # pragma: no cover
 
 from .pdt_brokers import from_pdt, load_broker_map, to_pdt, unknown_brokers
 from .pdt_xlsx_parser import (
+    PDTRateBook,
+    _rate_cells,
     PDTBooking,
     PDTDividend,
     PDTParseResult,
@@ -192,6 +194,7 @@ class PDTSheetsSync:
         self._service = None
         # pfm portfolio name -> PDT broker name, set per push/pull
         self._broker_map: dict = {}
+        self._rates: Optional[PDTRateBook] = None
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -513,6 +516,7 @@ class PDTSheetsSync:
         reject (not in the sheet's ``Brokers`` tab).
         """
         self._broker_map = load_broker_map(db_adapter)
+        self._rates = PDTRateBook(db_adapter)
         tx_rows = self._build_transactions_rows(db_adapter, portfolio_id)
         div_rows = self._build_dividends_rows(db_adapter, portfolio_id)
         book_rows = self._build_bookings_rows(db_adapter, portfolio_id)
@@ -529,11 +533,18 @@ class PDTSheetsSync:
 
         return {
             "warnings": self._broker_warnings(tx_rows, div_rows, book_rows)
-            + self._exchange_warnings(tx_rows, div_rows),
+            + self._exchange_warnings(tx_rows, div_rows)
+            + self._rates.warnings(),
             "transactions": len(tx_rows) - _N_HEADERS,
             "dividends": len(div_rows) - _N_HEADERS,
             "bookings": len(book_rows) - _N_HEADERS,
         }
+
+    def _rate_book(self, db_adapter: Any) -> PDTRateBook:
+        """The rate lookup of the running push (one is made if none runs)."""
+        if self._rates is None:
+            self._rates = PDTRateBook(db_adapter)
+        return self._rates
 
     def _get_transactions(self, db_adapter: Any, portfolio_id: Optional[int]) -> list:
         if portfolio_id is not None:
@@ -627,6 +638,9 @@ class PDTSheetsSync:
             fees = tx.get("fees") or 0
             tax = tx.get("tax") or 0
             currency = tx.get("currency") or asset.get("currency", "EUR")
+            rate = self._rate_book(db_adapter).rate(
+                currency, tx.get("transaction_date")
+            )
             exchange = _pdt_exchange(
                 asset.get("exchange"), asset_type, asset.get("symbol")
             )
@@ -646,16 +660,13 @@ class PDTSheetsSync:
                     quantity,
                     price,
                     currency,
-                    None,
-                    None,
+                    *_rate_cells(rate),
                     fees if fees else None,
                     currency if fees else None,
-                    None,
-                    None,
+                    *_rate_cells(rate, fees),
                     tax if tax else None,
                     currency if tax else None,
-                    None,
-                    None,
+                    *_rate_cells(rate, tax),
                 ]
             )
         return rows
@@ -675,6 +686,9 @@ class PDTSheetsSync:
             pdt_type = _asset_type_to_pdt_type(asset_type)
             tx_date = self._parse_tx_date(tx)
             currency = tx.get("currency") or asset.get("currency", "EUR")
+            rate = self._rate_book(db_adapter).rate(
+                currency, tx.get("transaction_date")
+            )
             dividend_amount = tx.get("total_amount") or (
                 (tx.get("price") or 0) * (tx.get("quantity") or 1)
             )
@@ -694,12 +708,10 @@ class PDTSheetsSync:
                     "Cash",
                     dividend_amount,
                     currency,
-                    None,
-                    None,
+                    *_rate_cells(rate),
                     tax if tax else None,
                     currency if tax else None,
-                    None,
-                    None,
+                    *_rate_cells(rate, tax),
                     None,
                     None,
                     None,

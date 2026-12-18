@@ -26,6 +26,8 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from portf_manager.parsers.pdt_brokers import load_broker_map, to_pdt
 from portf_manager.parsers.pdt_xlsx_parser import (
+    PDT_SETTLEMENT_CURRENCY,
+    PDTRateBook,
     _pdt_bond_quantity_price,
     _pdt_exchange,
     _pdt_exports_asset,
@@ -196,6 +198,10 @@ class PDTApiClient:
         """POST a JSON body."""
         return self.request("POST", path, body=body)
 
+    def put(self, path: str, body: dict) -> dict:
+        """PUT a JSON body (used only by the exchange-rate repair)."""
+        return self.request("PUT", path, body=body)
+
 
 def client_from_env() -> Optional[PDTApiClient]:
     """Return a client for the configured token, or None when there is none."""
@@ -226,6 +232,9 @@ class DesiredRow:
     costs: Decimal = Decimal(0)
     tax: Decimal = Decimal(0)
     asset: Optional[dict] = None
+    # Units of ``currency`` per 1 EUR on the day; None for a EUR row. With it
+    # PDT settles the row in EUR, as the broker did.
+    rate: Optional[Decimal] = None
 
     @property
     def external_id(self) -> str:
@@ -267,7 +276,9 @@ def _day(value: Any) -> Optional[str]:
         return None
 
 
-def build_desired(db: Any) -> Tuple[List[DesiredRow], List[str]]:
+def build_desired(
+    db: Any, rates: Optional[PDTRateBook] = None
+) -> Tuple[List[DesiredRow], List[str]]:
     """Build every row pfm exports to PDT, by the Sheets push's rules.
 
     Buys and sells become transactions, dividends become dividends, bookings
@@ -276,10 +287,12 @@ def build_desired(db: Any) -> Tuple[List[DesiredRow], List[str]]:
 
     Args:
         db: The database adapter.
+        rates: Exchange-rate lookup; pass one to read its warnings afterwards.
 
     Returns:
         The rows, and a problem line for each record that cannot be exported.
     """
+    rates = rates or PDTRateBook(db)
     broker_map = load_broker_map(db)
     rows: List[DesiredRow] = []
     problems: List[str] = []
@@ -305,6 +318,8 @@ def build_desired(db: Any) -> Tuple[List[DesiredRow], List[str]]:
             continue
         currency = tx.get("currency") or asset.get("currency") or "EUR"
         asset_type = asset.get("asset_type") or "stock"
+        fx = rates.rate(currency, day)
+        rate = _dec(fx) if fx is not None else None
         if tx_type == "dividend":
             gross = tx.get("total_amount") or (
                 (tx.get("price") or 0) * (tx.get("quantity") or 1)
@@ -320,6 +335,7 @@ def build_desired(db: Any) -> Tuple[List[DesiredRow], List[str]]:
                     currency=currency,
                     tax=_dec(tx.get("tax")),
                     asset=asset,
+                    rate=rate,
                 )
             )
             continue
@@ -339,6 +355,7 @@ def build_desired(db: Any) -> Tuple[List[DesiredRow], List[str]]:
                 costs=_dec(tx.get("fees")),
                 tax=_dec(tx.get("tax")),
                 asset=asset,
+                rate=rate,
             )
         )
 
@@ -628,6 +645,14 @@ def _matches(row: DesiredRow, rec: dict) -> bool:
     return ccy == row.currency and _close(amount, row.amount, "0", "0.005")
 
 
+def _lacks_rate(row: DesiredRow, rec: dict) -> bool:
+    """Whether PDT holds a foreign-currency row without the rate pfm would send."""
+    if row.rate is None or row.kind == "booking":
+        return False
+    leg = "price" if row.kind == "transaction" else "amount"
+    return not rec.get(f"{leg}ExchangeRate")
+
+
 def _bucket(kind: str, broker_id: Any, quote_id: Any, day: str) -> tuple:
     if kind == "booking":
         return (str(broker_id), day)
@@ -654,6 +679,9 @@ class Plan:
     links: Dict[str, Dict[str, int]] = field(
         default_factory=lambda: {k: {} for k in KINDS}
     )
+    # Foreign-currency rows PDT already holds without an exchange rate:
+    # (pfm row, PDT record). Listed for ``rate_repairs``; never changed here.
+    no_rate: List[Tuple[DesiredRow, dict]] = field(default_factory=list)
 
     def counts(self) -> Dict[str, int]:
         """Rows to create, per kind."""
@@ -673,6 +701,16 @@ def _fmt_money(value: Decimal, currency: str) -> str:
     return f"{currency} {_fmt_number(value)}"
 
 
+def _rate_fields(row: DesiredRow, leg: str) -> Dict[str, str]:
+    """The exchange-rate pair of one leg (price, costs, tax, amount)."""
+    if row.rate is None:
+        return {}
+    return {
+        f"{leg}ExchangeRate": _fmt_number(row.rate, 0),
+        f"{leg}ExchangeRateCurrency": PDT_SETTLEMENT_CURRENCY,
+    }
+
+
 def _payload(row: DesiredRow, broker_id: int, quote_id: Optional[int]) -> dict:
     """Build the create-request item for one row."""
     item: Dict[str, Any] = {
@@ -686,16 +724,22 @@ def _payload(row: DesiredRow, broker_id: int, quote_id: Optional[int]) -> dict:
     item["symbolQuoteId"] = quote_id
     if row.kind == "dividend":
         item["amount"] = _fmt_money(row.amount, row.currency)
+        item.update(_rate_fields(row, "amount"))
         item["tax"] = _fmt_money(abs(row.tax), row.currency)
+        if row.tax:
+            item.update(_rate_fields(row, "tax"))
         return item
     item["action"] = row.action
     # A JSON number; float() of the formatted decimal keeps it exponent-free
     item["amount"] = float(_fmt_number(row.amount, 0))
     item["price"] = _fmt_money(row.price or Decimal(0), row.currency)
+    item.update(_rate_fields(row, "price"))
     if row.costs:
         item["costs"] = _fmt_money(abs(row.costs), row.currency)
+        item.update(_rate_fields(row, "costs"))
     if row.tax:
         item["tax"] = _fmt_money(abs(row.tax), row.currency)
+        item.update(_rate_fields(row, "tax"))
     return item
 
 
@@ -714,7 +758,8 @@ def build_plan(db: Any, client: Any) -> Plan:
         PDTApiError: When PDT cannot be read.
     """
     plan = Plan()
-    desired, plan.problems = build_desired(db)
+    rates = PDTRateBook(db)
+    desired, plan.problems = build_desired(db, rates)
     plan.skipped = len(plan.problems)
 
     brokers = {
@@ -773,6 +818,8 @@ def build_plan(db: Any, client: Any) -> Plan:
         plan.links[row.kind][str(row.pfm_id)] = int(rec["id"])
         if _matches(row, rec):
             plan.in_sync[row.kind] += 1
+            if _lacks_rate(row, rec):
+                plan.no_rate.append((row, rec))
         else:
             plan.changed.append(
                 f"{row.label()} differs from the copy in PDT; fix it there by hand."
@@ -794,11 +841,20 @@ def build_plan(db: Any, client: Any) -> Plan:
             plan.links[row.kind][str(row.pfm_id)] = int(rec["id"])
             plan.matched[row.kind] += 1
             plan.in_sync[row.kind] += 1
+            if _lacks_rate(row, rec):
+                plan.no_rate.append((row, rec))
         else:
             plan.create[row.kind].append((row, _payload(row, broker_id, quote_id)))
 
     resolver.save()
-    plan.notes = resolver.describe_new()
+    plan.notes = resolver.describe_new() + rates.warnings()
+    if plan.no_rate:
+        plan.notes.append(
+            f"{len(plan.no_rate)} foreign-currency row(s) already in PDT carry "
+            "no exchange rate, so PDT books them against a cash balance in "
+            "that currency. This push does not change them; see "
+            "scripts/pdt_repair_rates.py."
+        )
     for kind in KINDS:
         plan.only_in_pdt[kind] = len(by_id[kind]) - len(claimed[kind])
         plan.create[kind].sort(key=lambda pair: (pair[0].day, pair[0].pfm_id))
@@ -898,3 +954,150 @@ def _name_batch_rows(error: PDTApiError, chunk: List[Tuple[DesiredRow, dict]]) -
                 key = f"{chunk[idx][0].label()} [{fieldname}]"
         named[key] = msgs
     error.details["errors"] = named
+
+
+# ---------------------------------------------------------------------------
+# One-time repair: exchange rates on rows PDT already holds
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class RateRepair:
+    """One PDT transaction that gets its exchange rate, and nothing else."""
+
+    pdt_id: int
+    label: str
+    rate: str
+    body: dict
+
+    def line(self) -> str:
+        """The preview line for this row."""
+        return (
+            f"PDT #{self.pdt_id}: {self.label}: {self.body['amount']:g} x "
+            f"{self.body['price']} at {self.rate} per {PDT_SETTLEMENT_CURRENCY}"
+        )
+
+
+def _leg(rec: dict, name: str, currency: str, rate: str) -> Dict[str, str]:
+    """One optional money leg of an update body, as PDT already stores it.
+
+    The amount goes back unchanged (PDT lists costs and tax as negative and
+    takes them as positive). The rate is added only when the leg is in the
+    row's own currency: a fee PDT holds in EUR needs none.
+    """
+    amount, ccy = _money(rec.get(name))
+    if not amount or not ccy:
+        return {}
+    out = {name: _fmt_money(abs(amount), ccy)}
+    if ccy == currency:
+        out[f"{name}ExchangeRate"] = rate
+        out[f"{name}ExchangeRateCurrency"] = PDT_SETTLEMENT_CURRENCY
+    elif rec.get(f"{name}ExchangeRate"):
+        out[f"{name}ExchangeRate"] = str(rec[f"{name}ExchangeRate"])
+        out[f"{name}ExchangeRateCurrency"] = str(
+            rec.get(f"{name}ExchangeRateCurrency") or PDT_SETTLEMENT_CURRENCY
+        )
+    return out
+
+
+def rate_repairs(plan: Plan) -> Tuple[List[RateRepair], List[str]]:
+    """Turn ``plan.no_rate`` into update requests that only add the rate.
+
+    Every other field is sent back exactly as PDT holds it, so date, units,
+    price, costs and tax stay what they are. Only transactions are handled.
+
+    Args:
+        plan: From ``build_plan``.
+
+    Returns:
+        The repairs, oldest first, and a line for each row left alone.
+    """
+    repairs: List[RateRepair] = []
+    left: List[str] = []
+    for row, rec in plan.no_rate:
+        if row.kind != "transaction" or row.rate is None:
+            left.append(f"{row.label()}: not a transaction, left alone.")
+            continue
+        price, ccy = _money(rec.get("price"))
+        fx = row.rate
+        if ccy != row.currency:
+            # PDT quotes London listings in pence: 100 times as many per EUR.
+            unit = _SUB_UNITS.get(ccy)
+            if not unit or unit[0] != row.currency:
+                left.append(
+                    f"{row.label()}: PDT holds it in {ccy}, pfm in "
+                    f"{row.currency}; left alone."
+                )
+                continue
+            fx = row.rate * unit[1]
+        rate = _fmt_number(fx, 0)
+        body: Dict[str, Any] = {
+            "brokerId": int(rec["brokerId"]),
+            "symbolQuoteId": int(rec["symbolQuoteId"]),
+            "date": rec["date"],
+            "action": rec["action"],
+            "amount": float(_fmt_number(_dec(rec.get("amount")), 0)),
+            "price": _fmt_money(price, ccy),
+            "priceExchangeRate": rate,
+            "priceExchangeRateCurrency": PDT_SETTLEMENT_CURRENCY,
+        }
+        body.update(_leg(rec, "costs", ccy, rate))
+        body.update(_leg(rec, "tax", ccy, rate))
+        repairs.append(
+            RateRepair(pdt_id=int(rec["id"]), label=row.label(), rate=rate, body=body)
+        )
+    repairs.sort(key=lambda r: (str(r.body["date"]), r.pdt_id))
+    return repairs, left
+
+
+# What an update must leave as it was.
+_KEPT_FIELDS = ("date", "action", "amount", "price", "costs", "tax")
+
+
+def _kept(rec: dict) -> tuple:
+    """The fields of a PDT transaction the repair must not change."""
+    out: List[Any] = [str(rec.get("date") or "")[:19], rec.get("action")]
+    out.append(_dec(rec.get("amount")))
+    for name in ("price", "costs", "tax"):
+        out.append(_money(rec.get(name)))
+    return tuple(out)
+
+
+def apply_rate_repairs(client: Any, repairs: List[RateRepair]) -> List[str]:
+    """Send the repairs one at a time and check each one after it.
+
+    After every update the row is read back. If anything but the rate changed
+    (PDT flipped a sign, moved the date), the run stops there, so at most one
+    row needs a look.
+
+    Args:
+        client: A ``PDTApiClient``.
+        repairs: From ``rate_repairs``.
+
+    Returns:
+        One line per row done.
+
+    Raises:
+        PDTApiError: When PDT refuses an update, or a row came back different.
+    """
+    done: List[str] = []
+    for repair in repairs:
+        path = f"{_PATHS['transaction']}/{repair.pdt_id}"
+        before = client.get(path).get("data") or {}
+        client.put(path, repair.body)
+        after = client.get(path).get("data") or {}
+        if _kept(before) != _kept(after):
+            raise PDTApiError(
+                f"PDT #{repair.pdt_id} ({repair.label}) changed in more than "
+                f"its rate: {_kept(before)} became {_kept(after)}. Stopped; "
+                f"{len(done)} row(s) were done before it.",
+                code="REPAIR_CHANGED_ROW",
+            )
+        if not after.get("priceExchangeRate"):
+            raise PDTApiError(
+                f"PDT #{repair.pdt_id} ({repair.label}) still has no rate "
+                f"after the update. Stopped; {len(done)} row(s) were done.",
+                code="REPAIR_NO_EFFECT",
+            )
+        done.append(repair.line())
+    return done

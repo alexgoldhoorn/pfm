@@ -36,6 +36,9 @@ class FakePDT:
         ]
         self.records = {"/transactions": [], "/dividends": [], "/bookings": []}
         self.posts = []
+        self.puts = []
+        self.put_changes = None
+        self.put_ignored = False
         self.fail_post = None
         self._next_id = 1000
 
@@ -49,6 +52,8 @@ class FakePDT:
         if path.startswith("/symbols/"):
             sid = int(path.rsplit("/", 1)[1])
             return {"data": {"id": sid, "name": self.symbol_names.get(sid, "")}}
+        if path.startswith("/transactions/"):
+            return {"data": dict(self._by_path(path))}
         if path.startswith("/symbol-quotes/"):
             qid = int(path.rsplit("/", 1)[1])
             return {"data": next(q for q in self.quotes if q["id"] == qid)}
@@ -63,6 +68,18 @@ class FakePDT:
             # PDT's ticker filter is a substring match
             return [q for q in self.quotes if params["ticker"] in q["code"]]
         return list(self.records[path])
+
+    def put(self, path, body):
+        self.puts.append((path, body))
+        rec = self._by_path(path)
+        if self.put_changes:
+            rec.update(self.put_changes)
+        if not self.put_ignored:
+            rec["priceExchangeRate"] = body.get("priceExchangeRate")
+
+    def _by_path(self, path):
+        base, rec_id = path.rsplit("/", 1)
+        return next(r for r in self.records[base] if r["id"] == int(rec_id))
 
     def post(self, path, body):
         self.posts.append((path, body))
@@ -159,10 +176,18 @@ class TestPlan:
             "action": "buy",
             "amount": 10.0,
             "price": "USD 12.50",
+            "priceExchangeRate": "1.25",
+            "priceExchangeRateCurrency": "EUR",
             "costs": "USD 1.00",
+            "costsExchangeRate": "1.25",
+            "costsExchangeRateCurrency": "EUR",
         }
         _row, div = plan.create["dividend"][0]
         assert div["amount"] == "USD 3.20"
+        assert div["amountExchangeRate"] == "1.25"
+        assert div["amountExchangeRateCurrency"] == "EUR"
+        # No tax, so no rate for a leg that is not there.
+        assert "taxExchangeRate" not in div
         assert div["tax"] == "USD 0.00"
         assert div["date"] == "2026-02-10T10:00:00"
         amounts = [item["amount"] for _r, item in plan.create["booking"]]
@@ -337,6 +362,244 @@ class TestPlan:
         _row, item = plan.create["transaction"][0]
         assert item["amount"] == 10.0
         assert item["price"] == "EUR 100.00"
+
+
+class TestExchangeRates:
+    """A foreign-currency row goes out with the rate that settles it in EUR."""
+
+    def test_a_eur_row_carries_no_rate(self, db):
+        pid = db.get_or_create_portfolio("Example Broker", base_currency="EUR")
+        aid = db.create_asset(
+            symbol=ISIN, name="Example Corp", asset_type="stock", currency="EUR"
+        )
+        db.create_transaction(
+            asset_id=aid,
+            transaction_type="buy",
+            quantity=2,
+            price=10.0,
+            total_amount=20.0,
+            currency="EUR",
+            transaction_date="2026-01-05",
+            portfolio_id=pid,
+        )
+        pdt = FakePDT()
+        pdt.quotes[0]["currencyCode"] = "EUR"
+
+        plan = pdt_api.build_plan(db, pdt)
+
+        _row, item = plan.create["transaction"][0]
+        assert "priceExchangeRate" not in item
+        assert plan.notes == [n for n in plan.notes if "exchange rate" not in n]
+
+    def test_a_currency_without_a_rate_is_reported_not_guessed(self, db, seeded):
+        with db.get_connection() as conn:
+            conn.execute("UPDATE transactions SET currency = 'XXX'")
+            conn.commit()
+        pdt = FakePDT()
+        pdt.quotes[0]["currencyCode"] = "XXX"
+
+        plan = pdt_api.build_plan(db, pdt)
+
+        _row, item = plan.create["transaction"][0]
+        assert "priceExchangeRate" not in item
+        assert any("without an exchange rate" in n for n in plan.notes)
+
+    def test_a_rough_rate_is_sent_and_said(self, db, seeded, monkeypatch):
+        monkeypatch.setattr(
+            "portf_manager.parsers.pdt_xlsx_parser._historic_fx",
+            lambda _db, _cur, _on: (0.5, True),
+        )
+
+        plan = pdt_api.build_plan(db, FakePDT())
+
+        _row, item = plan.create["transaction"][0]
+        assert item["priceExchangeRate"] == "2"
+        assert any("today's exchange rate" in n for n in plan.notes)
+
+    def test_rows_in_pdt_without_a_rate_are_listed_not_changed(self, db, seeded):
+        """What the sheet import left behind: same content, no rate."""
+        pdt = FakePDT()
+        pdt.records["/transactions"].append(
+            {
+                "id": 7,
+                "brokerId": str(BROKER_ID),
+                "symbolQuoteId": str(QUOTE_ID),
+                "date": "2026-01-05T00:00:00",
+                "action": "buy",
+                "amount": "10.00",
+                "price": {"value": "12.50", "currency": "USD"},
+                "priceExchangeRate": None,
+                "costs": {"value": "-1.00", "currency": "USD"},
+                "externalId": None,
+            }
+        )
+
+        plan = pdt_api.build_plan(db, pdt)
+
+        assert plan.counts()["transaction"] == 0
+        assert [(r.pfm_id, rec["id"]) for r, rec in plan.no_rate] == [
+            (seeded["buy"], 7)
+        ]
+        assert any("carry no exchange rate" in n for n in plan.notes)
+        pdt_api.apply_plan(db, pdt, plan)
+        assert [path for path, _body in pdt.posts if path.startswith("/tr")] == []
+
+    def test_a_row_in_pdt_with_a_rate_is_fine(self, db, seeded):
+        pdt = FakePDT()
+        pdt.records["/transactions"].append(
+            {
+                "id": 7,
+                "brokerId": str(BROKER_ID),
+                "symbolQuoteId": str(QUOTE_ID),
+                "date": "2026-01-05T00:00:00",
+                "action": "buy",
+                "amount": "10.00",
+                "price": {"value": "12.50", "currency": "USD"},
+                "priceExchangeRate": "1.2499",
+                "priceExchangeRateCurrency": "EUR",
+                "externalId": None,
+            }
+        )
+
+        plan = pdt_api.build_plan(db, pdt)
+
+        assert plan.no_rate == []
+
+
+def _sheet_row(rec_id=7, **over):
+    """A buy the sheet import left in PDT: right content, no rate."""
+    rec = {
+        "id": rec_id,
+        "brokerId": str(BROKER_ID),
+        "symbolQuoteId": str(QUOTE_ID),
+        "date": "2026-01-05T00:00:00",
+        "action": "buy",
+        "amount": "10.00",
+        "price": {"value": "12.50", "currency": "USD"},
+        "priceExchangeRate": None,
+        "costs": {"value": "-1.00", "currency": "USD"},
+        "tax": None,
+        "externalId": None,
+    }
+    rec.update(over)
+    return rec
+
+
+class TestRateRepair:
+    def test_body_repeats_the_row_and_adds_the_rate(self, db, seeded):
+        pdt = FakePDT()
+        pdt.records["/transactions"].append(_sheet_row())
+
+        repairs, left = pdt_api.rate_repairs(pdt_api.build_plan(db, pdt))
+
+        assert left == []
+        assert [r.pdt_id for r in repairs] == [7]
+        assert repairs[0].body == {
+            "brokerId": BROKER_ID,
+            "symbolQuoteId": QUOTE_ID,
+            "date": "2026-01-05T00:00:00",
+            "action": "buy",
+            "amount": 10.0,
+            "price": "USD 12.50",
+            "priceExchangeRate": "1.25",
+            "priceExchangeRateCurrency": "EUR",
+            "costs": "USD 1.00",
+            "costsExchangeRate": "1.25",
+            "costsExchangeRateCurrency": "EUR",
+        }
+        assert "PDT #7" in repairs[0].line()
+
+    def test_a_fee_pdt_holds_in_eur_gets_no_rate(self, db, seeded):
+        pdt = FakePDT()
+        pdt.records["/transactions"].append(
+            _sheet_row(costs={"value": "-3.00", "currency": "EUR"})
+        )
+
+        repairs, _left = pdt_api.rate_repairs(pdt_api.build_plan(db, pdt))
+
+        assert repairs[0].body["costs"] == "EUR 3.00"
+        assert "costsExchangeRate" not in repairs[0].body
+
+    def test_a_pence_row_gets_the_rate_in_pence(self, db):
+        pid = db.get_or_create_portfolio("Example Broker", base_currency="EUR")
+        aid = db.create_asset(
+            symbol=ISIN, name="Example Corp", asset_type="stock", currency="GBP"
+        )
+        db.create_transaction(
+            asset_id=aid,
+            transaction_type="buy",
+            quantity=5,
+            price=1.5,
+            total_amount=7.5,
+            currency="GBP",
+            transaction_date="2026-01-05",
+            portfolio_id=pid,
+        )
+        pdt = FakePDT()
+        pdt.quotes[0]["currencyCode"] = "GBX"
+        pdt.records["/transactions"].append(
+            _sheet_row(
+                amount="5.00",
+                price={"value": "150.00", "currency": "GBX"},
+                costs=None,
+            )
+        )
+
+        repairs, left = pdt_api.rate_repairs(pdt_api.build_plan(db, pdt))
+
+        assert left == []
+        # 1.25 EUR per GBP: 0.8 pounds, 80 pence, per EUR.
+        assert repairs[0].body["price"] == "GBX 150.00"
+        assert repairs[0].body["priceExchangeRate"] == "80"
+
+    def test_apply_updates_and_checks_each_row(self, db, seeded):
+        pdt = FakePDT()
+        pdt.records["/transactions"].append(_sheet_row())
+        repairs, _left = pdt_api.rate_repairs(pdt_api.build_plan(db, pdt))
+
+        done = pdt_api.apply_rate_repairs(pdt, repairs)
+
+        assert len(done) == 1
+        assert [path for path, _b in pdt.puts] == ["/transactions/7"]
+        # A second look finds nothing left to repair.
+        assert pdt_api.build_plan(db, pdt).no_rate == []
+
+    def test_apply_stops_when_pdt_changes_more_than_the_rate(self, db, seeded):
+        pdt = FakePDT()
+        pdt.records["/transactions"].append(_sheet_row())
+        pdt.records["/transactions"].append(_sheet_row(rec_id=8))
+        seeded_second = db.create_transaction(
+            asset_id=seeded["aid"],
+            transaction_type="buy",
+            quantity=10,
+            price=12.5,
+            total_amount=126.0,
+            fees=1.0,
+            currency="USD",
+            transaction_date="2026-01-05",
+            portfolio_id=seeded["pid"],
+        )
+        assert seeded_second
+        repairs, _left = pdt_api.rate_repairs(pdt_api.build_plan(db, pdt))
+        assert len(repairs) == 2
+        pdt.put_changes = {"costs": {"value": "1.00", "currency": "USD"}}
+
+        with pytest.raises(pdt_api.PDTApiError) as err:
+            pdt_api.apply_rate_repairs(pdt, repairs)
+
+        assert err.value.code == "REPAIR_CHANGED_ROW"
+        assert len(pdt.puts) == 1
+
+    def test_apply_stops_when_the_rate_did_not_stick(self, db, seeded):
+        pdt = FakePDT()
+        pdt.records["/transactions"].append(_sheet_row())
+        repairs, _left = pdt_api.rate_repairs(pdt_api.build_plan(db, pdt))
+        pdt.put_ignored = True
+
+        with pytest.raises(pdt_api.PDTApiError) as err:
+            pdt_api.apply_rate_repairs(pdt, repairs)
+
+        assert err.value.code == "REPAIR_NO_EFFECT"
 
 
 class TestSymbolResolver:

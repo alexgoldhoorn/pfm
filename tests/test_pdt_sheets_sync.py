@@ -753,3 +753,86 @@ class TestBrokerMapping:
         assert result.bookings[0].broker == "Example Plan Bank"
         # Unmapped brokers are left alone
         assert result.dividends[0].broker == "MyInvestor"
+
+
+class TestPushExchangeRates:
+    """Foreign-currency rows carry the rate that settles them in EUR."""
+
+    _ASSET = {
+        "id": 10,
+        "symbol": "US0000000001",
+        "name": "Example Corp",
+        "asset_type": "stock",
+        "exchange": "Nasdaq",
+        "currency": "USD",
+    }
+
+    def _push(self, transactions, assets=None):
+        sync = _make_sync()
+        written = {}
+        sync._write_sheet = lambda name, rows: written.update({name: rows})
+        adapter = _make_db_adapter(
+            transactions=transactions,
+            assets=assets or [self._ASSET],
+            portfolios=[{"id": 1, "name": "MyInvestor"}],
+        )
+        return sync.push(adapter), written
+
+    def _tx(self, **over):
+        row = {
+            "id": 1,
+            "asset_id": 10,
+            "portfolio_id": 1,
+            "transaction_type": "buy",
+            "quantity": 2,
+            "price": 50.0,
+            "total_amount": 101.0,
+            "fees": 1.0,
+            "tax": 0,
+            "currency": "USD",
+            "transaction_date": "2026-01-05",
+        }
+        row.update(over)
+        return row
+
+    def test_usd_buy_gets_price_and_costs_rate(self):
+        result, written = self._push([self._tx()])
+
+        row = written["Transactions"][3]
+        # 0.8 EUR per USD in the test table: 1.25 USD per EUR.
+        assert row[10:13] == ["USD", 1.25, "EUR"]
+        assert row[13:17] == [1.0, "USD", 1.25, "EUR"]
+        # No tax leg, so no rate for it.
+        assert row[17:21] == [None, None, None, None]
+        assert not any("exchange rate" in w for w in result["warnings"])
+
+    def test_eur_buy_gets_no_rate(self):
+        _result, written = self._push([self._tx(currency="EUR")])
+
+        row = written["Transactions"][3]
+        assert row[10:13] == ["EUR", None, None]
+        assert row[15:17] == [None, None]
+
+    def test_usd_dividend_gets_amount_and_tax_rate(self):
+        _result, written = self._push(
+            [
+                self._tx(
+                    transaction_type="dividend",
+                    quantity=1,
+                    price=4.0,
+                    total_amount=4.0,
+                    tax=0.6,
+                    fees=0,
+                )
+            ]
+        )
+
+        row = written["Dividends"][3]
+        assert row[8:12] == [4.0, "USD", 1.25, "EUR"]
+        assert row[12:16] == [0.6, "USD", 1.25, "EUR"]
+
+    def test_missing_rate_is_a_warning(self):
+        result, written = self._push([self._tx(currency="XXX")])
+
+        assert written["Transactions"][3][11:13] == [None, None]
+        assert any("without an exchange rate" in w for w in result["warnings"])

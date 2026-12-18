@@ -13,6 +13,7 @@ followed by data rows starting at row 4.
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
@@ -20,6 +21,8 @@ from typing import Any, Iterator, List, Optional, Tuple
 
 from .pdt_brokers import load_broker_map, to_pdt
 from .mintos_csv_parser import MINTOS_SYMBOL
+
+logger = logging.getLogger(__name__)
 
 try:
     import openpyxl
@@ -696,6 +699,117 @@ def _pdt_exports_asset(asset: dict) -> bool:
     return str(asset.get("symbol") or "").upper() not in _PDT_SKIP_SYMBOLS
 
 
+# The currency every pfm broker account settles in. A trade in another
+# currency is exported with a rate into this one.
+PDT_SETTLEMENT_CURRENCY = "EUR"
+
+
+def _historic_fx(db: Any, currency: str, on: date) -> Tuple[float, bool]:
+    """EUR per unit of *currency* on a day, and whether it is only today's rate.
+
+    The one network-backed call of the PDT exporters; tests replace it.
+    """
+    from portf_manager import market
+
+    return market.get_fx_eur_on(db, currency, on)
+
+
+def _pdt_exchange_rate(
+    db: Any, currency: Optional[str], day: Any
+) -> Tuple[Optional[float], bool]:
+    """The rate PDT needs to settle a foreign-currency amount in EUR.
+
+    PDT keeps one cash balance per currency. A buy in USD without a rate is
+    paid from USD cash, which the brokers pfm tracks never hold: every trade
+    there is settled in EUR. Exported without a rate, each foreign trade left
+    PDT with a negative USD, GBP or SEK balance and an exchange loss on it.
+
+    PDT's convention is units of the amount's currency per 1 EUR, so the
+    converted amount is ``amount / rate``.
+
+    Args:
+        db: Database handle (historical FX cache).
+        currency: The amount's currency.
+        day: The trade date (date, datetime or ``YYYY-MM-DD`` text).
+
+    Returns:
+        ``(rate, approximate)``. ``(None, False)`` for EUR or no currency: no
+        rate is needed. ``(None, True)`` when no rate could be found.
+        ``approximate`` with a rate means it is not the trade date's rate.
+    """
+    raw = (currency or "").strip()
+    if not raw or raw.upper() == PDT_SETTLEMENT_CURRENCY:
+        return None, False
+    # pence: 100 to the pound
+    pence = raw == "GBp" or raw.upper() == "GBX"
+    code = "GBP" if pence else raw.upper()
+    try:
+        if isinstance(day, datetime):
+            on = day.date()
+        elif isinstance(day, date):
+            on = day
+        else:
+            on = date.fromisoformat(str(day)[:10])
+        eur_per_unit, stale = _historic_fx(db, code, on)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("No exchange rate for %s on %s: %s", code, day, e)
+        return None, True
+    if not eur_per_unit or eur_per_unit <= 0:
+        return None, True
+    rate = (100.0 if pence else 1.0) / float(eur_per_unit)
+    return round(rate, 8), bool(stale)
+
+
+class PDTRateBook:
+    """Looks up export rates and counts the ones that are absent or rough."""
+
+    def __init__(self, db: Any) -> None:
+        self._db = db
+        self._memo: dict = {}
+        self.missing = 0
+        self.approximate = 0
+
+    def rate(self, currency: Optional[str], day: Any) -> Optional[float]:
+        """Rate for one exported row, counted once per row."""
+        key = ((currency or "").strip(), str(day)[:10])
+        if key not in self._memo:
+            self._memo[key] = _pdt_exchange_rate(self._db, currency, day)
+        rate, rough = self._memo[key]
+        if rate is None and rough:
+            self.missing += 1
+        elif rough:
+            self.approximate += 1
+        return rate
+
+    def warnings(self) -> List[str]:
+        """Sentences for the export result."""
+        return pdt_rate_warnings(self.missing, self.approximate)
+
+
+def _rate_cells(rate: Optional[float], present: Any = True) -> Tuple[Any, Any]:
+    """The (rate, rate currency) cells of one leg; empty without a rate or leg."""
+    if rate is None or not present:
+        return None, None
+    return rate, PDT_SETTLEMENT_CURRENCY
+
+
+def pdt_rate_warnings(missing: int, approximate: int) -> List[str]:
+    """Sentences for the export result about rates that are absent or rough."""
+    out = []
+    if missing:
+        out.append(
+            f"{missing} foreign-currency row(s) went out without an exchange "
+            "rate (none could be found): PDT will book them against a cash "
+            "balance in that currency."
+        )
+    if approximate:
+        out.append(
+            f"{approximate} foreign-currency row(s) carry today's exchange "
+            "rate, not the trade date's (no history for that day)."
+        )
+    return out
+
+
 def _pdt_bond_quantity_price(
     asset_type: str,
     quantity: Optional[float],
@@ -725,6 +839,7 @@ class PDTXLSXExporter:
     """Exports portfolio data to the PDT v2 XLSX format."""
 
     _broker_map: dict = {}
+    _rates: Any = None
 
     def export(
         self,
@@ -742,6 +857,7 @@ class PDTXLSXExporter:
         """
         # Portfolio names PDT doesn't list are written as their mapped broker
         self._broker_map = load_broker_map(db_adapter)
+        self._rates = PDTRateBook(db_adapter)
         wb = Workbook()
         # remove default blank sheet
         wb.remove(wb.active)
@@ -793,6 +909,7 @@ class PDTXLSXExporter:
             tax = tx.get("tax") or 0
             # tx["currency"] is COALESCE(t.currency, a.currency) — correct per transaction
             currency = tx.get("currency") or asset.get("currency", "EUR")
+            rate = self._rates.rate(currency, tx.get("transaction_date"))
             exchange = _pdt_exchange(
                 asset.get("exchange"), asset_type, asset.get("symbol")
             )
@@ -813,16 +930,13 @@ class PDTXLSXExporter:
                     quantity,
                     price,
                     currency,
-                    None,
-                    None,
+                    *_rate_cells(rate),
                     fees if fees else None,
                     currency if fees else None,
-                    None,
-                    None,
+                    *_rate_cells(rate, fees),
                     tax if tax else None,
                     currency if tax else None,
-                    None,
-                    None,
+                    *_rate_cells(rate, tax),
                 ]
             )
 
@@ -855,6 +969,7 @@ class PDTXLSXExporter:
 
             # tx["currency"] is COALESCE(t.currency, a.currency) — correct per transaction
             currency = tx.get("currency") or asset.get("currency", "EUR")
+            rate = self._rates.rate(currency, tx.get("transaction_date"))
             # total_amount is the dividend received; price*quantity may also work
             dividend_amount = tx.get("total_amount") or (
                 (tx.get("price") or 0) * (tx.get("quantity") or 1)
@@ -876,12 +991,10 @@ class PDTXLSXExporter:
                     "Cash",
                     dividend_amount,
                     currency,
-                    None,
-                    None,
+                    *_rate_cells(rate),
                     tax if tax else None,
                     currency if tax else None,
-                    None,
-                    None,
+                    *_rate_cells(rate, tax),
                     None,
                     None,
                     None,

@@ -1230,3 +1230,42 @@ class TestAssetTypePDTMapping:
 
     def test_unknown_defaults_to_stock_market(self):
         assert _asset_type_to_pdt_type("unknown_type") == "Stock market"
+
+
+class TestExchangeRateHelper:
+    """``_pdt_exchange_rate``: units of the currency per 1 EUR."""
+
+    def test_eur_needs_none(self):
+        from portf_manager.parsers.pdt_xlsx_parser import _pdt_exchange_rate
+
+        assert _pdt_exchange_rate(None, "EUR", "2026-01-05") == (None, False)
+        assert _pdt_exchange_rate(None, None, "2026-01-05") == (None, False)
+
+    def test_rate_is_inverted_to_pdts_convention(self):
+        from portf_manager.parsers.pdt_xlsx_parser import _pdt_exchange_rate
+
+        # 0.8 EUR per USD in the suite's table.
+        assert _pdt_exchange_rate(None, "usd", "2026-01-05") == (1.25, False)
+
+    def test_pence_are_a_hundred_to_the_pound(self):
+        from portf_manager.parsers.pdt_xlsx_parser import _pdt_exchange_rate
+
+        # 1.25 EUR per GBP: 0.8 GBP, so 80 pence, per EUR.
+        assert _pdt_exchange_rate(None, "GBX", "2026-01-05") == (80.0, False)
+
+    def test_no_rate_found_is_flagged(self):
+        from portf_manager.parsers.pdt_xlsx_parser import _pdt_exchange_rate
+
+        assert _pdt_exchange_rate(None, "XXX", "2026-01-05") == (None, True)
+        assert _pdt_exchange_rate(None, "USD", "not a date") == (None, True)
+
+    def test_rate_book_counts_each_row(self):
+        from portf_manager.parsers.pdt_xlsx_parser import PDTRateBook
+
+        book = PDTRateBook(None)
+        assert book.rate("USD", "2026-01-05") == 1.25
+        assert book.rate("XXX", "2026-01-05") is None
+        assert book.rate("XXX", "2026-01-05") is None
+        assert book.rate("EUR", "2026-01-05") is None
+        assert (book.missing, book.approximate) == (2, 0)
+        assert len(book.warnings()) == 1
