@@ -79,6 +79,85 @@ PERFORMANCE_BENCHMARKS: dict[str, dict[str, Any]] = {
 }
 DEFAULT_BENCHMARK = "VWCE.DE"
 
+# A benchmark made of several tickers, for a portfolio that is not all shares.
+# It is asked for under this key; its parts and weights are the app setting
+# ``benchmark_blend`` ("TICKER:weight,TICKER:weight", weights in percent).
+BLEND_BENCHMARK = "BLEND"
+BLEND_SETTING_KEY = "benchmark_blend"
+DEFAULT_BLEND = "VWCE.DE:89,SYBA.DE:11"
+# Tickers a blend can use besides the list above, with a readable name.
+BLEND_PART_LABELS: dict[str, str] = {
+    "SYBA.DE": "Euro aggregate bonds",
+    "VWCE.DE": "FTSE All-World",
+    "IWDA.AS": "MSCI World",
+}
+
+
+def parse_blend(text: Optional[str]) -> list[tuple[str, float]]:
+    """Parse a blend definition into ``(ticker, weight)`` pairs summing to 1.
+
+    Args:
+        text: "TICKER:weight,TICKER:weight" with weights in percent; empty or
+            None gives the default blend.
+
+    Raises:
+        ValueError: a part is malformed, a weight is not positive, a ticker is
+            repeated, or the weights do not add up to 100.
+    """
+    parts: list[tuple[str, float]] = []
+    for chunk in (text or DEFAULT_BLEND).split(","):
+        ticker, sep, weight = chunk.strip().partition(":")
+        ticker = ticker.strip().upper()
+        try:
+            pct = float(weight)
+        except ValueError:
+            pct = 0.0
+        if not sep or not ticker or pct <= 0:
+            raise ValueError(f"Bad blend part '{chunk.strip()}': use TICKER:weight")
+        if ticker == BLEND_BENCHMARK or any(t == ticker for t, _ in parts):
+            raise ValueError(f"Blend names '{ticker}' twice or names itself")
+        parts.append((ticker, pct))
+    total = sum(w for _, w in parts)
+    if abs(total - 100.0) > 0.01:
+        raise ValueError(f"Blend weights add up to {total:g}, not 100")
+    return [(t, w / 100.0) for t, w in parts]
+
+
+def blend_label(parts: list[tuple[str, float]]) -> str:
+    """Readable name of a blend, largest part first."""
+    ordered = sorted(parts, key=lambda p: -p[1])
+    return " + ".join(f"{w * 100:g}% {BLEND_PART_LABELS.get(t, t)}" for t, w in ordered)
+
+
+def blend_closes(
+    series: list[list[tuple[str, float]]], weights: list[float]
+) -> list[tuple[str, float]]:
+    """One index from several close series, rebalanced to the weights daily.
+
+    Only days on which every part has a close are used, so a holiday on one
+    exchange drops that day instead of mixing a fresh close with a stale one.
+    The index starts at 100 on the first common day.
+
+    Args:
+        series: per part, ``(date, close)`` pairs in ascending date order.
+        weights: weight of each part, summing to 1.
+    """
+    if not series or any(not s for s in series):
+        return []
+    maps = [dict(s) for s in series]
+    days = sorted(set(maps[0]).intersection(*maps[1:]))
+    out: list[tuple[str, float]] = []
+    level = 100.0
+    for i, day in enumerate(days):
+        if i:
+            prev = days[i - 1]
+            level *= 1 + sum(
+                w * (m[day] / m[prev] - 1) for m, w in zip(maps, weights) if m[prev]
+            )
+        out.append((day, level))
+    return out
+
+
 # "Since funded" TWR: it starts on the first day the portfolio's value reached
 # this fraction of its current value, so a tiny early base (a first small
 # position that moved a lot) doesn't dominate the time-weighted figure.

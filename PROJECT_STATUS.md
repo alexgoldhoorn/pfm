@@ -7,6 +7,8 @@
 
 Last updated: 2026-12-18
 
+**Recent (2026-12-18):** **A blended benchmark, and web views for look-through, gain split, drawdown and money-weighted return.** Benchmark `BLEND` builds one EUR index from several tickers, rebalanced daily (setting `benchmark_blend`, default 89% VWCE.DE + 11% SYBA.DE; `GET`/`PUT /analytics/benchmark-blend`), and is selectable in Analytics and Settings. Web client: Caps rows show "x% counting funds" and "No new buys", with a "Largest companies, counting funds" table under them; the Performance windows table has an "On your money" column; Risk has a drawdown chart; Gain/loss shows total = prices + exchange rates + costs. Docs `analytics.md`, `research-rebalance.md`, `networth-portfolios.md`.
+
 **Recent (2026-12-18):** **Drawdown by day, and the return on your own money per window.** `GET /analytics/drawdown` returns the daily drawdown series with the peak, low and recovery dates of the worst fall. Each standard window of `/analytics/performance` adds the money-weighted return (`mwr_pct`), printed by MCP `performance`. No chart yet. Docs `analytics.md`.
 
 **Recent (2026-12-18):** **A gain is split into price, exchange rate and costs.** `GET /portfolios/holdings?gain_split=true` adds `cost_basis_eur_paid`, `pnl_eur` and its parts `pnl_price_eur`, `pnl_fx_eur`, `pnl_costs_eur` per open holding and in the summary; MCP `portfolio_holdings` prints them. Existing fields unchanged. No web page yet. Docs `networth-portfolios.md`.

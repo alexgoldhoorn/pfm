@@ -2634,13 +2634,13 @@ function _perfWindowReason(row) {
 // One row of the standard-windows table: you, the benchmark, the difference,
 // each annualised ("a year") for windows over a year. The selected period's
 // row is marked (aria-current) so the period buttons still point somewhere.
-function performanceWindowRowHtml(row, period) {
+function performanceWindowRowHtml(row, period, withMwr) {
     const label = esc(PERF_WINDOW_LABELS[row.key] || row.key);
     const current = row.key === period || (row.key === 'inception' && period === 'all');
     const attrs = current ? ' class="table-active" aria-current="true"' : '';
     const head = `<th scope="row" class="fw-normal">${label}</th>`;
     if (_perfPct(row.twr_pct, 2) == null) {
-        return `<tr${attrs} data-window="${esc(row.key)}">${head}<td colspan="3" class="text-muted">${_perfWindowReason(row)}</td></tr>`;
+        return `<tr${attrs} data-window="${esc(row.key)}">${head}<td colspan="${withMwr ? 4 : 3}" class="text-muted">${_perfWindowReason(row)}</td></tr>`;
     }
     const annual = row.difference_basis === 'annualised';
     const you = annual ? _perfPct(row.twr_annualised_pct, 1) : _perfPct(row.twr_pct, 2);
@@ -2651,7 +2651,16 @@ function performanceWindowRowHtml(row, period) {
     return `<tr${attrs} data-window="${esc(row.key)}">${head}`
         + `<td class="text-end font-tabular ${_perfCls(annual ? row.twr_annualised_pct : row.twr_pct)}">${you}${unit}</td>`
         + `<td class="text-end font-tabular">${bench || '—'}${bench ? unit : ''}</td>`
-        + `<td class="text-end font-tabular fw-semibold ${_perfCls(row.difference_pts)}">${diff}</td></tr>`;
+        + `<td class="text-end font-tabular fw-semibold ${_perfCls(row.difference_pts)}">${diff}</td>`
+        + (withMwr ? _perfMwrCellHtml(row, annual) : '') + '</tr>';
+}
+// The money-weighted figure of a window, in the row's unit (a year for
+// windows over a year), or a dash when it could not be solved.
+function _perfMwrCellHtml(row, annual) {
+    const v = annual ? row.mwr_annualised_pct : row.mwr_pct;
+    const txt = _perfPct(v, annual ? 1 : 2);
+    const unit = annual && txt ? '<span class="text-muted"> a year</span>' : '';
+    return `<td class="text-end font-tabular text-muted" data-testid="perfMwr">${txt || '—'}${unit}</td>`;
 }
 window.performanceWindowRowHtml = performanceWindowRowHtml;
 
@@ -2760,11 +2769,13 @@ function performanceCardHtml(d, period, benchmark, today) {
     const vsLine = youCum
         ? `<div class="small text-muted mt-1" data-testid="perfVsLine">${tip('periodReturn', 'You')} <span class="fw-semibold ${_perfCls(head.twr)}">${youCum}</span>${youYear ? ` (${youYear})` : ''} · ${tip('benchmark', benchName)} <span class="fw-semibold">${benchCum || '—'}</span>${benchCum && benchYear ? ` (${benchYear})` : ''}, in EUR</div>`
         : '';
+    // The money-weighted column shows only when the server sends it.
+    const withMwr = others.some(r => r.mwr_pct != null);
     const table = others.length ? `
             <table class="table table-sm pfm-perf-windows mt-2 mb-0" data-testid="perfWindows">
                 <caption class="visually-hidden">Time-weighted return against ${benchName} over the standard windows</caption>
-                <thead><tr><th scope="col" class="fw-normal text-muted">Window</th><th scope="col" class="text-end fw-normal text-muted">You</th><th scope="col" class="text-end fw-normal text-muted">Benchmark</th><th scope="col" class="text-end fw-normal text-muted">Difference</th></tr></thead>
-                <tbody>${others.map(r => performanceWindowRowHtml(r, period)).join('')}</tbody>
+                <thead><tr><th scope="col" class="fw-normal text-muted">Window</th><th scope="col" class="text-end fw-normal text-muted">You</th><th scope="col" class="text-end fw-normal text-muted">Benchmark</th><th scope="col" class="text-end fw-normal text-muted">Difference</th>${withMwr ? `<th scope="col" class="text-end fw-normal text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.mwrWindow || '')}">On your money</th>` : ''}</tr></thead>
+                <tbody>${others.map(r => performanceWindowRowHtml(r, period, withMwr)).join('')}</tbody>
             </table>` : '';
 
     // Secondary: money-weighted (IRR a year), or the total return for a
@@ -3667,15 +3678,30 @@ function setupAnalyticsTabs() {
 
 // Gain/loss leaderboard: top unrealised winners & losers (from holdings)
 // plus realised gains/losses this year (from the tax estimate).
+// Pure: the unrealised gain against euros paid, split into price, exchange
+// rate and costs. '' when the server did not send the split.
+function gainSplitHtml(summary) {
+    if (!summary || summary.pnl_eur == null || summary.pnl_price_eur == null) return '';
+    const num = v => parseFloat(v) || 0;
+    const part = (label, v) => `<div><div class="small text-muted">${label}</div><div class="font-tabular fw-semibold ${num(v) < 0 ? 'text-danger' : (num(v) > 0 ? 'text-success' : '')}">${num(v) > 0 ? '+' : ''}${Fmt.amt(esc(Fmt.money(num(v), 'EUR', 0)))}</div></div>`;
+    return `<div class="border rounded p-3 mb-3" data-testid="gainSplit">
+        <div class="small text-muted mb-2" data-bs-toggle="tooltip" title="${esc((window.METRIC_HELP || {}).gainSplit || '')}">Gain on what you hold, against the euros you paid <i class="bi bi-info-circle"></i></div>
+        <div class="d-flex flex-wrap" style="column-gap:2rem;row-gap:.5rem;">
+            ${part('Total', summary.pnl_eur)}${part('From prices', summary.pnl_price_eur)}${part('From exchange rates', summary.pnl_fx_eur)}${part('Buying costs', summary.pnl_costs_eur)}
+        </div></div>`;
+}
+window.gainSplitHtml = gainSplitHtml;
+
 async function loadAnalyticsGainLoss() {
     const body = document.getElementById('anGainLossBody');
     if (!body) return;
     body.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>';
     try {
         const year = (document.getElementById('anTaxYear') || {}).value || new Date().getFullYear();
-        const [data, tax] = await Promise.all([
+        const [data, tax, split] = await Promise.all([
             window.apiClient.getHoldings(),
             window.apiClient.getTaxEstimate(year).catch(() => ({ realised_by_symbol: [] })),
+            window.apiClient.getHoldingsGainSplit().catch(() => null),
         ]);
         const holdings = (data.holdings || []).filter(h => parseFloat(h.quantity || 0) > 0);
         const hv = h => parseFloat(h.total_value_eur ?? h.total_value ?? 0) || 0;
@@ -3717,6 +3743,7 @@ async function loadAnalyticsGainLoss() {
 
         body.innerHTML = `
             <p class="text-muted small mb-3">Unrealised is mark-to-market on current holdings (EUR). Realised is locked-in FIFO gains/losses for ${year}.</p>
+            ${gainSplitHtml(split && split.summary)}
             <div class="row g-3">
                 ${tbl('Top unrealised winners (€)', winners)}
                 ${tbl('Top unrealised losers (€)', losers)}
@@ -4944,6 +4971,65 @@ function riskTileColClass(i, n) {
 }
 window.riskTileColClass = riskTileColClass;
 
+// Pure: one sentence on the worst fall in the window and where it stands now.
+function drawdownNoteText(d) {
+    if (!d || d.max_drawdown_pct == null) return '';
+    const worst = parseFloat(d.max_drawdown_pct);
+    if (!(worst < 0)) return 'No fall from a high in this window.';
+    const span = d.peak_date && d.trough_date ? `, from ${Fmt.date(d.peak_date)} to ${Fmt.date(d.trough_date)}` : '';
+    const now = parseFloat(d.current_drawdown_pct);
+    const tail = d.recovered_date
+        ? `back at a new high on ${Fmt.date(d.recovered_date)}.`
+        : (now < 0 ? `not yet recovered: now ${Fmt.pct(Math.abs(now), 1)} below the high.` : 'now back at the high.');
+    return `Worst fall ${Fmt.pct(Math.abs(worst), 1)}${span}; ${tail}`;
+}
+window.drawdownNoteText = drawdownNoteText;
+
+let _drawdownChart = null;
+// The drawdown line under the risk tiles. Its own failure hides the block:
+// the tiles above already carry the worst and current drawdown.
+async function _loadDrawdownChart(win) {
+    const wrap = document.getElementById('anDrawdownWrap');
+    const canvas = document.getElementById('anDrawdownChart');
+    if (!wrap || !canvas || typeof Chart === 'undefined') return;
+    let d;
+    try {
+        d = await window.apiClient.getDrawdown(win === 'all' ? 'all' : '1y');
+    } catch (err) {
+        console.warn('Drawdown chart failed to load:', err);
+        return;
+    }
+    const pts = d.points || [];
+    if (pts.length < 2) return;
+    wrap.style.display = '';
+    const note = document.getElementById('anDrawdownNote');
+    if (note) note.textContent = drawdownNoteText(d);
+    if (_drawdownChart) { _drawdownChart.destroy(); _drawdownChart = null; }
+    _drawdownChart = new Chart(canvas, {
+        type: 'line',
+        data: {
+            labels: pts.map(p => Fmt.date(p.date)),
+            datasets: [{
+                label: 'Below the high', data: pts.map(p => p.drawdown_pct),
+                borderColor: cssVar('--pfm-neg', '#b02a37'), backgroundColor: 'transparent',
+                pointRadius: 0, borderWidth: 1.5,
+            }],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: { callbacks: { label: item => ` ${fmtSignedPct(item.raw, 1)}` } },
+            },
+            scales: {
+                x: { ticks: { maxTicksLimit: 6, autoSkip: true } },
+                y: { max: 0, ticks: { callback: v => `${v}%` } },
+            },
+        },
+    });
+}
+
 // f) Risk section
 async function loadAnalyticsRisk() {
     const body = document.getElementById('anRiskBody');
@@ -5002,7 +5088,13 @@ async function loadAnalyticsRisk() {
             </div>
             <div class="small text-muted mt-3" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.riskReturns)}">
                 <i class="bi bi-info-circle me-1"></i>${esc(range)} · ${d.snapshots_used ?? '—'} daily snapshots · flow-adjusted returns · ${esc(fmtRiskFree(d))}${confNote}
+            </div>
+            <div class="mt-4" id="anDrawdownWrap" style="display:none;">
+                <h2 class="h6 dash-section-label">Drawdown <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" title="${esc(METRIC_HELP.drawdownChart || '')}"></i></h2>
+                <div class="small text-muted mb-2" id="anDrawdownNote" data-testid="drawdownNote"></div>
+                <div style="height:180px;"><canvas id="anDrawdownChart" role="img" aria-label="Portfolio drawdown from its running high, by day"></canvas></div>
             </div>`;
+        _loadDrawdownChart(win);
     } catch (err) {
         body.innerHTML = cardErrorHtml('risk metrics', err, () => loadAnalyticsRisk());
     }

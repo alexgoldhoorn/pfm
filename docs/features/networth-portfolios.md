@@ -333,6 +333,7 @@ takes `lead`: `total_value` (default, left out of the answer), `net_worth` or
 
 ## Must-know gotchas before editing
 
+- **Web:** Analytics → Gain/loss shows the summary split (`gainSplitHtml`: total, from prices, from exchange rates, buying costs) from a second, non-fatal call with `gain_split=true`; the tables below it still use the plain call.
 - **Two costs, on purpose.** `cost_basis` (asset currency) with `summary.total_cost` (that cost at today's rate) answer "what did the price do"; `cost_basis_eur_paid` answers "what did I pay". Do not replace one with the other: `pnl_pct` and the MCP and chat tools read the first. `gain_split` is the bridge between them.
 
 _Area: Net worth, balance sheet, loans, retirement, brokers/portfolios, goals, sync. Kept here from the CLAUDE.md feature table._

@@ -1070,6 +1070,7 @@
                                         <div class="border rounded p-3 mb-3" id="rebalanceCaps">
                                             <h2 class="h6 fw-semibold mb-2"><i class="bi bi-rulers me-2"></i>Caps <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" id="capsHelp"></i> <span class="small text-muted fw-normal" id="capsAsOf"></span></h2>
                                             <div id="capsBody"><p class="text-muted small mb-0"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</p></div>
+                                            <div id="capsIssuers"></div>
                                             <form id="capForm" class="row g-2 align-items-end mt-1" data-pfm-guard>
                                                 <div class="col-6 col-sm-3">
                                                     <label class="form-label small mb-1" for="capScope">Scope</label>
@@ -1446,6 +1447,7 @@
                                 <select class="form-select form-select-sm" id="anBenchmark" style="width:auto;max-width:100%;min-width:0;flex:0 1 auto;">
                                     <option value="VWCE.DE">FTSE All-World, EUR, dividends reinvested (VWCE.DE)</option>
                                     <option value="IWDA.AS">MSCI World, EUR, dividends reinvested (IWDA.AS)</option>
+                                <option value="BLEND">Blend of shares and bonds, EUR, dividends reinvested (BLEND)</option>
                                     <option value="^GSPC">S&amp;P 500, price only (^GSPC)</option>
                                     <option value="^IXIC">NASDAQ, price only (^IXIC)</option>
                                     <option value="URTH">MSCI World, USD ETF (URTH)</option>
@@ -5799,6 +5801,7 @@ Principal payment = monthly_payment &minus; monthly_interest</pre>
                             <select class="form-select" id="setBenchmark">
                                 <option value="VWCE.DE">FTSE All-World, EUR, dividends reinvested (VWCE.DE)</option>
                                 <option value="IWDA.AS">MSCI World, EUR, dividends reinvested (IWDA.AS)</option>
+                                <option value="BLEND">Blend of shares and bonds, EUR, dividends reinvested (BLEND)</option>
                                 <option value="^GSPC">S&amp;P 500, price only (^GSPC)</option>
                                 <option value="^IXIC">NASDAQ, price only (^IXIC)</option>
                                 <option value="URTH">MSCI World, USD ETF (URTH)</option>

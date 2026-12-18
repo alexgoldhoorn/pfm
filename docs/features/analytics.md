@@ -598,9 +598,23 @@ hypothetical moves.
   investable_override_eur=)`, which replaces only the investments part of the pot.
 - Chat tool `get_stress_test(scenario)`, MCP tool `stress_test(scenario)`.
 
+### Blended benchmark (2026-12-18)
+
+- **Key `BLEND`** is accepted wherever a benchmark ticker is (`/analytics/performance`, `/yearly`, `/risk`, `/progress`): `_benchmark_closes_eur` hands it to `_blend_closes_eur`, which loads each part's EUR closes the usual way and joins them with `performance.blend_closes` into one index starting at 100. Everything downstream (`benchmark_return_from`, standard windows, beta) sees an ordinary close series.
+- **Definition:** app setting `benchmark_blend`, text `TICKER:weight,TICKER:weight` with weights in percent adding up to 100 (`performance.parse_blend`). Unset means `DEFAULT_BLEND` = 89% `VWCE.DE` + 11% `SYBA.DE` (a euro aggregate bond ETF). `GET /analytics/benchmark-blend` returns `{key, label, parts, is_default}`; `PUT` with `{"blend": "..."}` stores it (422 on a bad one). There is no form for it in the web client: the option "Blend of shares and bonds" uses whatever is stored and the card shows the label the API returns.
+- **Rebalanced daily:** each day's blend return is the weighted sum of the parts' returns that day. Only days on which every part has a close count, so a holiday on one exchange drops that day for all.
+- **A stored blend that cannot be parsed is a 422**, never the default: the `except Exception` blocks around benchmark fetches re-raise `HTTPException` for this.
+- `total_return` is False only when a part is a known price-only index; a ticker outside `PERFORMANCE_BENCHMARKS` counts as an ETF adjusted for payouts.
+
+### Web views for the 2026-12-18 additions
+
+- **Risk → Drawdown chart** (`_loadDrawdownChart`, `drawdownNoteText`): a line of `/analytics/drawdown` under the tiles, for the window the Risk select shows. Its own failure hides the block; the tiles already carry the two figures.
+- **Performance windows → "On your money"** column (`_perfMwrCellHtml`): `mwr_pct`, or `mwr_annualised_pct` for rows shown per year. The column appears only when a row carries `mwr_pct`.
+- **Rebalance → Caps → "Largest companies, counting funds"** (`issuerExposureHtml`, `loadIssuerExposure`, in `#capsIssuers`): `/analytics/issuer-exposure?min_pct=1.5`; "In funds" is `via_funds_eur / total_value_eur`.
+
 ### Drawdown series and money-weighted windows (2026-12-18)
 
-- **`GET /analytics/drawdown?window=all|1y`** (`risk_metrics.drawdown_series`): per day how far the portfolio was below its earlier high (`points: [{date, drawdown_pct}]`, 0 at a high), `max_drawdown_pct` with `peak_date` (the high the worst fall started from), `trough_date` and `recovered_date` (first day back at that high; None while still below), and `current_drawdown_pct`. Same snapshots, flow adjustment and left-out portfolios as `/analytics/risk`, so the two agree; a deposit is not a recovery. Under two daily returns the points are empty and the figures None. No chart in the web client yet.
+- **`GET /analytics/drawdown?window=all|1y`** (`risk_metrics.drawdown_series`): per day how far the portfolio was below its earlier high (`points: [{date, drawdown_pct}]`, 0 at a high), `max_drawdown_pct` with `peak_date` (the high the worst fall started from), `trough_date` and `recovered_date` (first day back at that high; None while still below), and `current_drawdown_pct`. Same snapshots, flow adjustment and left-out portfolios as `/analytics/risk`, so the two agree; a deposit is not a recovery. Under two daily returns the points are empty and the figures None. Charted on the Risk tab (see "Web views" above).
 - **Money-weighted return per window.** Each `standard_windows` row of `/analytics/performance` adds `mwr_pct` and, for the annualised windows, `mwr_annualised_pct` (`performance.window_money_weighted`): the opening value as the stake, each day's net flow (`ΔCost − realised gain`, the same flow the time-weighted chain removes) on its day, the last value to close. It answers "what did my euros earn", so money added late in a rise pulls it below the time-weighted figure. The since-inception IRR of the response (`money_weighted_irr_pct`) is still the one from the real transaction dates and is the more exact of the two for that window. None when the window has no time-weighted figure.
 - **Still open from the plan:** a blended benchmark (needs the blend from the owner) and holdings as of a past date.
 

@@ -15,7 +15,8 @@ def performance(period: str = "all", benchmark: str = "VWCE.DE") -> str:
 
     Args:
         period: Return window — 'ytd', '1m', '1y', or 'all' (default).
-        benchmark: Yahoo ticker for comparison, default 'VWCE.DE' (FTSE
+        benchmark: Yahoo ticker for comparison, or 'BLEND' for the stored
+            mix of shares and bonds; default 'VWCE.DE' (FTSE
             All-World, EUR, dividends reinvested). '^GSPC' is the S&P 500
             price index (no dividends), converted to EUR.
     """

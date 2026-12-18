@@ -29,8 +29,13 @@ from portf_manager.services.analytics_service import (
     weekly_from_daily,
 )
 from portf_manager.services.performance import (
+    BLEND_BENCHMARK,
+    BLEND_SETTING_KEY,
     DEFAULT_BENCHMARK,
     PERFORMANCE_BENCHMARKS,
+    blend_closes,
+    blend_label,
+    parse_blend,
     benchmark_info,
     benchmark_return_from,
     compute_performance,
@@ -368,6 +373,8 @@ def _benchmark_closes_eur(db, ticker: str, start: date) -> tuple[list, dict]:
     ``performance.benchmark_return_from``, never ``closes[0]``: the first
     close predates *start*.
     """
+    if ticker == BLEND_BENCHMARK:
+        return _blend_closes_eur(db, start)
     start = start - timedelta(days=_BENCH_LOOKBACK_DAYS)
     info = benchmark_info(ticker)
     if ticker not in _KNOWN_BENCHMARKS:
@@ -401,6 +408,74 @@ def _benchmark_closes_eur(db, ticker: str, start: date) -> tuple[list, dict]:
         _fetch,
     )
     return to_eur_closes(raw or [], info["currency"], _fx_on_db(db)), info
+
+
+def _blend_closes_eur(db, start: date) -> tuple[list, dict]:
+    """The blended benchmark as one EUR index from *start*, plus its info.
+
+    The parts come from the ``benchmark_blend`` setting (default 89% world
+    shares, 11% euro bonds). A setting that cannot be read is an error, never
+    a silent fall back to the default.
+    """
+    try:
+        parts = parse_blend(db.get_setting(BLEND_SETTING_KEY))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    series, total_return = [], True
+    for ticker, _ in parts:
+        closes, info = _benchmark_closes_eur(db, ticker, start)
+        series.append(closes)
+        # A part outside the known list is an ETF adjusted for payouts.
+        total_return = total_return and info["total_return"] is not False
+    return blend_closes(series, [w for _, w in parts]), {
+        "ticker": BLEND_BENCHMARK,
+        "label": f"Blend: {blend_label(parts)}",
+        "currency": "EUR",
+        "total_return": total_return,
+        "parts": [{"ticker": t, "weight_pct": round(w * 100, 2)} for t, w in parts],
+    }
+
+
+class BlendBody(BaseModel):
+    """The blended benchmark's parts: "TICKER:weight,TICKER:weight"."""
+
+    blend: str
+
+
+def _blend_payload(db) -> dict:
+    parts = parse_blend(db.get_setting(BLEND_SETTING_KEY))
+    return {
+        "key": BLEND_BENCHMARK,
+        "label": f"Blend: {blend_label(parts)}",
+        "parts": [{"ticker": t, "weight_pct": round(w * 100, 2)} for t, w in parts],
+        "is_default": not db.get_setting(BLEND_SETTING_KEY),
+    }
+
+
+@router.get("/benchmark-blend")
+def get_benchmark_blend(
+    db: Database = Depends(get_database), api_key_info: dict = Depends(_auth)
+) -> dict:
+    """The parts and weights of the blended benchmark (key ``BLEND``)."""
+    try:
+        return _blend_payload(db)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.put("/benchmark-blend")
+def set_benchmark_blend(
+    body: BlendBody,
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(_auth),
+) -> dict:
+    """Store the blended benchmark's parts; weights must add up to 100."""
+    try:
+        parts = parse_blend(body.blend)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    db.set_setting(BLEND_SETTING_KEY, ",".join(f"{t}:{w * 100:g}" for t, w in parts))
+    return _blend_payload(db)
 
 
 @router.get("/performance")
@@ -458,6 +533,8 @@ def get_performance(
         try:
             closes, info = _benchmark_closes_eur(db, benchmark, start)
             benchmark_ret = benchmark_return_from(closes, start.isoformat(), last_snap)
+        except HTTPException:
+            raise
         except Exception as e:
             logger.warning(f"Benchmark fetch failed: {e}")
 
@@ -475,6 +552,8 @@ def get_performance(
     if inception is not None and not inception_closes:
         try:
             inception_closes, _ = _benchmark_closes_eur(db, benchmark, inception)
+        except HTTPException:
+            raise
         except Exception as e:
             logger.warning(f"Benchmark fetch (since inception) failed: {e}")
 
@@ -700,6 +779,8 @@ def get_progress(
             closes, info = _benchmark_closes_eur(
                 db, benchmark, date.fromisoformat(cal["years"][0]["start"])
             )
+        except HTTPException:
+            raise
         except Exception as e:
             logger.warning(f"Benchmark fetch failed: {e}")
             out["notes"].append("Benchmark prices unavailable.")
@@ -1442,6 +1523,8 @@ def get_risk(
                 bench_annual,
                 risk_free=(metrics.get("risk_free_rate_pct") or 0.0) / 100,
             )
+    except HTTPException:
+        raise
     except Exception as e:
         logger.warning(f"Beta/alpha computation failed: {e}")
 

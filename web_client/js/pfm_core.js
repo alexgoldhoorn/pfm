@@ -5408,6 +5408,33 @@ function createAPIClient() {
             return resp.json();
         },
 
+        // Each company's weight with the part held inside funds added.
+        async getIssuerExposure(minPct = 1.5) {
+            const resp = await fetch(this.baseURL + '/api/v1/analytics/issuer-exposure?min_pct=' + encodeURIComponent(minPct), {
+                headers: { 'X-API-Key': this.apiKey }
+            });
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
+            return resp.json();
+        },
+
+        // Daily distance below the running high, for the Risk chart.
+        async getDrawdown(window = '1y') {
+            const resp = await fetch(this.baseURL + '/api/v1/analytics/drawdown?window=' + encodeURIComponent(window), {
+                headers: { 'X-API-Key': this.apiKey }
+            });
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
+            return resp.json();
+        },
+
+        // Holdings with each gain split into price, exchange rate and costs.
+        async getHoldingsGainSplit() {
+            const resp = await fetch(this.baseURL + '/api/v1/portfolios/holdings?gain_split=true', {
+                headers: { 'X-API-Key': this.apiKey }
+            });
+            if (!resp.ok) throw pfmHttpError(resp, await resp.text());
+            return resp.json();
+        },
+
         async getDiversification() {
             const resp = await fetch(this.baseURL + '/api/v1/analytics/diversification', {
                 headers: { 'X-API-Key': this.apiKey }

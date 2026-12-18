@@ -7316,12 +7316,17 @@ function capRowHtml(row) {
     const actions = implicit || row.id == null ? '' :
         `<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 me-1" data-cap-edit="${Number(row.id)}" title="Edit" aria-label="Edit cap on ${esc(row.key || '')}"><i class="bi bi-pencil"></i></button>` +
         `<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" data-cap-del="${Number(row.id)}" title="Delete" aria-label="Delete cap on ${esc(row.key || '')}"><i class="bi bi-trash"></i></button>`;
+    // With the part held inside funds added (symbol rows only).
+    const through = row.scope === 'symbol' && parseFloat(row.via_funds_pct) > 0 && row.lookthrough_pct != null
+        ? `<div class="small text-muted text-nowrap" data-testid="capLookthrough">${esc(Fmt.num(row.lookthrough_pct, 1, 1))}% counting funds</div>` : '';
+    const blocked = row.buy_blocked
+        ? ' ' + pfmTag('No new buys', 'warn', ' title="At the limit counting funds: the allocator proposes no more of it."') : '';
     return `<tr class="${implicit ? 'text-muted' : ''}">
         <td>${pfmTag(sentenceCase(row.scope || ''))} <strong>${esc(row.key || '')}</strong>${label}</td>
-        <td class="text-end">${esc(Fmt.num(row.current_pct, 1, 1))}%</td>
+        <td class="text-end">${esc(Fmt.num(row.current_pct, 1, 1))}%${through}</td>
         <td class="text-end">${esc(Fmt.num(row.max_pct, 1, 1))}%</td>
         <td class="text-end ${headCls}">${Fmt.amt(esc(Fmt.money(row.headroom_eur, 'EUR', 0)))}<div class="small">${esc(_capPp(row.headroom_pct))}</div></td>
-        <td>${capStatusBadge(row.status)}</td>
+        <td>${capStatusBadge(row.status)}${blocked}</td>
         <td class="text-end text-nowrap">${actions}</td>
     </tr>`;
 }
@@ -7332,9 +7337,63 @@ function capsTableHtml(status) {
     if (!caps.length) return '<p class="text-muted small mb-0">No caps yet.</p>';
     return `<div class="table-responsive"><table class="table table-sm mb-2">
         <thead><tr><th>Cap</th><th class="text-end">Now</th><th class="text-end">Max</th><th class="text-end">Headroom</th><th>Status</th><th></th></tr></thead>
-        <tbody>${caps.map(capRowHtml).join('')}</tbody></table></div>`;
+        <tbody>${caps.map(capRowHtml).join('')}</tbody></table></div>${capsLookthroughNoteHtml(status)}`;
 }
 window.capsTableHtml = capsTableHtml;
+
+// The line under the caps table that says what "counting funds" does, or ''
+// when the server has no such limit.
+function capsLookthroughNoteHtml(status) {
+    const max = parseFloat(status && status.lookthrough_max_pct);
+    if (!(max > 0)) return '';
+    const n = Number(status.buy_blocked) || 0;
+    const now = n ? `${n} ${n === 1 ? 'stock is' : 'stocks are'} at that limit now.` : 'No stock is at that limit now.';
+    return `<p class="small text-muted mb-2" data-testid="capsLookthroughNote" data-bs-toggle="tooltip" title="${esc((window.METRIC_HELP || {}).capLookthrough || '')}"><i class="bi bi-layers me-1"></i>The allocator proposes no more of a stock at ${esc(Fmt.num(max, 1, 1))}% counting funds. ${now}</p>`;
+}
+window.capsLookthroughNoteHtml = capsLookthroughNoteHtml;
+
+// "Largest companies, counting funds": direct, via funds and total weight.
+// Pure; '' when there is nothing to show.
+function issuerExposureHtml(d) {
+    const rows = (d && d.issuers) || [];
+    const total = parseFloat(d && d.total_value_eur);
+    if (!rows.length || !(total > 0)) return '';
+    const pct = v => `${esc(Fmt.num(v, 1, 1))}%`;
+    const body = rows.map(r => {
+        const via = (parseFloat(r.via_funds_eur) || 0) / total * 100;
+        const n = (r.sources || []).length;
+        const funds = n ? `<div class="small text-muted">in ${n} ${n === 1 ? 'fund' : 'funds'}</div>` : '';
+        return `<tr><td><span class="pfm-trunc" title="${esc(r.name || r.isin || '')}">${esc(r.name || r.isin || '')}</span>${funds}</td>
+            <td class="text-end font-tabular">${parseFloat(r.direct_pct) > 0 ? pct(r.direct_pct) : '—'}</td>
+            <td class="text-end font-tabular">${via > 0 ? pct(via) : '—'}</td>
+            <td class="text-end font-tabular fw-semibold">${pct(r.total_pct)}</td></tr>`;
+    }).join('');
+    const without = (d.funds_without || []).map(f => esc(f.name || f.symbol || '')).join(', ');
+    const stale = (d.funds || []).filter(f => f.stale).length;
+    const notes = [
+        `Fund lists hold only each fund's largest holdings, so every figure is a minimum.`,
+        without ? `Not looked through: ${without}.` : '',
+        stale ? `${stale} fund ${stale === 1 ? 'list is' : 'lists are'} over 45 days old.` : '',
+    ].filter(Boolean).join(' ');
+    return `<h2 class="h6 fw-semibold mt-3 mb-2"><i class="bi bi-layers me-2"></i>Largest companies, counting funds <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" title="${esc((window.METRIC_HELP || {}).issuerExposure || '')}"></i></h2>
+        <div class="table-responsive"><table class="table table-sm mb-2" data-testid="issuerExposure">
+        <thead><tr><th>Company</th><th class="text-end">Direct</th><th class="text-end">In funds</th><th class="text-end">Total</th></tr></thead>
+        <tbody>${body}</tbody></table></div>
+        <p class="small text-muted mb-2">${notes}</p>`;
+}
+window.issuerExposureHtml = issuerExposureHtml;
+
+async function loadIssuerExposure() {
+    const el = document.getElementById('capsIssuers');
+    if (!el) return;
+    try {
+        el.innerHTML = issuerExposureHtml(await window.apiClient.getIssuerExposure());
+    } catch (err) {
+        el.innerHTML = cardErrorHtml('companies counting funds', err, () => loadIssuerExposure());
+    }
+    initTooltips();
+}
+window.loadIssuerExposure = loadIssuerExposure;
 
 // The cap row for a symbol (explicit wins over the implicit default), or null.
 function capForSymbol(status, symbol) {
@@ -7402,6 +7461,7 @@ async function loadCapsCard() {
         body.innerHTML = cardErrorHtml('position caps', err, () => loadCapsCard());
     }
     initTooltips();
+    loadIssuerExposure();
 }
 window.loadCapsCard = loadCapsCard;
 

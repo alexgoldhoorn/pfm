@@ -583,6 +583,26 @@
    "text": "My own accounts: text that identifies you or your own standing orders in a bank description, so a payment to an account you did not import is still treated as a move between your accounts rather than spending. Put here: your own name as the bank prints it, labels of your own standing orders. Do not put here: a partner's name, a generic bank word such as 'transfer' or 'transferencia', or a tax id that also appears on tax payments, because every row containing it would be marked. Removing an entry does not unmark rows already marked."
   },
   {
+   "key": "capLookthrough",
+   "text": "Counting funds: the stock's own weight plus the part of it held inside your funds. Only each fund's largest holdings are known, so it is a minimum. The 5% cap and its trim signal stay on the direct weight; the Next-euro allocator proposes no more of a stock once it reaches the 'counting funds' limit, unless the stock has its own higher cap."
+  },
+  {
+   "key": "issuerExposure",
+   "text": "Largest companies counting funds: what you hold of each company directly plus what your funds hold of it, as a % of the portfolio. Fund lists come from Portfolio Dividend Tracker and cover only each fund's largest holdings, so every figure is a minimum."
+  },
+  {
+   "key": "mwrWindow",
+   "text": "On your money: the money-weighted return over the same window. It counts when you added or withdrew money, so it answers 'what did my euros earn'. The 'You' column (time-weighted) ignores timing and is the one to compare with the benchmark."
+  },
+  {
+   "key": "drawdownChart",
+   "text": "Drawdown: how far the portfolio is below its highest point so far, day by day, measured on returns (deposits and withdrawals don't count). 0% means a new high."
+  },
+  {
+   "key": "gainSplit",
+   "text": "Gain against the euros you paid, on positions you still hold: the part from the price moving in the asset's own currency, the part from the exchange rate since you bought, and the buying costs."
+  },
+  {
    "key": "positionCaps",
    "text": "Position caps: the most a symbol, a sector or an asset type may weigh in the portfolio, as a % of total value. Headroom is how much more you could add before the cap (negative = over it). Near = less than 2 percentage points of headroom, breached = over it. A 'default stock cap' row is the allocator's built-in limit for a stock without its own cap. The Next-euro allocator respects these caps."
   },
