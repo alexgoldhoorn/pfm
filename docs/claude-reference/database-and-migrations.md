@@ -4,7 +4,7 @@
 
 SQLite by default (`portfolio.db`), PostgreSQL via `DATABASE_URL` env var. Use `portf_manager/database.py` for SQLite, `database_factory.py` for auto-detection.
 
-**Current schema version: 49.** Migrations run automatically on startup.
+**Current schema version: 50.** Migrations run automatically on startup.
 
 **Connections (SQLite).** `get_connection()` opens a connection per call.
 `PRAGMA journal_mode = WAL` is persistent in the file, so `_open_connection()`
@@ -68,3 +68,4 @@ Migration history (condensed — see `_migrate_to_vN` for full schema detail):
 All transaction SELECT queries use `COALESCE(t.currency, a.currency) AS currency` with an explicit column list (NOT `t.*`) — `sqlite3.Row` uses the first column when names collide.
 
 `bookings` table: `id, portfolio_id, date, action (Deposit|Withdrawal), amount, currency`
+- v50: `fund_constituents` (id, asset_id FK cascade, isin nullable, name, kind, weight_pct [percent of the fund], as_of, source default `pdt-xray`; index on asset_id). Per fund the largest holdings, replaced as a whole by `db.replace_fund_constituents(asset_id, rows, as_of)`; read with `db.list_fund_constituents(asset_id=None)`. A new table only. See `docs/features/analytics.md`, "Fund constituents".

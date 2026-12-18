@@ -19,7 +19,7 @@ from pathlib import Path
 from portf_manager.services.merchant import fold_for_search, normalize_merchant
 
 # Database version for migration tracking
-DATABASE_VERSION = 49
+DATABASE_VERSION = 50
 
 # ``prices.source`` of a close the snapshot backfill took from Yahoo's history,
 # as opposed to one the daily price update fetched on its day.
@@ -1114,6 +1114,27 @@ class Database:
             )
             """
         )
+        # What each fund holds, largest first (v50): the issuers behind a
+        # fund, for per-issuer weights. See _migrate_to_v50.
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS fund_constituents (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                asset_id    INTEGER NOT NULL
+                                REFERENCES assets(id) ON DELETE CASCADE,
+                isin        TEXT,
+                name        TEXT NOT NULL,
+                kind        TEXT,
+                weight_pct  REAL NOT NULL,
+                as_of       TEXT NOT NULL,
+                source      TEXT NOT NULL DEFAULT 'pdt-xray'
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_fund_constituents_asset "
+            "ON fund_constituents(asset_id)"
+        )
 
         # Persistent application log: warnings/errors from pfm code and every
         # LLM call. See _migrate_to_v31 and portf_manager/event_log.py.
@@ -1253,6 +1274,8 @@ class Database:
             self._migrate_to_v48(conn)
         if current_version < 49:
             self._migrate_to_v49(conn)
+        if current_version < 50:
+            self._migrate_to_v50(conn)
 
         self._set_database_version(conn, DATABASE_VERSION)
 
@@ -2460,6 +2483,33 @@ class Database:
         )
         conn.commit()
 
+    def _migrate_to_v50(self, conn: sqlite3.Connection) -> None:
+        """Migrate from v49 to v50: fund constituents.
+
+        Adds ``fund_constituents``: per fund the largest holdings with their
+        weight in the fund (percent), as read from an outside source. A new
+        table only, so a rerun is harmless.
+        """
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS fund_constituents (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                asset_id    INTEGER NOT NULL
+                                REFERENCES assets(id) ON DELETE CASCADE,
+                isin        TEXT,
+                name        TEXT NOT NULL,
+                kind        TEXT,
+                weight_pct  REAL NOT NULL,
+                as_of       TEXT NOT NULL,
+                source      TEXT NOT NULL DEFAULT 'pdt-xray'
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_fund_constituents_asset "
+            "ON fund_constituents(asset_id)"
+        )
+
     def _migrate_to_v49(self, conn: sqlite3.Connection) -> None:
         """Migrate from v48 to v49 — assets held abroad (Modelo 720 / 721).
 
@@ -2922,6 +2972,66 @@ class Database:
             cur = conn.execute("DELETE FROM app_logs WHERE created_at < ?", (cutoff,))
             conn.commit()
             return cur.rowcount
+
+    # ── Fund constituents ───────────────────────────────────────────────────
+
+    def replace_fund_constituents(
+        self,
+        asset_id: int,
+        rows: Iterable[Dict[str, Any]],
+        as_of: str,
+        source: str = "pdt-xray",
+    ) -> int:
+        """Swap one fund's constituents for a new list, in one transaction.
+
+        Args:
+            asset_id: The fund.
+            rows: Dicts with ``name``, ``weight_pct`` and optional ``isin``,
+                ``kind``. Rows without a name or a positive weight are skipped.
+            as_of: Date the list was read, ``YYYY-MM-DD``.
+            source: Where it came from.
+
+        Returns:
+            The number of rows stored.
+        """
+        keep = [
+            (
+                asset_id,
+                (r.get("isin") or None),
+                str(r["name"]),
+                r.get("kind"),
+                float(r["weight_pct"]),
+                as_of,
+                source,
+            )
+            for r in rows
+            if r.get("name") and float(r.get("weight_pct") or 0) > 0
+        ]
+        with self.get_connection() as conn:
+            conn.execute(
+                "DELETE FROM fund_constituents WHERE asset_id = ?", (asset_id,)
+            )
+            conn.executemany(
+                """
+                INSERT INTO fund_constituents
+                    (asset_id, isin, name, kind, weight_pct, as_of, source)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                keep,
+            )
+            conn.commit()
+        return len(keep)
+
+    def list_fund_constituents(self, asset_id: Optional[int] = None) -> List[Dict]:
+        """Stored constituents, of one fund or of all, largest weight first."""
+        query = "SELECT * FROM fund_constituents"
+        params: tuple = ()
+        if asset_id is not None:
+            query += " WHERE asset_id = ?"
+            params = (asset_id,)
+        query += " ORDER BY asset_id, weight_pct DESC, id"
+        with self.get_connection() as conn:
+            return [dict(r) for r in conn.execute(query, params).fetchall()]
 
     # ── Fund look-through profiles ──────────────────────────────────────────
 

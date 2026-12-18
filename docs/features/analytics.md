@@ -598,6 +598,21 @@ hypothetical moves.
   investable_override_eur=)`, which replaces only the investments part of the pot.
 - Chat tool `get_stress_test(scenario)`, MCP tool `stress_test(scenario)`.
 
+### Fund constituents and issuer exposure (`portf_manager/services/fund_constituents.py`, schema v50, 2026-12-18)
+
+A fund profile says how a fund splits by region and sector; it cannot say that a world fund is 3% one company. `fund_constituents` stores each held fund's largest holdings with their weight in the fund, so a company held directly and again inside funds shows its whole weight.
+
+- **Source: PDT's X-Ray, nothing else.** PDT already resolves the funds of this portfolio. `refresh_from_pdt` reads `GET /portfolio/holdings` and `GET /x-ray?limit=1` (its `sourceSymbols` are the funds), then per fund `GET /x-ray?filterBySourceSymbolIds[]=<symbolId>&useSourceWeights=1&limit=100`: the fund's holdings, largest first, with weights **in the fund**. The X-Ray takes `limit`/`offset`, not `page`/`perPage`, and at most 100 rows. A fund is matched to the pfm asset through the stored `pdt_symbol_quotes` map, then the ISIN. One request per fund (19 funds, about 5 s). A fund whose request fails keeps its old list. pfm multiplies by its **own** value of the fund, so PDT's prices and cash never enter.
+- **`POST /analytics/fund-constituents/refresh?max_age_days=N`** runs it (no-op when every stored list is at most N days old). 400 without `PDT_API_TOKEN`, 502 when PDT cannot be read. Read-only on PDT.
+- **`GET /analytics/issuer-exposure?min_pct=0.5`** (`issuer_exposure`): per company `direct_eur`, `via_funds_eur`, `total_eur`, `direct_pct`, `total_pct` and the funds it comes through; `funds` (value, `covered_pct`, `as_of`, `stale` after 45 days), `funds_without`, and `covered_pct` (share of the portfolio attributed to a named company). No outside call.
+- **It is a floor.** Only the top 100 of a fund are stored (58% of a developed-world index fund by weight); the rest is reported as uncovered and never spread over the known companies. Everything below the top 100 is under 0.1% of its fund.
+- **Only shares count** (`STOCK_KIND = "PdtCommonStock"`). PDT's lists for bond funds hold single bonds and some rows that make no sense (a corporate-bond fund 29% in one government bond); they say nothing about one company's weight and are ignored.
+- **A list under 20 rows is not used** (`MIN_ROWS`): PDT returns some funds as their top 10 scaled to 100% (one emerging-markets fund: 42% in one company). Such a fund goes to `funds_without` with the reason, as does a fund with no list.
+- **Issuer key:** the ISIN; a row without one is keyed by its name. A direct holding is keyed by `assets.symbol`, which is the ISIN for stocks, and keeps pfm's own name.
+- **Caps and allocator** use it through `lookthrough_by_symbol` (see `research-rebalance.md`).
+- **MCP:** `issuer_exposure`; `position_caps` gains a "counting funds" line.
+- **Not done:** the stress test and the region/sector look-through still use `fund_profiles` only. No web page yet.
+
 ### Reconciliation against PDT (`portf_manager/services/pdt_reconcile.py`, 2026-12-18)
 
 Portfolio Dividend Tracker holds a second copy of the ledger (pfm pushes to it, see `imports-exports.md`) and prices it from its own sources, so a difference between the two points at an error in one of them. `GET /analytics/dq/pdt-reconcile` reads PDT's `GET /portfolio/holdings` and compares it with pfm's open positions. It reads on both sides and writes nothing to PDT.
@@ -741,6 +756,8 @@ the pill row move only between visible pills (`analyticsSubtabStep`, a
 capture listener in front of Bootstrap's). Tests: `js/tests/ux9_ui.test.mjs`.
 
 ## Must-know gotchas before editing
+
+- **Looked-through weights are a floor and come from PDT only.** Do not scale a fund's stored list up to 100%, do not count non-share rows, and do not use a list under `MIN_ROWS`. `lookthrough_by_symbol` returns empty without valuing anything when no list is stored, so code that calls it (caps, allocator) makes no FX lookup on a database without lists.
 
 - **PDT reconciliation is read-only and must stay so.** `pdt_reconcile.py` uses only `client.get`. A unit mismatch is the one finding that becomes an Action Item; do not promote value differences (funds are priced on different days) without a per-type tolerance.
 

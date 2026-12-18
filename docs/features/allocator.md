@@ -67,7 +67,7 @@ Defaults: `buffer_months_target 6`, `buffer_months_min 4`, `buffer_months_max 8`
 exists, and the response says so, but only while the key was never stored: a saved
 empty list is the owner turning the default off, and an unrelated save leaves the
 key absent), `min_line_eur 100`,
-`max_lines_per_bucket 2`, `max_single_stock_pct 5`, `traspaso_threshold_pp 5`.
+`max_lines_per_bucket 2`, `max_single_stock_pct 5`, `max_lookthrough_stock_pct 7`, `traspaso_threshold_pp 5`.
 Validation: `0 < min <= target <= max <= 24`, percentages 0-100, amounts >= 0,
 portfolio ids must exist.
 
@@ -146,6 +146,8 @@ stocks outside it. The sector name is resolved with the same lookup
 `by_sector` key; `assets.sector` is not read. Asset-type caps are reported by
 `/caps/status` and the Action Items but are not enforced by the allocator, whose
 bucket targets already steer them.
+
+**Looked-through limit (2026-12-18).** `max_lookthrough_stock_pct` (default 7, a setting like the others) limits a stock counted with what the held funds hold of it. `build_candidates` attaches `via_funds_eur` from `fund_constituents.lookthrough_by_symbol`; `rank_stock_candidates(..., max_lookthrough_pct=)` excludes a stock when (direct + through funds + the buy) would pass the limit ("would exceed the 7 % limit counting what your funds hold of it"), and the clamp gives it no more room than the limit leaves. It applies only to a stock the funds hold and that has no own symbol cap above the default: an explicit higher cap is the owner's decision and wins. Without stored fund lists nothing changes. The 5% single-stock cap on the direct weight is unchanged and is the trim trigger.
 
 ## Endpoints (`portf_server/routers/allocate.py`, API key)
 

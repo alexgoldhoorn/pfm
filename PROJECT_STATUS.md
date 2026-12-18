@@ -7,6 +7,8 @@
 
 Last updated: 2026-12-18
 
+**Recent (2026-12-18):** **Companies are counted through the funds.** Schema v50 `fund_constituents`: each held fund's top 100 holdings, read from PDT's X-Ray (`POST /analytics/fund-constituents/refresh`). `GET /analytics/issuer-exposure` (MCP `issuer_exposure`) gives each company's weight held directly plus through funds. Caps: a stock's status still follows its direct weight (5%), and `caps/status` adds `lookthrough_pct`; at 7% counting funds (`max_lookthrough_stock_pct`) the allocator proposes no more of it, unless the stock has its own higher cap. No web page yet. Docs `analytics.md`, `research-rebalance.md`.
+
 **Recent (2026-12-18):** **pfm is checked against PDT.** `GET /analytics/dq/pdt-reconcile` (MCP `pdt_reconcile`) compares open positions with Portfolio Dividend Tracker: units (any difference raises an Action Item), EUR value, prices older than a week on either side, and PDT cash below zero. Read-only on both sides. Docs `analytics.md`.
 
 **Recent (2026-12-18):** **PDT exports carry exchange rates.** A trade in USD, GBP, SEK or DKK now goes to Portfolio Dividend Tracker (sheet, XLSX and direct push) with its trade-date rate into EUR, so PDT settles it in EUR as the broker did. Without it PDT showed negative foreign cash equal to the trade totals and an exchange loss on it. Rows PDT already holds are listed in the push notes and repaired once with `scripts/pdt_repair_rates.py` (preview first). Docs `imports-exports.md`.

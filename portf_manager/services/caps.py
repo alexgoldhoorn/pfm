@@ -9,6 +9,7 @@ from datetime import date
 from typing import Any, Callable, Optional
 
 from portf_manager.services import deployable as deployable_service
+from portf_manager.services import fund_constituents
 from portf_manager.services.exposure import compute_exposure
 
 # Headroom below this many percentage points reads as "near the cap".
@@ -96,7 +97,8 @@ def cap_status(
             )
         )
 
-    default_pct = float(deployable_service.load_settings(db)["max_single_stock_pct"])
+    settings = deployable_service.load_settings(db)
+    default_pct = float(settings["max_single_stock_pct"])
     for symbol in sorted(position_eur):
         asset = db.get_asset_by_symbol(symbol)
         if symbol in explicit_symbols or not asset:
@@ -114,12 +116,36 @@ def cap_status(
             )
         )
 
+    # Counting what the held funds hold of the same company. The status above
+    # stays on the direct weight (when to trim); this one says whether more
+    # may be bought. An own symbol cap above the default wins over it.
+    through_max = float(settings.get("max_lookthrough_stock_pct") or 0.0)
+    try:
+        via = fund_constituents.lookthrough_by_symbol(db, fx=fx)["via_funds_eur"]
+    except Exception:  # noqa: BLE001
+        via = {}
+    for row in rows:
+        if row["scope"] != "symbol":
+            continue
+        held = via.get(row["key"].upper(), 0.0)
+        if not held or not total:
+            continue
+        through = row["current_pct"] + held / total * 100
+        own_wins = not row["implicit"] and row["max_pct"] > default_pct
+        row["lookthrough_pct"] = round(through, 2)
+        row["via_funds_pct"] = round(held / total * 100, 2)
+        row["buy_blocked"] = bool(
+            through_max and not own_wins and through >= through_max
+        )
+
     order = {"breached": 0, "near": 1, "ok": 2}
     rows.sort(key=lambda r: (order[r["status"]], r["scope"], r["key"]))
     return {
         "as_of": today.isoformat(),
         "total_value_eur": total,
         "caps": rows,
+        "lookthrough_max_pct": through_max,
+        "buy_blocked": sum(1 for r in rows if r.get("buy_blocked")),
         "breached": sum(1 for r in rows if r["status"] == "breached"),
         "near": sum(1 for r in rows if r["status"] == "near"),
     }

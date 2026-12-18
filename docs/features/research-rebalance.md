@@ -39,6 +39,8 @@ Plain `def`; gathers 6 data bundles via `ThreadPoolExecutor` → LLM prompt → 
 
 `services/caps.py` `cap_status(db)` runs `compute_exposure` once and returns `{as_of, total_value_eur, caps, breached, near}`. Each cap row has `id`, `scope`, `key`, `max_pct`, `current_pct`, `headroom_pct` (max − current), `headroom_eur`, `status` (`ok`; `near` when headroom is under 2 points; `breached` when over) and `implicit`. Every held `stock` without its own symbol cap gets an `implicit: true` row at the allocator's `max_single_stock_pct` (`id` null), so one list shows every limit in force; breached rows sort first. A symbol's weight comes from `compute_exposure`'s `position_value_eur` (EUR, unrounded to the percent map); sector and asset-type weights are the 1-decimal pct maps, so those two are only as exact as that.
 
+Since 2026-12-18 a symbol row whose company is also held through funds carries `lookthrough_pct` (direct plus funds), `via_funds_pct` and `buy_blocked`; the result has `lookthrough_max_pct` (the `max_lookthrough_stock_pct` setting, default 7) and a `buy_blocked` count. `status` still follows the direct weight: 5% direct is when to trim, 7% counting funds is when to stop buying. A stock with its own symbol cap above the default is never `buy_blocked`. No Action Item is raised for `buy_blocked`. Rows are unchanged when no fund lists are stored (`fund_constituents`, see `analytics.md`).
+
 `check_position_caps` raises one high-severity `allocation` Action Item per breached **explicit** cap (`cap:{scope}:{key}`, `link_page: caps`); implicit default rows never raise an item. Chat tool `get_position_caps`, MCP tool `position_caps`. How the allocator uses the caps: `docs/features/allocator.md`.
 
 ## Must-know gotchas before editing

@@ -176,7 +176,15 @@ class TestRouter:
         resp = await async_test_client.get("/api/v1/caps/status", headers=auth_headers)
         assert resp.status_code == status.HTTP_200_OK
         body = resp.json()
-        assert set(body) == {"as_of", "total_value_eur", "caps", "breached", "near"}
+        assert set(body) == {
+            "as_of",
+            "total_value_eur",
+            "caps",
+            "breached",
+            "near",
+            "lookthrough_max_pct",
+            "buy_blocked",
+        }
 
     @pytest.mark.asyncio
     async def test_requires_auth(self, async_test_client: AsyncClient):

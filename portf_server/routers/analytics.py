@@ -2221,6 +2221,58 @@ def _within_pct(a: float, b: float, pct: float) -> bool:
     return abs(a - b) / max(abs(a), abs(b)) <= pct
 
 
+@router.post("/fund-constituents/refresh")
+def refresh_fund_constituents(
+    max_age_days: Optional[int] = Query(
+        default=None,
+        ge=0,
+        description="Do nothing when every stored list is at most this old",
+    ),
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(_auth),
+) -> dict:
+    """Read each held fund's largest holdings from PDT's X-Ray and store them.
+
+    One PDT request per fund, read-only there. 400 without ``PDT_API_TOKEN``,
+    502 when PDT cannot be read. Sync (plain ``def``): the PDT calls block.
+    """
+    from portf_manager.services import fund_constituents, pdt_api
+
+    client = pdt_api.client_from_env()
+    if client is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{pdt_api.TOKEN_ENV} is not set on the server.",
+        )
+    try:
+        return fund_constituents.refresh_from_pdt(db, client, max_age_days=max_age_days)
+    except pdt_api.PDTApiError as e:
+        logger.warning("Fund constituents refresh failed: %s", e)
+        raise HTTPException(
+            status_code=502,
+            detail={"message": f"PDT API: {e}", "code": e.code},
+        )
+
+
+@router.get("/issuer-exposure")
+def get_issuer_exposure(
+    min_pct: float = Query(
+        default=0.5, ge=0, le=100, description="Leave out issuers below this weight"
+    ),
+    db: Database = Depends(get_database),
+    api_key_info: dict = Depends(_auth),
+) -> dict:
+    """Weight per company: held directly plus through the funds' top holdings.
+
+    From the stored ``fund_constituents`` (no outside call). The fund part is
+    a floor: only each fund's largest holdings are known. See
+    ``services/fund_constituents.py``.
+    """
+    from portf_manager.services import fund_constituents
+
+    return fund_constituents.issuer_exposure(db, min_pct=min_pct)
+
+
 @router.get("/dq/pdt-reconcile")
 def get_pdt_reconcile(
     db: Database = Depends(get_database),

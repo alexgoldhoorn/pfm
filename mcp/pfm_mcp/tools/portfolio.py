@@ -448,6 +448,66 @@ def position_caps() -> str:
             f"{c.get('max_pct', 0):g}%  headroom {c.get('headroom_pct', 0):+.1f} pts "
             f"({c.get('headroom_eur', 0):+,.0f} EUR)"
         )
+        if c.get("lookthrough_pct") is not None:
+            blocked = (
+                f": at or over the {data.get('lookthrough_max_pct', 0):g}% line, "
+                "no new buys"
+                if c.get("buy_blocked")
+                else ""
+            )
+            lines.append(
+                f"      counting funds: {c['lookthrough_pct']:.1f}% "
+                f"({c.get('via_funds_pct', 0):.1f} pts through funds){blocked}"
+            )
         if c.get("note"):
             lines.append(f"      {c['note']}")
+    return "\n".join(lines)
+
+
+@tool
+def issuer_exposure(min_pct: float = 1.0) -> str:
+    """
+    Weight per company counting what the funds hold: each company held
+    directly and/or through the funds' largest holdings, as a share of the
+    whole portfolio, with the funds it comes through. The fund part is a
+    floor (only each fund's top holdings are known); funds without a usable
+    list are named. min_pct leaves out smaller companies.
+    """
+    try:
+        data = client._get("/api/v1/analytics/issuer-exposure", {"min_pct": min_pct})
+    except Exception as e:
+        return f"Error fetching issuer exposure: {e}"
+
+    issuers = data.get("issuers") or []
+    funds = data.get("funds") or []
+    if not funds:
+        return (
+            "No fund holdings stored yet, so only direct positions are known. "
+            "Refresh them in pfm (POST /analytics/fund-constituents/refresh)."
+        )
+    dates = sorted({f.get("as_of") for f in funds if f.get("as_of")})
+    lines = [
+        f"ISSUER EXPOSURE (portfolio {data.get('total_value_eur', 0):,.0f} EUR; "
+        f"{data.get('covered_pct', 0):.0f}% attributed to a named company; "
+        f"fund lists of {dates[0] if dates else '?'}):"
+    ]
+    for i in issuers:
+        via = ", ".join(s.get("name", "?") for s in (i.get("sources") or [])[:3])
+        more = len(i.get("sources") or []) - 3
+        if more > 0:
+            via += f" and {more} more"
+        lines.append(
+            f"  {i.get('name')}: {i.get('total_pct', 0):.2f}% "
+            f"(direct {i.get('direct_pct', 0):.2f}%, funds "
+            f"{i.get('total_pct', 0) - i.get('direct_pct', 0):.2f}%)"
+            + (f" via {via}" if via else "")
+        )
+    stale = [f.get("name") for f in funds if f.get("stale")]
+    if stale:
+        lines.append(f"  Old fund lists: {', '.join(stale)}")
+    for f in data.get("funds_without") or []:
+        lines.append(
+            f"  Not looked through: {f.get('name')} "
+            f"({f.get('value_eur', 0):,.0f} EUR): {f.get('reason', 'no list')}"
+        )
     return "\n".join(lines)

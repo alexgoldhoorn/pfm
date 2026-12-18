@@ -118,7 +118,8 @@ Never print to stdout from a tool: stdout is the protocol channel.
 | `allocation_candidates` | What the next euro could buy |
 | `allocator_settings` | The allocator's configuration |
 | `return_attribution` | What drove the return: gain per holding, type and broker |
-| `position_caps` | Position, sector and asset-type caps vs current weights: headroom in € and pp, ok/near/breached, plus the implicit single-stock cap |
+| `position_caps` | Position, sector and asset-type caps vs current weights: headroom in € and pp, ok/near/breached, plus the implicit single-stock cap; per stock also the weight counting funds and whether new buys are blocked |
+| `issuer_exposure` | Weight per company counting the funds: direct plus through each fund's largest holdings, with the funds it comes through |
 | `stress_test` | Shock the held portfolio through the fund look-through (presets: equity_bear, ai_bubble, semis_crash, usd_down, rates_up, crypto_winter, stagflation): loss, top losers, net worth before/after, retirement verdict after |
 | `foreign_assets_check` | Assets held outside Spain per block (accounts, securities and funds, crypto): 31 December value, Q4 average of accounts, whether Modelo 720 / 721 is due, and what is held where |
 | `year_end_tax` | Year-end IRPF planner: realised gains and income, harvestable losses with the tax each would save, 2-month-rule blocks, loss carry-forward from prior years, days to 31 December |

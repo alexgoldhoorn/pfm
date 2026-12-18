@@ -54,4 +54,5 @@ remote_gateway/server.py".
 - `performance`, `networth` and `portfolio_holdings` end with `  Note: <fx_note>`
   when the response has `fx_stale` (a live FX rate could not be refreshed and the
   last good one was used; `client._fx_note_line`). Nothing else changed shape.
+- `issuer_exposure(min_pct)` (2026-12-18) reads `/analytics/issuer-exposure`: one line per company (total, direct, funds, up to three fund names), then old lists and funds not looked through. `position_caps` prints a second line per stock when the API returns `lookthrough_pct` ("counting funds: 7.2% (2.3 pts through funds): at or over the 7% line, no new buys"). Not on the gateway until registered in the three places above.
 - `pdt_reconcile()` (2026-12-18) reads `/analytics/dq/pdt-reconcile`: only flagged rows are listed (units, value, old price on either side), then positions one side lacks and PDT cash below zero. The call makes pfm read PDT's API, so it takes seconds and fails with the API's 400/502 text when the token is missing or PDT is down. Not on the gateway until it is registered in the three places above.

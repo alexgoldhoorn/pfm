@@ -21,6 +21,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "min_line_eur": 100,
     "max_lines_per_bucket": 2,
     "max_single_stock_pct": 5.0,
+    "max_lookthrough_stock_pct": 7.0,
     "traspaso_threshold_pp": 5.0,
 }
 
@@ -39,6 +40,7 @@ _PCT_KEYS = (
     "irpf_pct",
     "irpf_retention_pct",
     "max_single_stock_pct",
+    "max_lookthrough_stock_pct",
     "traspaso_threshold_pp",
 )
 _AMOUNT_KEYS = ("min_line_eur",)

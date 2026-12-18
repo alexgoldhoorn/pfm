@@ -6,12 +6,14 @@ take plain dicts, so the arithmetic is testable without a database.
 :func:`build_candidates` is the one that reads the database.
 """
 
+import logging
 from datetime import date
 from itertools import zip_longest
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from portf_manager.services import deployable as deployable_service
 from portf_manager.services import exposure as exposure_service
+from portf_manager.services import fund_constituents
 from portf_manager.services.exposure import compute_exposure, find_fund_overlaps
 from portf_manager.services.rebalance_planner import (
     build_sell_candidates,
@@ -29,6 +31,8 @@ from portf_manager.services.wash_sale import (
 HELD_TYPE_MIN_PCT = 1.0
 # Targets must sum to 100 within this tolerance.
 TARGET_SUM_TOLERANCE = 0.01
+
+logger = logging.getLogger(__name__)
 
 
 def _portfolio_by_asset(transactions: List[dict]) -> Dict[int, int]:
@@ -290,8 +294,27 @@ def build_candidates(
         )
 
     _annotate_caps(db, candidates, exposure)
+    _annotate_lookthrough(db, candidates)
     candidates.sort(key=lambda c: (c["bucket"], -c["value_eur"], c["symbol"]))
     return candidates, warnings
+
+
+def _annotate_lookthrough(db, candidates: List[dict]) -> None:
+    """Attach ``via_funds_eur``: what the held funds already hold of a stock.
+
+    From the stored fund constituents (``fund_constituents``). Without any,
+    nothing is added and the looked-through limit never applies. A failure
+    here must not stop an allocation, so it is logged and skipped.
+    """
+    try:
+        via = fund_constituents.lookthrough_by_symbol(db)["via_funds_eur"]
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Allocator: no looked-through weights: %s", e)
+        return
+    for cand in candidates:
+        held = via.get(str(cand.get("symbol") or "").upper())
+        if held and not cand.get("is_fund"):
+            cand["via_funds_eur"] = held
 
 
 def _annotate_caps(db, candidates: List[dict], exposure: dict) -> None:
@@ -707,8 +730,14 @@ def rank_stock_candidates(
     total_after: float,
     max_single_stock_pct: float,
     buy_eur: float = 0.0,
+    max_lookthrough_pct: Optional[float] = None,
 ) -> Tuple[List[Tuple[dict, List[str]]], List[dict], List[Tuple[dict, str]]]:
     """Stocks: blocked and over-cap out, unresearched aside, the rest ranked.
+
+    ``max_lookthrough_pct`` is the limit on a stock counted with what the
+    held funds hold of it (``via_funds_eur``). It applies only to a stock
+    the funds hold and that has no own symbol cap above the default: an
+    explicit higher cap is the owner's decision and wins.
 
     Returns:
         ``(ranked, needs_research, excluded)``; ``excluded`` holds
@@ -739,6 +768,22 @@ def rank_stock_candidates(
         elif after > max_single_stock_pct:
             excluded.append((c, f"would exceed the {cap} % single-stock cap"))
             continue
+        via = c.get("via_funds_eur") or 0.0
+        if max_lookthrough_pct and via and not (own and own > max_single_stock_pct):
+            through = (
+                (c["value_eur"] + via + buy_eur) / total_after * 100
+                if total_after
+                else 0.0
+            )
+            if through > max_lookthrough_pct:
+                excluded.append(
+                    (
+                        c,
+                        f"would exceed the {max_lookthrough_pct:g} % limit "
+                        "counting what your funds hold of it",
+                    )
+                )
+                continue
         sector_cap = c.get("sector_cap_pct")
         if sector_cap and total_after:
             sector_after = (
@@ -881,7 +926,10 @@ def pick_lines(
         fund_like = [c for c in cands if c["is_fund"]]
         stocks = [c for c in cands if not c["is_fund"]]
         stock_ranked, needs, extra = rank_stock_candidates(
-            stocks, ctx["total_after"], settings["max_single_stock_pct"]
+            stocks,
+            ctx["total_after"],
+            settings["max_single_stock_pct"],
+            max_lookthrough_pct=settings.get("max_lookthrough_stock_pct"),
         )
         fund_ranked = rank_fund_candidates(fund_like)
         extra = extra + fund_exclusions(fund_like)
@@ -999,6 +1047,13 @@ def _clamp_stock_lines(
         own = c.get("symbol_cap_pct")
         pct = min(default_pct, own) if own else default_pct
         room[c["asset_id"]] = max(0.0, pct / 100 * total_after - c["value_eur"])
+        via = c.get("via_funds_eur") or 0.0
+        through_pct = settings.get("max_lookthrough_stock_pct")
+        if through_pct and via and not (own and own > default_pct):
+            room[c["asset_id"]] = min(
+                room[c["asset_id"]],
+                max(0.0, through_pct / 100 * total_after - c["value_eur"] - via),
+            )
     # a sector cap is shared by every stock of that sector
     by_id = {c["asset_id"]: c for c, _ in ranked}
     sector_room: dict = {}
@@ -1345,7 +1400,10 @@ def rank_reasons(bucket: str, cands: List[dict], total: float, settings: dict) -
         funds = [c for c in live if c["is_fund"]]
         stocks = [c for c in live if not c["is_fund"]]
         ranked, needs, excluded = rank_stock_candidates(
-            stocks, total, settings["max_single_stock_pct"]
+            stocks,
+            total,
+            settings["max_single_stock_pct"],
+            max_lookthrough_pct=settings.get("max_lookthrough_stock_pct"),
         )
         put(ranked)
         put(rank_fund_candidates(funds))

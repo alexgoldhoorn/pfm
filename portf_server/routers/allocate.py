@@ -40,6 +40,7 @@ class SettingsUpdate(BaseModel):
     min_line_eur: Optional[float] = None
     max_lines_per_bucket: Optional[int] = None
     max_single_stock_pct: Optional[float] = None
+    max_lookthrough_stock_pct: Optional[float] = None
     traspaso_threshold_pp: Optional[float] = None
 
 

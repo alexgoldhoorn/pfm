@@ -31,7 +31,7 @@ def test_migration_adds_an_unset_column_and_the_empty_table(tmp_path):
         version = conn.execute("SELECT MAX(version) FROM database_version").fetchone()[
             0
         ]
-    assert version == DATABASE_VERSION == 49
+    assert version == DATABASE_VERSION
 
 
 def test_rerunning_the_migration_is_harmless(tmp_path):
