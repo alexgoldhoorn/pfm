@@ -81,6 +81,24 @@ def _today() -> date:
     return date.today()
 
 
+def _quote_day(day: Any, today: date) -> Optional[str]:
+    """The day a fetched price belongs to, when the source gave a usable one.
+
+    Args:
+        day: ``YYYY-MM-DD`` as the price source reported it, or anything else.
+        today: The run's date.
+
+    Returns:
+        The ISO day, or None when it is missing, unreadable or in the future
+        (the price is then stored under today, as before).
+    """
+    try:
+        parsed = date.fromisoformat(str(day)[:10])
+    except (TypeError, ValueError):
+        return None
+    return parsed.isoformat() if parsed <= today else None
+
+
 def _refresh_valuations(db) -> tuple[int, list[str]]:
     """Refresh provider-reported account values; never raises.
 
@@ -271,11 +289,21 @@ def run_price_update(
             rate = _fx_cache.get(quote_ccy)
             return price * rate if rate else None
 
+        # Yahoo's own day for each price. A fund's value arrives about two
+        # trading days late; stored under the fetch day it made the history
+        # run that much behind every other source.
+        quote_days = getattr(api_client, "last_price_dates", None)
+        if not isinstance(quote_days, dict):
+            quote_days = {}
+        today = _today()
+        price_days: dict[str, Optional[str]] = {}
+
         prices_data: dict[str, float] = {}
         for yf_sym, price in prices_raw.items():
             if yf_sym not in yf_to_db:
                 continue
             db_sym = yf_to_db[yf_sym]
+            price_days[db_sym] = _quote_day(quote_days.get(yf_sym), today)
             converted = _to_eur(price, yf_quote_ccy.get(yf_sym))
             if converted is None:
                 # Left out of prices_data, so the loop below counts it as skipped
@@ -317,11 +345,16 @@ def run_price_update(
                         held_symbols.append(sym)
                         api_errors.append(held_msg)
                         continue
+                    # Without a day from the source the row goes under today.
+                    dated = (
+                        {"price_date": price_days[sym]} if price_days.get(sym) else {}
+                    )
                     db.insert_price_record(
                         symbol=sym,
                         price=prices_data[sym],
                         fetched_ts=datetime.now(),
                         source="yfinance",
+                        **dated,
                     )
                     updated_count += 1
                 else:

@@ -1773,6 +1773,10 @@ def get_tax_report_pdf(
     )
 
 
+# Extra days a mutual fund's latest price may be old before it counts as stale.
+FUND_NAV_LAG_DAYS = 3
+
+
 def compute_data_freshness(db: Database, stale_days: int = 4) -> dict:
     """Freshness of the stored prices behind every value / gain figure.
 
@@ -1837,7 +1841,12 @@ def _compute_data_freshness(db: Database, stale_days: int) -> dict:
         except (ValueError, TypeError):
             continue
         age = (today - d).days
-        if age > stale_days:
+        # A fund's value is published about two trading days late and is
+        # stored under its own day, so a fund gets that much more time.
+        allowed = stale_days + (
+            FUND_NAV_LAG_DAYS if asset.get("asset_type") == "mutual_fund" else 0
+        )
+        if age > allowed:
             stale.append(
                 {
                     "symbol": asset.get("symbol", ""),

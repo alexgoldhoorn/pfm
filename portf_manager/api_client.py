@@ -512,6 +512,11 @@ class APIClient:
             APIError: If API call fails
             DataNotFoundError: If one or more symbols are invalid or inactive
         """
+        # The day each returned price belongs to, by symbol. Yahoo publishes a
+        # fund's value days late, so that day is not always today. A price
+        # that came without a date (the fast_info retry) is left out.
+        self.last_price_dates: dict[str, str] = {}
+
         if not symbols:
             return {}
 
@@ -521,6 +526,14 @@ class APIClient:
         results = {}
         invalid_symbols = []
         api_errors = []
+        batch_dates: dict[str, str] = {}
+
+        def note_day(symbol: str, stamp: Any) -> None:
+            """Remember the day of a symbol's latest close."""
+            try:
+                batch_dates[symbol] = stamp.date().isoformat()
+            except (AttributeError, ValueError):
+                pass
 
         def fetch_prices_batch():
             """Fetch prices for all symbols in a single call for efficiency."""
@@ -544,6 +557,7 @@ class APIClient:
                     if "Close" in data.columns and len(data["Close"].dropna()) > 0:
                         latest_price = data["Close"].iloc[-1]
                         if not pd.isna(latest_price):
+                            note_day(symbols[0], data.index[-1])
                             return {symbols[0]: float(latest_price)}, [], []
                     return {}, symbols, []
 
@@ -561,6 +575,7 @@ class APIClient:
                             if not valid_prices.empty:
                                 latest_price = valid_prices.iloc[-1]
                                 batch_results[symbol] = float(latest_price)
+                                note_day(symbol, valid_prices.index[-1])
                             else:
                                 batch_invalid.append(symbol)
                         else:
@@ -601,6 +616,9 @@ class APIClient:
                     batch_results.pop(symbol, None)
 
             results.update(batch_results)
+            self.last_price_dates = {
+                s: d for s, d in batch_dates.items() if s in batch_results
+            }
             invalid_symbols.extend(batch_invalid)
             api_errors.extend(batch_errors)
 

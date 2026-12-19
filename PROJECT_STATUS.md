@@ -5,7 +5,9 @@
 > Data Import table) may lag the code — verify against `CLAUDE.md` and the
 > codebase before relying on them.
 
-Last updated: 2026-12-18
+Last updated: 2026-12-19
+
+**Recent (2026-12-19):** **Fund prices are stored under the day they are for.** The daily update stored every price under the fetch day; Yahoo publishes a mutual fund's value about two trading days late, so the funds' history and the total value ran behind. `fetch_latest_prices` now keeps each price's own day and `run_price_update` stores under it; a fund gets 3 extra days before its price counts as stale. One-off repair of the stored history: `scripts/redate_fund_prices.py`. Docs `prices-market.md`.
 
 **Recent (2026-12-18):** **A blended benchmark, and web views for look-through, gain split, drawdown and money-weighted return.** Benchmark `BLEND` builds one EUR index from several tickers, rebalanced daily (setting `benchmark_blend`, default 89% VWCE.DE + 11% SYBA.DE; `GET`/`PUT /analytics/benchmark-blend`), and is selectable in Analytics and Settings. Web client: Caps rows show "x% counting funds" and "No new buys", with a "Largest companies, counting funds" table under them; the Performance windows table has an "On your money" column; Risk has a drawdown chart; Gain/loss shows total = prices + exchange rates + costs. Docs `analytics.md`, `research-rebalance.md`, `networth-portfolios.md`.
 

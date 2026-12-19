@@ -226,3 +226,52 @@ def test_second_fetch_the_same_day_stays_held(test_database, client, monkeypatch
     assert _price(test_database, "EXA") == 10.0
     # Only the first sighting is logged.
     assert len(test_database.list_logs(event="price.guard.held")) == 1
+
+
+def _stored_days(db, symbol):
+    aid = db.get_asset_by_symbol(symbol)["id"]
+    return {str(r["price_date"])[:10]: r["price"] for r in db.get_price_history(aid)}
+
+
+def test_price_is_stored_under_the_day_the_source_gives(
+    test_database, client, monkeypatch
+):
+    from datetime import date
+
+    monkeypatch.setattr(
+        "portf_manager.services.price_updater._today", lambda: date(2026, 10, 19)
+    )
+    aid = test_database.create_asset(
+        "LU0000000001", "Example Fund", "mutual_fund", "EUR"
+    )
+    test_database.update_asset(aid, ticker="0PEXAMPLE.F")
+    client.prices = {"0PEXAMPLE.F": 50.0}
+    # a fund's value arrives late: Yahoo's newest is two trading days old
+    client.last_price_dates = {"0PEXAMPLE.F": "2026-10-15"}
+
+    assert run_price_update(test_database)["updated_count"] == 1
+    assert _stored_days(test_database, "LU0000000001") == {"2026-10-15": 50.0}
+
+    # the next run with the same value replaces that row, it does not add a copy
+    run_price_update(test_database)
+    assert _stored_days(test_database, "LU0000000001") == {"2026-10-15": 50.0}
+
+
+def test_price_without_a_usable_day_is_stored_under_today(
+    test_database, client, monkeypatch
+):
+    from datetime import date
+
+    monkeypatch.setattr(
+        "portf_manager.services.price_updater._today", lambda: date.today()
+    )
+    today = date.today().isoformat()
+    for sym in ("EXA", "EXB", "EXC"):
+        test_database.create_asset(sym, f"Example {sym}", "stock", currency="EUR")
+    client.prices = {"EXA": 1.0, "EXB": 2.0, "EXC": 3.0}
+    # none, a day in the future, and one that is not a date
+    client.last_price_dates = {"EXB": "2999-01-01", "EXC": "soon"}
+
+    assert run_price_update(test_database)["updated_count"] == 3
+    for sym in ("EXA", "EXB", "EXC"):
+        assert list(_stored_days(test_database, sym)) == [today]

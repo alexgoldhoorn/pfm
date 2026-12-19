@@ -187,6 +187,39 @@ class TestAPIClient:
 
     @patch("portf_manager.api_client.yf.Ticker")
     @patch("portf_manager.api_client.yf.download")
+    def test_fetch_latest_prices_records_each_price_day(
+        self, mock_download, mock_ticker
+    ):
+        """The day of each symbol's latest close is kept: a fund's is days old."""
+        import pandas as pd
+
+        idx = pd.to_datetime(["2026-03-04", "2026-03-05", "2026-03-06"])
+        mock_download.return_value = pd.DataFrame(
+            {
+                ("Close", "EXA"): [10.0, 11.0, 12.0],
+                # the fund has no value yet for the last two days
+                ("Close", "0PEXAMPLE.F"): [50.0, float("nan"), float("nan")],
+            },
+            index=idx,
+        )
+        mock_ticker.return_value.fast_info.currency = "EUR"
+
+        result = self.client.fetch_latest_prices(["EXA", "0PEXAMPLE.F"])
+        assert result == {"EXA": 12.0, "0PEXAMPLE.F": 50.0}
+        assert self.client.last_price_dates == {
+            "EXA": "2026-03-06",
+            "0PEXAMPLE.F": "2026-03-04",
+        }
+
+        # a later call that finds nothing does not keep the old days
+        mock_download.return_value = pd.DataFrame()
+        mock_ticker.return_value.fast_info.last_price = None
+        with pytest.raises(DataNotFoundError):
+            self.client.fetch_latest_prices(["EXA"])
+        assert self.client.last_price_dates == {}
+
+    @patch("portf_manager.api_client.yf.Ticker")
+    @patch("portf_manager.api_client.yf.download")
     def test_fetch_latest_prices_fast_info_fallback(self, mock_download, mock_ticker):
         """A symbol the batch download can't resolve is recovered via fast_info
         (the Stuttgart .SG / Luxembourg .LU fund-listing case)."""
