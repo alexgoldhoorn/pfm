@@ -62,6 +62,9 @@ services:
       - POSTGRES_PORT
       - DATABASE_URL
       - PGTZ
+      # Copy of the DB before every schema migration (portf_manager/database.py).
+      # Host folder: PFM_MIGRATION_BACKUP_HOST in .env (keep it off the system disk).
+      - PFM_MIGRATION_BACKUP_DIR=/backups/pre-migration
     env_file:
       - .env
       - .env.development
@@ -70,6 +73,7 @@ services:
       - .:/app
       - backend_venv:/app/.venv
       - playwright_cache:/home/appuser/.cache/ms-playwright
+      - ${PFM_MIGRATION_BACKUP_HOST:-./backups/pre-migration}:/backups/pre-migration
     networks:
       - portf_net
     healthcheck:

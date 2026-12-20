@@ -100,7 +100,7 @@ This is mandatory. A feature is not done until the docs reflect it.
 |---|---|
 | `web_client/` JS/HTML/CSS or `nginx.conf` edited | `docker compose build web && docker stop portf_web && WEB_PORT=8080 docker compose up -d web` |
 | `portf_server/` or `portf_manager/` Python edited | Nothing — live at once via `uvicorn --reload` once it reaches `~/repos/pfm` |
-| `DATABASE_VERSION` bumped / new migration | Nothing — the next reload migrates the **live** DB |
+| `DATABASE_VERSION` bumped / new migration | Nothing — the next reload migrates the **live** DB, after an automatic copy (`portfolio.pre-vN-to-vM-<ts>.db` in `$PFM_MIGRATION_BACKUP_DIR`, newest 10 kept). Restore = stop the backend, copy that file over `portfolio.db`, start it |
 | DB schema patched manually | No restart — note what was done |
 | `docker-compose.yml` or `Dockerfile` edited | Full rebuild of the affected service |
 | Docs/tests only | Nothing — say so explicitly |

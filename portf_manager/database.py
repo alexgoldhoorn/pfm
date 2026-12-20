@@ -7,6 +7,7 @@ including asset tracking, transaction recording, price history, and configuratio
 
 import json
 import math
+import os
 import sqlite3
 import threading
 import re
@@ -104,6 +105,12 @@ def normalize_asset_name(name: Optional[str]) -> str:
 # Database paths whose journal mode this process has already set to WAL.
 _WAL_SET: set[str] = set()
 
+# Where a copy of the database goes right before a schema migration runs.
+# Unset = no copy (tests, worktrees, other installs). Set but unusable = the
+# migration is refused, so a live DB is never migrated without its safety copy.
+MIGRATION_BACKUP_ENV = "PFM_MIGRATION_BACKUP_DIR"
+MIGRATION_BACKUP_KEEP = 10
+
 
 class DatabaseError(Exception):
     """Custom exception for database-related errors."""
@@ -153,7 +160,8 @@ class Database:
                         f"Created new database with version {DATABASE_VERSION}"
                     )
                 elif current_version < DATABASE_VERSION:
-                    # Run migrations
+                    # Run migrations, after a safety copy of the file
+                    self._pre_migration_backup(current_version)
                     self._run_migrations(conn, current_version)
                     self.logger.info(
                         f"Migrated database from version {current_version} to {DATABASE_VERSION}"
@@ -166,6 +174,56 @@ class Database:
         except Exception as e:
             self.logger.error(f"Failed to initialize database: {e}")
             raise DatabaseError(f"Database initialization failed: {e}")
+
+    def _pre_migration_backup(self, from_version: int) -> Optional[Path]:
+        """Copy the database (SQLite backup API) before migrating it.
+
+        Writes ``portfolio.pre-v<from>-to-v<to>-<ts>.db`` into
+        $PFM_MIGRATION_BACKUP_DIR and keeps the newest MIGRATION_BACKUP_KEEP.
+        Returns the copy's path, or None when the variable is unset. Raises
+        DatabaseError when it is set but the copy fails: no migration without it.
+        Restore = stop the API, copy the file back over the database, start it.
+        """
+        target = os.environ.get(MIGRATION_BACKUP_ENV, "").strip()
+        if not target:
+            return None
+        out_dir = Path(target)
+        ts = datetime.now().strftime("%Y%m%d-%H%M%S")
+        out = out_dir / (
+            f"{self.db_path.stem}.pre-v{from_version}-to-v{DATABASE_VERSION}-{ts}.db"
+        )
+        try:
+            if not out_dir.is_dir():
+                raise OSError(f"{out_dir} is not a directory")
+            src = sqlite3.connect(str(self.db_path))
+            try:
+                dst = sqlite3.connect(str(out))
+                try:
+                    src.backup(dst)
+                finally:
+                    dst.close()
+            finally:
+                src.close()
+        except (OSError, sqlite3.Error) as e:
+            out.unlink(missing_ok=True)
+            raise DatabaseError(
+                f"pre-migration backup to {out_dir} failed ({e}); refusing to "
+                f"migrate v{from_version} -> v{DATABASE_VERSION}. Fix the directory "
+                f"or unset {MIGRATION_BACKUP_ENV}."
+            ) from e
+        self.logger.warning(
+            "Pre-migration backup v%s -> v%s: %s", from_version, DATABASE_VERSION, out
+        )
+        old = sorted(
+            out_dir.glob(f"{self.db_path.stem}.pre-v*-to-v*-*.db"),
+            key=lambda f: f.stat().st_mtime,
+        )
+        for stale in old[:-MIGRATION_BACKUP_KEEP]:
+            try:
+                stale.unlink()
+            except OSError:
+                pass
+        return out
 
     def _open_connection(self) -> sqlite3.Connection:
         """Open and configure a new connection (row factory, pragmas, fold)."""

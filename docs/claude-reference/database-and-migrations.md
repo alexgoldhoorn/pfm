@@ -6,6 +6,17 @@ SQLite by default (`portfolio.db`), PostgreSQL via `DATABASE_URL` env var. Use `
 
 **Current schema version: 50.** Migrations run automatically on startup.
 
+**Pre-migration backup.** When `Database()` finds an older schema it first copies
+the file with the SQLite backup API to `$PFM_MIGRATION_BACKUP_DIR` as
+`<stem>.pre-v<old>-to-v<new>-<YYYYmmdd-HHMMSS>.db` and keeps the newest 10
+(`MIGRATION_BACKUP_KEEP`, by mtime). Unset variable = no copy (tests, worktrees,
+other installs). Set but not an existing directory, or the copy fails = the
+migration is **refused** (`DatabaseError`, the API does not start) and the DB is
+left untouched. The compose dev backend sets it to `/backups/pre-migration`,
+bind-mounted from `PFM_MIGRATION_BACKUP_HOST` in `.env`. Restore: stop the
+backend, copy the file over `portfolio.db` (remove any `-wal`/`-shm` next to it),
+start it. Tests: `tests/unit/test_pre_migration_backup.py`.
+
 **Connections (SQLite).** `get_connection()` opens a connection per call.
 `PRAGMA journal_mode = WAL` is persistent in the file, so `_open_connection()`
 sets it once per path per process (`_WAL_SET`); on every connection it cost
