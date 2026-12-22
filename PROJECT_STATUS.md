@@ -414,7 +414,7 @@ All are re-exported by the remote gateway (now 85 tools) and added to the financ
 ### LLM Integration — ✅ Working
 - Provider-agnostic abstraction (`llm_client.py`)
 - **Default: auto-detect** — tries Ollama locally first (zero config), falls back to Anthropic, then Gemini, then OpenRouter; production (`docker-compose.yml`) pins `anthropic`
-- Default models: `llama3.2` (Ollama), `gemini-2.5-flash` (Gemini), `openai/gpt-4o-mini` (OpenRouter); Anthropic uses **model tiers** `fast`/`main`/`heavy` → `claude-haiku-5-5` / `claude-sonnet-5-5` / `claude-opus-5-5` (`PORTF_ANTHROPIC_<TIER>_MODEL`)
+- Default models: `llama3.2` (Ollama), `gemini-2.5-flash` (Gemini), `openai/gpt-4o-mini` (OpenRouter); Anthropic uses **model tiers** `fast`/`main`/`heavy` → `claude-haiku-5-5` / `claude-sonnet-5-6` / `claude-opus-5-6` (`PORTF_ANTHROPIC_<TIER>_MODEL`)
 - Config via `PORTF_LLM_PROVIDER` (`auto`/`ollama`/`gemini`/`openrouter`/`anthropic`) + `PORTF_LLM_MODEL` (pins one model for all tiers) + `ANTHROPIC_API_KEY`
 - Chat: 50 in-process tools (`portf_server/chat_tools.py`); on Anthropic a multi-round tool loop (`run_tool_loop`, up to 10 rounds in chat), two-pass elsewhere
 - Search-grounded research: Gemini/Anthropic implement `generate_with_search()`; research endpoint uses it when available, falls back to yfinance headlines
@@ -465,7 +465,7 @@ See `git log --oneline` for full history and the "Recent" paragraphs above for p
 |---|---|---|
 | `PORTF_LLM_PROVIDER` | LLM backend: `auto` (default), `ollama`, `anthropic`, `gemini`, `openrouter` | No (production pins `anthropic` in `docker-compose.yml`) |
 | `PORTF_LLM_MODEL` | Model name (e.g. `gemini-2.5-flash`, `llama3.2`); pins one model for every Anthropic tier | No |
-| `PORTF_ANTHROPIC_FAST_MODEL` / `_MAIN_MODEL` / `_HEAVY_MODEL` | Anthropic model per tier (defaults `claude-haiku-5-5` / `claude-sonnet-5-5` / `claude-opus-5-5`) | No |
+| `PORTF_ANTHROPIC_FAST_MODEL` / `_MAIN_MODEL` / `_HEAVY_MODEL` | Anthropic model per tier (defaults `claude-haiku-5-5` / `claude-sonnet-5-6` / `claude-opus-5-6`) | No |
 | `PORTF_LLM_MAX_ATTEMPTS` / `PORTF_LLM_RETRY_DELAY` | Retries on transient LLM failures (default 3) and first backoff in seconds (default 2) | No |
 | `ANTHROPIC_API_KEY` | Anthropic API key | Only if provider=anthropic |
 | `GEMINI_API_KEY` | Google Gemini API key | Only if provider=gemini |

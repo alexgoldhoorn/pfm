@@ -106,8 +106,8 @@ class ServerSettings(BaseSettings):
             "LLM model name. Defaults per provider: "
             "gemini=gemini-2.5-flash, ollama=llama3.2, openrouter=openai/gpt-4o-mini; "
             "anthropic picks a model per tier (PORTF_ANTHROPIC_FAST_MODEL / "
-            "_MAIN_MODEL / _HEAVY_MODEL = claude-haiku-5-5 / claude-sonnet-5-5 / "
-            "claude-opus-5-5), and PORTF_LLM_MODEL pins one model for all tiers"
+            "_MAIN_MODEL / _HEAVY_MODEL = claude-haiku-5-5 / claude-sonnet-5-6 / "
+            "claude-opus-5-6), and PORTF_LLM_MODEL pins one model for all tiers"
         ),
     )
 

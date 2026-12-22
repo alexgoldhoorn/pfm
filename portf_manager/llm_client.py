@@ -10,9 +10,9 @@ Global overrides (apply to all providers):
 
 Per-provider model overrides (take precedence over PORTF_LLM_MODEL):
   PORTF_GEMINI_MODEL      — e.g. "gemini-2.5-pro"
-  PORTF_ANTHROPIC_MODEL   — pins ONE model for every tier (e.g. "claude-opus-5-5")
+  PORTF_ANTHROPIC_MODEL   — pins ONE model for every tier (e.g. "claude-opus-5-6")
   PORTF_ANTHROPIC_FAST_MODEL / _MAIN_MODEL / _HEAVY_MODEL — per tier
-      (defaults claude-haiku-5-5 / claude-sonnet-5-5 / claude-opus-5-5); a call
+      (defaults claude-haiku-5-5 / claude-sonnet-5-6 / claude-opus-5-6); a call
       site asks for a tier with get_llm_client(tier="fast"|"main"|"heavy")
   PORTF_OPENROUTER_MODEL  — e.g. "openai/gpt-4o"
   PORTF_OLLAMA_MODEL      — e.g. "llama3.2"
@@ -976,8 +976,8 @@ TIERS = ("fast", "main", "heavy")
 DEFAULT_TIER = "main"
 DEFAULT_ANTHROPIC_MODELS = {
     "fast": "claude-haiku-5-5",
-    "main": "claude-sonnet-5-5",
-    "heavy": "claude-opus-5-5",
+    "main": "claude-sonnet-5-6",
+    "heavy": "claude-opus-5-6",
 }
 DEFAULT_ANTHROPIC_MODEL = DEFAULT_ANTHROPIC_MODELS[DEFAULT_TIER]
 # Claude 5 models think by default and thinking tokens count against
@@ -1267,7 +1267,8 @@ class AnthropicLLMClient:
                 }
                 for b in calls
             ]
-            if round_no + 1 == max_rounds:
+            # While a server tool call is unfinished the API takes only tool results.
+            if round_no + 1 == max_rounds and not _server_call_pending(msg):
                 results.append(
                     {
                         "type": "text",
@@ -1277,6 +1278,16 @@ class AnthropicLLMClient:
             history = history + [assistant_turn, {"role": "user", "content": results}]
             round_no += 1
         raise LLMResponseError("Anthropic tool loop ended without an answer")
+
+
+def _server_call_pending(msg: Any) -> bool:
+    """Whether a server tool call (web search) in ``msg`` has no result yet."""
+    done = {getattr(b, "tool_use_id", None) for b in msg.content}
+    return any(
+        getattr(b, "type", None) == "server_tool_use"
+        and getattr(b, "id", None) not in done
+        for b in msg.content
+    )
 
 
 def _collect_search_sources(msg: Any, sources: list) -> None:

@@ -197,8 +197,8 @@ class TestAnthropicClient:
         from portf_manager.llm_client import AnthropicLLMClient
 
         for tier, model in (
-            ("main", "claude-sonnet-5-5"),
-            ("heavy", "claude-opus-5-5"),
+            ("main", "claude-sonnet-5-6"),
+            ("heavy", "claude-opus-5-6"),
         ):
             client = AnthropicLLMClient(api_key="test_key", tier=tier)
             with patch("anthropic.Anthropic") as sdk:
@@ -270,9 +270,9 @@ class TestAnthropicTiers:
 
         with self._env(PORTF_LLM_PROVIDER="anthropic"):
             assert get_llm_client(tier="fast").model_name == "claude-haiku-5-5"
-            assert get_llm_client(tier="main").model_name == "claude-sonnet-5-5"
-            assert get_llm_client(tier="heavy").model_name == "claude-opus-5-5"
-            assert get_llm_client().model_name == "claude-sonnet-5-5"
+            assert get_llm_client(tier="main").model_name == "claude-sonnet-5-6"
+            assert get_llm_client(tier="heavy").model_name == "claude-opus-5-6"
+            assert get_llm_client().model_name == "claude-sonnet-5-6"
 
     def test_tier_clients_are_cached(self):
         from portf_manager.llm_client import get_llm_client

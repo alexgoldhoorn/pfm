@@ -117,10 +117,10 @@ PORTF_LLM_MODEL=llama3.2
 ANTHROPIC_API_KEY=sk-ant-...
 GEMINI_API_KEY=your_key_here
 OPENROUTER_API_KEY=sk-or-...
-# Anthropic model tiers (optional; defaults claude-haiku-5-5 / claude-sonnet-5-5 / claude-opus-5-5)
+# Anthropic model tiers (optional; defaults claude-haiku-5-5 / claude-sonnet-5-6 / claude-opus-5-6)
 PORTF_ANTHROPIC_FAST_MODEL=claude-haiku-5-5
-PORTF_ANTHROPIC_MAIN_MODEL=claude-sonnet-5-5
-PORTF_ANTHROPIC_HEAVY_MODEL=claude-opus-5-5
+PORTF_ANTHROPIC_MAIN_MODEL=claude-sonnet-5-6
+PORTF_ANTHROPIC_HEAVY_MODEL=claude-opus-5-6
 
 # Optional: PostgreSQL
 DATABASE_URL=postgresql://user:pass@localhost:5432/portf_db
@@ -421,7 +421,7 @@ See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the phased feature history.
 | Provider | Env var | Default model |
 |---|---|---|
 | Ollama (local) | `OLLAMA_HOST` / `OLLAMA_PORT` | `llama3.2` |
-| Anthropic | `ANTHROPIC_API_KEY` | **tiers** `fast`/`main`/`heavy` → `claude-haiku-5-5` / `claude-sonnet-5-5` / `claude-opus-5-5` (`PORTF_ANTHROPIC_<TIER>_MODEL`) |
+| Anthropic | `ANTHROPIC_API_KEY` | **tiers** `fast`/`main`/`heavy` → `claude-haiku-5-5` / `claude-sonnet-5-6` / `claude-opus-5-6` (`PORTF_ANTHROPIC_<TIER>_MODEL`) |
 | Gemini | `GEMINI_API_KEY` | `gemini-2.5-flash` |
 | OpenRouter | `OPENROUTER_API_KEY` | `openai/gpt-4o-mini` |
 
@@ -647,7 +647,7 @@ Key env vars:
 |----------|---------|---------|
 | `PORTF_LLM_PROVIDER` | `auto` | `auto` / `ollama` / `anthropic` / `gemini` / `openrouter` |
 | `PORTF_LLM_MODEL` | provider default | Model name override (pins one model for all Anthropic tiers) |
-| `PORTF_ANTHROPIC_FAST_MODEL` / `_MAIN_MODEL` / `_HEAVY_MODEL` | `claude-haiku-5-5` / `claude-sonnet-5-5` / `claude-opus-5-5` | Anthropic model per tier |
+| `PORTF_ANTHROPIC_FAST_MODEL` / `_MAIN_MODEL` / `_HEAVY_MODEL` | `claude-haiku-5-5` / `claude-sonnet-5-6` / `claude-opus-5-6` | Anthropic model per tier |
 | `PORTF_LLM_MAX_ATTEMPTS` / `PORTF_LLM_RETRY_DELAY` | `3` / `2` | Retries on transient LLM failures, first backoff in seconds |
 | `GEMINI_API_KEY` | — | Required for Gemini |
 | `OPENROUTER_API_KEY` | — | Required for OpenRouter |
