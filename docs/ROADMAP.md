@@ -1,9 +1,33 @@
 # Portfolio Manager — Feature Roadmap
 
-Phased plan for the requested enhancements. Each phase is independently
-shippable, follows the project motto (clean code, reuse, small files +
-helpers, docstrings, unit tests, black/flake8, CLAUDE.md updates), and ends
-with: tests green → commit → rebuild web → push.
+**Status (2026-12-24): the six phases below are all shipped.** They are kept as the
+record of the original plan. What was built after them (spending, budgeting, balance
+sheet, allocator, scenarios, PDT reconciliation, ...) is in `PROJECT_STATUS.md` and
+`docs/features/`; each larger piece has its spec and plan in `docs/superpowers/`.
+
+## Now: open items
+
+No feature phase is planned at the moment. A new one goes here, with its spec in
+`docs/superpowers/specs/`. What the docs and CI record as still open:
+
+- ☐ **Tests that CI does not run.** `.github/workflows/ci.yml` runs the unit tests and
+  the web client JS tests. It skips `tests/integration/`, the Playwright smoke test in
+  `tests/e2e/` (needs Chromium) and the MCP package's own suite (`cd mcp && pytest`).
+- ☐ **Allocator limits** (`docs/features/allocator.md`, "Known limits"): an asset held
+  in two portfolios is attributed to the larger one; Modelo 130 is a flat per-quarter
+  estimate; traspasos are only shown when there is new money to deploy.
+- ☐ **Private helpers used across modules** (same section): `wash_sale.py` imports
+  `analytics._build_tax_report_data`; `allocator.py` and `deployable.py` take their FX
+  helpers from the portfolios router. Move them to a service module.
+- ☐ **File size** (cross-cutting note at the end): split `routers/analytics.py` and the
+  `web_client/js/pfm_*.js` files; `pfm_features.js` is at about 18,500 lines.
+
+---
+
+# Original plan (phases 1–6, all done)
+
+Each phase was independently shippable and ended with: tests green → commit →
+rebuild web → push.
 
 Status legend: ☐ todo · ◐ in progress · ☑ done
 
