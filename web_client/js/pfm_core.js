@@ -2,7 +2,7 @@
 // Core: prefs, formatters, esc, dashboard/diagnostics helpers, AssetSearch, API + modal managers, import modals.
 // Classic script (no build step): these files share one global scope
 // and MUST load in this order: pfm_core, pfm_pages, pfm_analytics,
-// pfm_features. See index.html.
+// then the feature files (pfm_features … pfm_palette). See index.html.
 
 // Portfolio Manager — Web Client
 
@@ -7372,7 +7372,7 @@ window.showToast = function(msg, type) { notify(msg, type === 'error' ? 'danger'
 
 // Navigate to the chat page with a pre-loaded context (thread name + opening message).
 // Called from Research workbench and Portfolio Health panel.
-// pfm_features.js loads after pfm_core.js in the same global scope so no window. prefix needed.
+// The later files load after pfm_core.js in the same global scope so no window. prefix needed.
 function openChatWithContext(threadName, openingMessage) {
     window._chatPendingContext = { threadName, openingMessage };
     window.navigationManager.showPage('chat');

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadAppIntoContext } from "./helpers.mjs";
+import { loadAppIntoContext, FEATURE_FILES, readFeatures } from "./helpers.mjs";
 
 const w = loadAppIntoContext();
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -28,7 +28,7 @@ test("pluralWord / pluralize: only exactly one is singular, irregular plurals", 
 });
 
 test("no '(s)' plurals left in the web client's text", () => {
-    for (const f of ["js/pfm_core.js", "js/pfm_pages.js", "js/pfm_analytics.js", "js/pfm_features.js", "js/help_text.js", "index.html"]) {
+    for (const f of ["js/pfm_core.js", "js/pfm_pages.js", "js/pfm_analytics.js", ...FEATURE_FILES.map((f) => `js/${f}`), "js/help_text.js", "index.html"]) {
         const hits = read(f).split("\n").filter((l) => /\b(row|transaction|line|holding|item|deposit|booking|account|asset|error|suggestion|movement|duplicate|loan)\(s\)/.test(l));
         assert.deepEqual(hits, [], `${f} still has a "(s)" plural`);
     }
@@ -171,7 +171,7 @@ test("paceMeta: the This month column reads in words, not an arrow", () => {
     assert.match(ok.heading, /^heading for .*380/);
     const early = w.paceMeta({ status: "too_early", projected_month_end_eur: null, limit_eur: 400, actual_to_date_eur: 10 });
     assert.equal(early.heading, "");
-    assert.doesNotMatch(read("js/pfm_features.js"), /&rarr; \$\{esc\(pace\.projected\)\}/);
+    assert.doesNotMatch(readFeatures(), /&rarr; \$\{esc\(pace\.projected\)\}/);
 });
 
 test("loanTimeLeftText and the Time left tile: duration first, end date under it", () => {

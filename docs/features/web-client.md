@@ -5,12 +5,21 @@
 > **Visual system:** colour tokens, typography, components, states, accessibility and the bans are in [`DESIGN.md`](../../DESIGN.md) (repo root); this file covers wiring and behaviour.
 
 ## Web Client (`web_client/`)
-Single `index.html` + five JS files (no build step), **must load in order**: `help_text.js` → `pfm_core.js` → `pfm_pages.js` → `pfm_analytics.js` → `pfm_features.js`. They share one global scope.
+Single `index.html` + classic JS files (no build step), **must load in order**: `help_text.js` → `pfm_core.js` → `pfm_pages.js` → `pfm_analytics.js` → `pfm_features.js` → `pfm_nav.js` → `pfm_chat.js` → `pfm_portfolios.js` → `pfm_invest.js` → `pfm_init.js` → `pfm_spending.js` → `pfm_budget.js` → `pfm_dashboard.js` → `pfm_palette.js`. They share one global scope. A function declaration is hoisted within its own file only, so code that runs while a file loads can't use anything declared in a later one (`js/tests/helpers.mjs` loads file by file and catches this; its `FEATURE_FILES` list and `index.html` must match).
 
 - `pfm_core.js`: prefs, `Fmt`, `esc`, `AssetSearch`, API + modal managers (`createAPIClient`, `createModalManager`), shared chart helpers, `notify`/`confirmDialog`, `openChatWithContext()`, Diagnostics page (`loadDiagnosticsPage`)
 - `pfm_pages.js`: page manager (`createPageManager`: dashboard, transactions, assets — positions + catalogue merged, see below), help/resources
 - `pfm_analytics.js`: net-worth/dividend/analytics/diversification charts, Net Worth page
-- `pfm_features.js`: nav + auth managers (`createNavigationManager`, `createAuthManager`, the page switch), watchlist, goals, action items, chat, portfolios, import/export, forecast, rebalance, research, spending, budget, next euro, settings + `DOMContentLoaded` bootstrap
+- `pfm_features.js`: watchlist, goals, Decisions page, action items
+- `pfm_nav.js`: history and deep links, tab strips, `createNavigationManager` (the page switch), share target, `createAuthManager`
+- `pfm_chat.js`: chat, Reports page
+- `pfm_portfolios.js`: transaction edit/delete, portfolios, import/export, Google Sheets sync
+- `pfm_invest.js`: forecast / Wealth Simulator, rebalancing, next euro, research scorecard, position caps, trade plan
+- `pfm_init.js`: add transaction/cash forms, portfolio health, Research page, settings, `DOMContentLoaded` bootstrap, startup with a stored key
+- `pfm_spending.js`: Spending page
+- `pfm_budget.js`: Budget page, cost control (comparison, forecast tab, planned items)
+- `pfm_dashboard.js`: net-worth history, month close, Dashboard layout and cards
+- `pfm_palette.js`: command palette and keyboard shortcuts
 
 When rendering errors with `innerHTML`, always escape dynamic text first
 (`esc(err.message)` / `esc(e.message)`). Imported data and backend error details
@@ -25,7 +34,7 @@ the current static app shell.
 
 **AI Chat page (`setupChatPage`, 2026-10-23).** One `.chat-panel` (header, `#chatMessages.chat-thread`, `.chat-composer`), sized to the viewport (`max(420px, 100vh − 120px)`; `100dvh − 160px` under 992px, where the mobile top bar shows; full height under 576px, see Chat on phones). Each turn is a `.chat-row` with an avatar, a bubble (`chat-bubble-user` / `chat-bubble-assistant` / `chat-bubble-error` — errors never enter the export) and a `.chat-meta` line (time, model with the tier in its title, copy button) plus the `chatToolsHtml(tools_used)` chip ("Used N tools: …", a `<details>` listing each call's arguments and ms). While waiting, `showTyping()` adds a three-dot bubble that `hideTyping()` removes before the answer renders. **Keys:** `chatIsSendKey(e)` — Shift+Enter or Ctrl/Cmd+Enter sends, Enter is a newline; the textarea auto-grows to 12rem. **Model picker** `#chatModelSelect`: filled from `GET /llm/chat/models` (`tier · model` per option; hidden when the server has no provider or no such endpoint), the choice saved in `localStorage.pfmChatTier` and sent as `tier` on every `sendChat(text, sessionId, tier)`. **Auto-title:** `applySessionName(data.session_name)` renames the thread in the sidebar and header after a turn. **Export** dropdown (`#chatExportMenu`, enabled once the thread has a turn): Markdown (`chatSessionToMarkdown`), a self-contained web page (`chatSessionToHtml`, rendered with `marked` when loaded) or print/PDF (the same HTML in a new window + `window.print()`), named by `chatExportFilename(name, ext)`; the source is `currentMessages`, which mirrors what is on screen (reloaded threads included, with their stored `model`/`tools_used`). The empty state's `.chat-suggestion` chips send their text as a question. All four helpers are `window.`-exported and tested in `js/tests/chat.test.mjs`. `sendMessage(text)` is the one turn routine, shared by the composer and the pending-context openers.
 
-**Wealth Simulator** (`pfm_features.js`, `setupForecastPage`): the projection runs client-side (the saved scenarios, their tracking and the Dashboard's primary-scenario card are in `wealth-simulator.md`) — `projectAccount(startAmount, annualRatePct, volatility, years, sigma, monthlyContribution)` models each asset class as GBM plus an optional ordinary-annuity monthly contribution (stocks bucket only, via `fcStocksContribution`); `runProjection(...)` adds deterministic mortgage amortization; `renderChart(projResult, totalStarting, years, goals)` draws the SVG. `computeGoalOverlays(goals, naturalMin, naturalMax, years)` (pure, unit-tested) decides per selected goal whether its target renders as an in-chart dashed line/marker or — when far outside the projection's natural range — an off-chart chip in `#fcGoalChips`, so a large goal (e.g. €1M) can't flatten a much smaller projection. `projectAccount`/`runProjection` are module-scope (hoisted out of `setupForecastPage`, same treatment as `computeGoalOverlays`) so the Dashboard's Wealth Simulator preview card can reuse the same math without duplicating it. Every input except the stocks amount (always live from holdings) persists to `localStorage['pfmForecastConfig']` on each "Run Forecast" click and prefills on the Forecast page's next load; the Dashboard preview reads the same key (falling back to the page's hardcoded defaults if nothing is saved yet) to render a compact SVG chart (`renderDashboardForecastChart`) in `#dashForecastArea` — no goal overlays or mortgage-payoff annotations there, those stay exclusive to the full page. `renderDashboardForecastChart` has dashed y-axis (4 compact-€ gridlines) and x-axis (4 "+Ny" year gridlines) — gridlines/labels use `stroke="currentColor"`/`fill="currentColor"` at reduced opacity so they pick up the page's ambient light/dark text color automatically, no separate dark-mode CSS rule needed. `_fmtEurCompact` (module-scope in `pfm_analytics.js`, shared with the Portfolio Value History sparkline below) formats axis labels as `€180k`/`€1.2M`.
+**Wealth Simulator** (`pfm_invest.js`, `setupForecastPage`): the projection runs client-side (the saved scenarios, their tracking and the Dashboard's primary-scenario card are in `wealth-simulator.md`) — `projectAccount(startAmount, annualRatePct, volatility, years, sigma, monthlyContribution)` models each asset class as GBM plus an optional ordinary-annuity monthly contribution (stocks bucket only, via `fcStocksContribution`); `runProjection(...)` adds deterministic mortgage amortization; `renderChart(projResult, totalStarting, years, goals)` draws the SVG. `computeGoalOverlays(goals, naturalMin, naturalMax, years)` (pure, unit-tested) decides per selected goal whether its target renders as an in-chart dashed line/marker or — when far outside the projection's natural range — an off-chart chip in `#fcGoalChips`, so a large goal (e.g. €1M) can't flatten a much smaller projection. `projectAccount`/`runProjection` are module-scope (hoisted out of `setupForecastPage`, same treatment as `computeGoalOverlays`) so the Dashboard's Wealth Simulator preview card can reuse the same math without duplicating it. Every input except the stocks amount (always live from holdings) persists to `localStorage['pfmForecastConfig']` on each "Run Forecast" click and prefills on the Forecast page's next load; the Dashboard preview reads the same key (falling back to the page's hardcoded defaults if nothing is saved yet) to render a compact SVG chart (`renderDashboardForecastChart`) in `#dashForecastArea` — no goal overlays or mortgage-payoff annotations there, those stay exclusive to the full page. `renderDashboardForecastChart` has dashed y-axis (4 compact-€ gridlines) and x-axis (4 "+Ny" year gridlines) — gridlines/labels use `stroke="currentColor"`/`fill="currentColor"` at reduced opacity so they pick up the page's ambient light/dark text color automatically, no separate dark-mode CSS rule needed. `_fmtEurCompact` (module-scope in `pfm_analytics.js`, shared with the Portfolio Value History sparkline below) formats axis labels as `€180k`/`€1.2M`.
 
 **Net Worth page** (`index.html` `#nwBalanceSheet` / `#nwRetirement` / the manage cards, `loadNetworthPage` in `pfm_analytics.js`; schema v35) has three parts, top to bottom, and no new sidebar entry. (1) **Balance sheet**: `GET /api/v1/networth/balance-sheet` rendered by `renderBalanceSheetRows` / `renderBalanceSheetTotals` as a table grouped like the API (group subtotals, a totals row with assets, liabilities, net worth and "financial assets (excluding property)"); each row has a source badge, an "as of" date and an amber stale marker with its note, and an edit control chosen by the line's `edit.kind` (manual line form, loan form, valuation refresh, or a link to the import page for a bank account). The old summary cards are gone, their numbers are all in the sheet. (2) **Retirement card**: `loadRetirementCard` fetches `GET /api/v1/retirement/readiness`; `retirementVerdictHtml` shows the verdict for the retirement and statutory ages side by side (pessimistic case in small text), the spending target and its source, the pensions assumed, how long the money lasts and the surplus or the shortfall with the extra monthly saving needed. An SVG chart of the base path (`retirementChartSeries`: investments and cash stacked, loan balance dashed, a marker at each retirement age) does not redraw on resize. The gear icon opens the plan form (`PUT /retirement/plan`); a second section lists the retirement incomes with add, edit, delete and quick-add suggestions. `needs_setup` and `insufficient_data` show the form and the reason instead of a verdict. (3) **Manage**: the manual assets and liabilities (with an "as of" date defaulting to today), deposits, cash flow, **Loans** and **Account valuations** editors. Help text: `nw_*` and `rt_*` keys in `METRIC_HELP`. Pure helpers (`renderBalanceSheetRows`, `renderBalanceSheetTotals`, `retirementVerdictHtml`, `retirementChartSeries`, `retirementGoalLineHtml`) are `window.`-exported and tested in `web_client/js/tests/balance_sheet.test.mjs` and `retirement.test.mjs`.
 
@@ -75,7 +84,7 @@ the current static app shell.
 
 `window.PREFS` → `localStorage['pfmPrefs']`. Format numbers via `Fmt.num()`, dates via `Fmt.date()`. Theme = `data-bs-theme` on `<html>` (Bootstrap 5.3).
 
-**Next euro** (`pfm_features.js`, `_ne*` helpers; help keys `ne_*`): a collapsed card `#nextEuroCard` on the Assets page (deployable breakdown and buffer gauge, amount input, bucket table, lines with reasons, traspasos, blocked, needs-research, "Copy for chat", settings form with the work-merchant checkboxes) and a `#dashNextEuro` entry in the Dashboard attention strip (hidden when `insufficient_data`). Data from `/api/v1/allocate/*`; see `allocator.md`.
+**Next euro** (`pfm_invest.js`, `_ne*` helpers; help keys `ne_*`): a collapsed card `#nextEuroCard` on the Assets page (deployable breakdown and buffer gauge, amount input, bucket table, lines with reasons, traspasos, blocked, needs-research, "Copy for chat", settings form with the work-merchant checkboxes) and a `#dashNextEuro` entry in the Dashboard attention strip (hidden when `insufficient_data`). Data from `/api/v1/allocate/*`; see `allocator.md`.
 
 **Deploy after editing web files** (`portf_web` bakes files at build time — NOT live-mounted):
 ```bash
@@ -84,7 +93,7 @@ docker compose build web && docker stop portf_web && WEB_PORT=8080 docker compos
 
 `saveImportedTransactions(transactions, bookings = [], portfolioId = null, duplicateAction = 'skip', deposits = [])` (`pfm_core.js`, API client) — always pass bookings array (even if empty) so PDT bookings are saved alongside transactions; `deposits` carries `PreviewDeposit` rows from the `deposits` CSV.
 
-**Research scorecard and managed line (2026-11-04).** The Research page has a third tab, Scorecard (`#researchScorecard`, `loadResearchScorecard` in `pfm_features.js`, queried lazily on the first click per page visit; the symbol filter `#scorecardSymbol` re-queries with `?symbol=`). It shows two tiles (at horizon, at next report), breakdowns by recommendation and confidence, best/worst five and a table of all entries with a pending count; the help text is `METRIC_HELP.researchScorecard`. Pure helpers `scorecardPointText`/`scorecardHitBadge`/`scorecardRowHtml` are tested in `js/tests/scorecard.test.mjs` (`research-rebalance.md`). The Rebalancing card shows a muted line (`#rebalanceManaged`, `rebalanceManagedLineHtml`) with the value and share held in robo-advisor portfolios when the analysis `managed` block is above zero, and the plan header lists `inputs.managed_symbols` as "Kept at weight".
+**Research scorecard and managed line (2026-11-04).** The Research page has a third tab, Scorecard (`#researchScorecard`, `loadResearchScorecard` in `pfm_invest.js`, queried lazily on the first click per page visit; the symbol filter `#scorecardSymbol` re-queries with `?symbol=`). It shows two tiles (at horizon, at next report), breakdowns by recommendation and confidence, best/worst five and a table of all entries with a pending count; the help text is `METRIC_HELP.researchScorecard`. Pure helpers `scorecardPointText`/`scorecardHitBadge`/`scorecardRowHtml` are tested in `js/tests/scorecard.test.mjs` (`research-rebalance.md`). The Rebalancing card shows a muted line (`#rebalanceManaged`, `rebalanceManagedLineHtml`) with the value and share held in robo-advisor portfolios when the analysis `managed` block is above zero, and the plan header lists `inputs.managed_symbols` as "Kept at weight".
 
 ### Caps, stress test, year-end tax and calibration (2026-11-04)
 
@@ -154,7 +163,7 @@ Under 576px the chat fills everything below the sticky top bar: `#chatPage` has
 a negative margin equal to the `.app-content` padding (change both together), the
 page title row is hidden, and the panel is `100dvh − 57px` high (57px is the top
 bar; `100vh` fallback), so the composer stays above the mobile browser's toolbar.
-That CSS height is only the starting value: `fitChatPanel()` (`pfm_features.js`)
+That CSS height is only the starting value: `fitChatPanel()` (`pfm_chat.js`)
 then sets the panel's height inline from what it measures, `window.innerHeight`
 minus the panel's top minus the page's bottom padding (`chatPanelHeight`, pure,
 tested in `js/tests/chat.test.mjs`), at every width. It runs when the page opens
@@ -231,7 +240,7 @@ because `class` and `data-*` attributes are allowed.
 
 Web side of `feat/cost-control` (backend: `spending_insights.py`,
 `cashflow_forecast.py`, budget pace/fund/rollover). Pure helpers sit in a
-"Cost control" block of `pfm_features.js` (before the Dashboard budget card
+"Cost control" block of `pfm_budget.js` (before the Dashboard budget card
 code), are `window.`-exported and tested in `js/tests/cost_control.test.mjs`.
 API calls: `getSpendingCompare/Anomalies/Tiers`, `getCashflowForecast`,
 `setSpendingOneOff` in `pfm_core.js`.
@@ -299,7 +308,7 @@ API calls: `getSpendingCompare/Anomalies/Tiers`, `getCashflowForecast`,
 ## Cost control 2 (2026-11-17)
 
 Web side of `feat/cost-control-2`. Pure helpers sit in the "Cost control 2"
-block of `pfm_features.js` (after `forecastBelowZeroText`), are `window.`-exported
+block of `pfm_budget.js` (after `forecastBelowZeroText`), are `window.`-exported
 and tested in `js/tests/cost_control2.test.mjs`. API calls (`pfm_core.js`):
 `getCashflowForecast(months, extra, includeTax)`, `getPlannedItems`,
 `create/update/deletePlannedItem`, `getUncategorizedQueue`,
@@ -340,7 +349,7 @@ and tested in `js/tests/cost_control2.test.mjs`. API calls (`pfm_core.js`):
 ## Cost control 3 (2026-11-18)
 
 Web side of `feat/cost-control-3`. Pure helpers sit in the "Cost control 3"
-block at the end of `pfm_features.js` (and `actionItemRank`, `isActionGroup`,
+block of `pfm_dashboard.js` (and, in `pfm_features.js`, `actionItemRank`, `isActionGroup`,
 `flattenActionGroups`, `thisWeekModel` next to `mergeActionItems`), are
 `window.`-exported and tested in `js/tests/cost_control3.test.mjs`. API calls
 (`pfm_core.js`): `getActionItems(status, {grouped})`, `getNetworthSnapshots`,
@@ -456,7 +465,7 @@ dropped (a reload does not import again) and `?page=` stays:
   Cache API (`pfm-share` / `/_shared-file`, name and file count in
   `X-Share-*` headers) and redirects to `/?shared=file` (`none` when the share
   held no file, `error` when it could not be read). `handleSharedLaunch`
-  (`pfm_features.js`) takes the file out of the cache (deleted at once, so it
+  (`pfm_nav.js`) takes the file out of the cache (deleted at once, so it
   is imported at most once), asks for the account in a `confirmDialog` with a
   select of every bank account and broker, and calls
   `apiClient.importStatementFile(account, file)`: `/spending/import-file` for a
@@ -474,7 +483,7 @@ skip stored rows, are all or nothing and leave near-duplicate broker bookings
 out, which suits a phone. A file that needs the preview (an LLM import, a PDT
 export, rows to untick) is imported on the Import / Export page as before.
 
-`SHARE_CACHE`/`SHARE_KEY` are defined in both `sw.js` and `pfm_features.js`
+`SHARE_CACHE`/`SHARE_KEY` are defined in both `sw.js` and `pfm_nav.js`
 (the worker cannot share the page's scripts); a test fails when they differ.
 The service worker calls `skipWaiting()` and `clients.claim()`: it caches
 nothing, so a new version can take over at once, and the first share after an
@@ -488,7 +497,7 @@ installed app, not for a browser tab, and Android only.
 
 ## Loans & Mortgage page (2026-11-15)
 
-Sidebar page `loans` (`#loansPage`, `loadLoansPage` in `pfm_analytics.js`): summary cards, two hand-drawn SVG charts (balance line, stacked principal/interest bars, `data-chart-tip` hover), a collapsible yearly table, the payments-vs-bank table and a debounced what-if panel. The budget editor's link picker (`budgetLinkOptions`, `parseBudgetLink` in `pfm_features.js`) offers manual liabilities and loans. Details: `mortgage.md`.
+Sidebar page `loans` (`#loansPage`, `loadLoansPage` in `pfm_analytics.js`): summary cards, two hand-drawn SVG charts (balance line, stacked principal/interest bars, `data-chart-tip` hover), a collapsible yearly table, the payments-vs-bank table and a debounced what-if panel. The budget editor's link picker (`budgetLinkOptions`, `parseBudgetLink` in `pfm_budget.js`) offers manual liabilities and loans. Details: `mortgage.md`.
 
 ## Calm shell, accessibility and phone layouts (2026-11-28)
 
@@ -600,7 +609,7 @@ The wide view (1920 and 2560 px) shows more instead of stretching. Below
 ## UX leftovers (2026-11-29)
 
 - **Chat keys:** Enter sends, Shift+Enter adds a line, Ctrl/Cmd+Enter also
-  sends. `chatIsSendKey(e, coarse)` (pfm_features.js, tested) never sends while
+  sends. `chatIsSendKey(e, coarse)` (pfm_chat.js, tested) never sends while
   an IME is composing (`isComposing` / `keyCode 229`). On `pointer: coarse`
   (phones, tablets) Enter stays a newline, the send button sends, and the
   `.chat-hint` text is hidden.
@@ -639,7 +648,7 @@ The wide view (1920 and 2560 px) shows more instead of stretching. Below
 ## Command palette and shortcuts (2026-11-29)
 
 Global keyboard access, all in the "Command palette and keyboard shortcuts"
-section at the end of `pfm_features.js` (CSS: the commented block at the end
+`pfm_palette.js` (CSS: the commented block at the end
 of `styles.css`).
 
 - **Palette:** Ctrl+K / Cmd+K, `/`, the sidebar **Search** button
@@ -906,7 +915,7 @@ the end of `styles.css`.
   (`nwOpenDisclosure`), checkboxes instead of the multi-select, neutral
   money colours; see `networth-portfolios.md`. "What changed" shows only
   the windows the history covers (`nwChangeLaterNote`).
-- **Scrolling tab strips** (`pfm_features.js`): `pfmSyncTabStrip(strip,
+- **Scrolling tab strips** (`pfm_nav.js`): `pfmSyncTabStrip(strip,
   smooth)` scrolls the strip so the active tab sits fully inside it, clear of
   the fade (`tabStripScrollTarget`, pure), and sets `data-fade` to
   `start`/`end`/`both` (`tabStripFade`, pure) for the CSS edge mask; it also
@@ -1068,7 +1077,7 @@ unchanged apart from the hit areas.
   Simulator scenario (its tracking history), the two transaction deletes in
   Diagnostics' duplicate review (they also record an audit note), category
   merges, history rebuilds, DB restore and every non-delete confirmation.
-- **Startup with a stored key** (`pfmStartWithKey`, end of pfm_features.js):
+- **Startup with a stored key** (`pfmStartWithKey`, end of pfm_init.js):
   the shell shows at once with a quiet "Connecting to the server…" line (the
   pages are hidden and the sidebar and phone top bar are `inert` while
   `#appShell.pfm-booting`). `apiClient.checkApiKey(key)` never throws: it
@@ -1368,7 +1377,7 @@ moved/collapsed forms listed here.
   variance % all go through it. Left for the Dashboard round:
   `loadDashboardReturn` (pfm_analytics.js), the local `fmtPct` in the
   Dashboard KPI loader (pfm_pages.js), `loadDashboardAlerts`' P&L % and
-  `loadDashboardMovers` (pfm_core.js / pfm_features.js).
+  `loadDashboardMovers` (pfm_core.js / pfm_dashboard.js).
 - **Months and dates**: `Fmt.month(v, {short, long})` → "Oct 2026", "Oct ’26",
   "October 2026"; `monthKeyLabel(key, short)` wraps it (prose, selects, chart
   labels; it used to give "Oct 26"). `serverTextHtml` months, Month close
@@ -1704,12 +1713,13 @@ moved/collapsed forms listed here.
 
 ## Rules summary (from CLAUDE.md)
 
-Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads five files **in this
+Vanilla JS + Bootstrap 5.3, no build step. `index.html` loads these files **in this
 order**, sharing one global scope: `help_text.js` → `pfm_core.js` (prefs, `Fmt`,
 `esc`, API/modal managers, shared chart helpers, `notify`/`confirmDialog`) →
 `pfm_pages.js` (page manager: dashboard, transactions, assets, help) →
-`pfm_analytics.js` (charts, net worth) → `pfm_features.js` (nav and auth
-managers, all other pages + `DOMContentLoaded` bootstrap).
+`pfm_analytics.js` (charts, net worth) → the files split from the former single
+`pfm_features.js`: `pfm_features.js` → `pfm_nav.js` → `pfm_chat.js` → `pfm_portfolios.js` → `pfm_invest.js` → `pfm_init.js` → `pfm_spending.js` → `pfm_budget.js` → `pfm_dashboard.js` → `pfm_palette.js`
+(what each holds: the top of this page).
 Full reference (dashboard layout, chart helpers, page-by-page wiring):
 `docs/features/web-client.md`.
 
@@ -1814,8 +1824,8 @@ Full reference (dashboard layout, chart helpers, page-by-page wiring):
 - Installed app (PWA): `manifest.json` shortcuts open `/?page=<name>`; a shared
   statement is a `POST /share-target` answered by `sw.js`, never the backend, and
   imported through the `import-file` endpoints (never a second import path).
-  `SHARE_CACHE`/`SHARE_KEY` must be identical in `sw.js` and `pfm_features.js`.
-- A new sidebar page gets a row in `PFM_PAGES` (pfm_features.js, command
+  `SHARE_CACHE`/`SHARE_KEY` must be identical in `sw.js` and `pfm_nav.js`.
+- A new sidebar page gets a row in `PFM_PAGES` (pfm_palette.js, command
   palette and `g` shortcuts; letters unique) and, if it has a `g` letter, a
   line in `PAGE_HELP.shortcuts`. New single-key shortcuts must not fire while
   typing or with a dialog open, and never take a browser/OS combination.

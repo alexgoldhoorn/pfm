@@ -20,7 +20,8 @@ No feature phase is planned at the moment. A new one goes here, with its spec in
   `analytics._build_tax_report_data`; `allocator.py` and `deployable.py` take their FX
   helpers from the portfolios router. Move them to a service module.
 - ☐ **File size** (cross-cutting note at the end): split `routers/analytics.py` and the
-  `web_client/js/pfm_*.js` files; `pfm_features.js` is at about 18,500 lines.
+  `web_client/js/pfm_*.js` files (`pfm_features.js` has been split; `routers/analytics.py`
+  and the other `pfm_*.js` files are still open).
 
 ---
 

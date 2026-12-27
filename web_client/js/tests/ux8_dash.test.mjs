@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadAppIntoContext } from "./helpers.mjs";
+import { loadAppIntoContext, readFeatures } from "./helpers.mjs";
 
 const w = loadAppIntoContext();
 const JS = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -179,14 +179,14 @@ test("dashFailurePlan: distinct sections, each retry once, a page reload alone",
 });
 
 test("This week: a failed load is a card error, not a vanished card", () => {
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     const fn = src.slice(src.indexOf("function renderDashThisWeek"), src.indexOf("window.renderDashThisWeek"));
     assert.match(fn, /cardErrorHtml\("this week's action items", err, 'loadDashboardActionItems'\)/);
     assert.match(src, /renderDashThisWeek\(null, e\)/);
 });
 
 test("Coming up: the outlook no longer lists the bills the dated list shows", () => {
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     const fn = src.slice(src.indexOf("async function loadDashboardCashflow"), src.indexOf("window.loadDashboardCashflow"));
     assert.doesNotMatch(fn, /Next bills/);
     assert.match(src, /function loadDashboardComingUp\(\)/);
@@ -212,7 +212,7 @@ test("dashReserveKey: per element and width band", () => {
 });
 
 test("Palette prefetch waits for startup (pfmWhenReady), not just a visible shell", () => {
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     const fn = src.slice(src.indexOf("function cmdkPrefetchWhenReady"), src.indexOf("window.cmdkPrefetchWhenReady"));
     assert.match(fn, /pfmWhenReady\(/);
     assert.match(src, /cmdkPrefetchWhenReady\(\);/);
@@ -226,7 +226,7 @@ test("Recent transactions are card rows on a phone", () => {
 test("Overspend stays a warning on the Dashboard budget block", () => {
     // Owner decision (UX round 8): over plan is the bad colour, not neutral.
     assert.equal(w.budgetBarSegments(100, 130, true).overTone, "bad");
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     assert.match(src, /over: \{ label: 'Over', badge: 'pfm-chip pfm-tag pfm-chip-bad' \}/);
     assert.match(src, /favourable \? 'text-success' : 'text-danger'/);
 });

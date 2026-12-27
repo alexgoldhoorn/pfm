@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadAppIntoContext } from "./helpers.mjs";
+import { loadAppIntoContext, readFeatures } from "./helpers.mjs";
 
 const w = loadAppIntoContext();
 const JS = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -56,7 +56,7 @@ test("budgetMonthBlock: labelled 'This month', heading figure and the pace chip"
 });
 
 test("budget table: period group headers, the Over plan chip by the name, a phone month line", () => {
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     const fn = src.slice(src.indexOf("function _renderBgVariance"), src.indexOf("const BG_TYPE_LABELS"));
     assert.match(fn, /budgetLinesOverFirst\(section\.lines, section\.favourable_when_under\)/);
     assert.match(fn, /pfm-chip-bad[^>]*>Over plan</);
@@ -130,7 +130,7 @@ test("price signals: one count chip", () => {
 });
 
 test("loadDashboardActionItems hands This week the strip's ids", () => {
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     const fn = src.slice(src.indexOf("async function loadDashboardActionItems"), src.indexOf("window.loadDashboardActionItems"));
     assert.match(fn, /excludeIds: m\.show \? m\.high\.map\(i => i\.id\) : \[\]/);
     assert.ok(fn.indexOf("dashAttnActionModel(items)") < fn.indexOf("renderDashThisWeek({"));

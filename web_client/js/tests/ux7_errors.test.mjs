@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadAppIntoContext } from "./helpers.mjs";
+import { loadAppIntoContext, FEATURE_FILES, readFeatures } from "./helpers.mjs";
 
 const win = loadAppIntoContext();
 const JS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -115,7 +115,7 @@ test("Attention strip: a failed group stays with a 'didn't load' chip and the ca
     assert.match(part.summaryHtml, /didn't load/);
     assert.match(part.summaryHtml, /pfm-chip-warn/);
     assert.match(part.detailHtml, /Couldn't load action items: no connection to the server\./);
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     assert.doesNotMatch(src, /dashAttentionSet\('dashActionItems', null\);\n\s*renderDashThisWeek\(null\);/);
 });
 
@@ -152,7 +152,7 @@ test("Naming: buffer and emergency fund say how they differ", () => {
     const help = read("help_text.js");
     assert.match(help, /emergencyFund: "[^\n]*tax still owed/);
     assert.match(help, /ne_buffer: "Emergency buffer: liquid cash minus the tax reserve/);
-    assert.match(read("pfm_features.js"), /buffer after tax reserve/);
+    assert.match(readFeatures(), /buffer after tax reserve/);
 });
 
 // ── Wealth Simulator ──────────────────────────────────────────────────────
@@ -182,7 +182,7 @@ test("forecastInputIssues: the rules match the number fields' data-min/data-max 
 });
 
 test("Wealth Simulator: invalid input does not compute; a polite live region carries the headline", () => {
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     assert.match(src, /const check = validateForecastInputs\(\);\n\s*if \(!check\.ok\) \{/);
     assert.match(INDEX, /id="fcLiveAnnounce" aria-live="polite"/);
     assert.match(INDEX, /id="fcInvalidNote" hidden/);
@@ -194,7 +194,7 @@ test("Wealth Simulator: invalid input does not compute; a polite live region car
 
 // ── Startup ───────────────────────────────────────────────────────────────
 test("Startup: API-calling setups wait for the key check; chat never creates a thread after a failed list", () => {
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     for (const fn of ["setupChatPage", "setupImportExportPage", "setupWatchlistPage", "setupResearchPage"]) {
         assert.match(src, new RegExp(`pfmWhenReady\\(${fn}\\)`), fn);
     }
@@ -218,7 +218,7 @@ test("pfmWhenReady: queued until pfmMarkReady, then immediate", () => {
 
 // ── Inventory: no old-style card errors left in the converted areas ──────
 test("No raw 'Error loading …: <message>' card errors remain", () => {
-    for (const f of ["pfm_pages.js", "pfm_analytics.js", "pfm_features.js"]) {
+    for (const f of ["pfm_pages.js", "pfm_analytics.js", ...FEATURE_FILES]) {
         const src = read(f);
         assert.doesNotMatch(src, /innerHTML = `<div class="text-danger small">Error loading/, f);
         assert.doesNotMatch(src, /Could not load bank accounts\./, f);

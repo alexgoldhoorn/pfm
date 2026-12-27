@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadAppIntoContext } from "./helpers.mjs";
+import { loadAppIntoContext, FEATURE_FILES, readFeatures } from "./helpers.mjs";
 
 const w = loadAppIntoContext();
 const JS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -79,7 +79,7 @@ test("parseEuroAmount is the shared parser in whole-euro mode", () => {
     assert.equal(w.parseEuroAmount("12.345"), 12345);
     assert.equal(w.parseEuroAmount("99,9"), 99.9);
     assert.equal(w.parseEuroAmount("abc"), null);
-    assert.match(read("pfm_features.js"), /function parseEuroAmount\(text\) \{\n\s*const p = pfmParseNumber\(text, \{ threeDigits: 'group' \}\);/);
+    assert.match(readFeatures(), /function parseEuroAmount\(text\) \{\n\s*const p = pfmParseNumber\(text, \{ threeDigits: 'group' \}\);/);
 });
 
 // ── Field messages ────────────────────────────────────────────────────────
@@ -186,7 +186,7 @@ test("money, quantity, price and percent fields are text with a decimal keypad, 
         assert.doesNotMatch(tag, /\s(step|min|max)="/, id);
     }
     // Rendered inputs follow the same rule.
-    for (const f of ["pfm_features.js", "pfm_analytics.js"]) {
+    for (const f of [...FEATURE_FILES, "pfm_analytics.js"]) {
         assert.doesNotMatch(read(f), /<input type="number"[^>]*(price|qty|fees|amount|principal|rate|weight|target)/i, f);
     }
 });
@@ -202,7 +202,7 @@ test("Add transaction / cash: sentence case, a required broker, dates checked", 
     assert.match(INDEX, /<select class="form-select" id="cashPortfolio" required>/);
     assert.match(INDEX, /id="transactionDate" data-pfm-date required/);
     assert.match(INDEX, /<form id="addTransactionForm" data-pfm-guard data-pfm-reset novalidate data-pfm-self-check>/);
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     // The asset list is filled on every open, not once per page load.
     const setup = src.slice(src.indexOf("function setupAddTransaction()"), src.indexOf("function setupAddCash()"));
     assert.doesNotMatch(setup, /populated/);
@@ -218,7 +218,7 @@ test("Budget create and add line are real forms, so Enter submits them", () => {
     assert.match(INDEX, /<form class="card-body py-2" id="bgCreateForm" data-pfm-guard>/);
     assert.match(INDEX, /<button type="submit" class="btn btn-sm btn-primary" id="bgAddLineBtn">/);
     assert.match(INDEX, /<button type="submit" class="btn btn-sm btn-primary" id="bgCreateBtn">/);
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     assert.match(src, /wire\('bgAddLineForm', 'submit'/);
     assert.match(src, /wire\('bgCreateForm', 'submit'/);
     assert.doesNotMatch(src, /wire\('bgAddLineBtn', 'click'/);
@@ -232,7 +232,7 @@ test("forms: a bad field stops the submit; modals focus their first field; nothi
     assert.match(core, /document\.addEventListener\('shown\.bs\.modal'[\s\S]{0,600}\.find\(_pfmVisible\);\s*if \(first\) first\.focus\(\);/);
     assert.match(core, /document\.addEventListener\('hide\.bs\.modal'[\s\S]{0,300}form\[data-pfm-guard\]\[data-pfm-dirty\]/);
     assert.match(core, /addEventListener\('beforeunload'/);
-    const feat = read("pfm_features.js");
+    const feat = readFeatures();
     assert.match(feat, /showPage: function\(pageName, opts\) \{[\s\S]{0,800}pfmDirtyForms\(curPageEl\)/);
     assert.match(feat, /setDashEditing\(false\);\s*document\.getElementById\('dashCustomizeBtn'\)\?\.focus\(\);/);
 });

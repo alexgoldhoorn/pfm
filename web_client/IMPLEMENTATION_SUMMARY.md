@@ -2,9 +2,9 @@
 
 > **Historical snapshot (noted 2026-10-23).** This file describes the first version of
 > the web client (four pages, one JS module per page). It is kept for history and is
-> not maintained. The current client has 20+ pages and its JS lives in five files
+> not maintained. The current client has 20+ pages and its JS lives in classic files
 > loaded in order by `index.html` — `help_text.js`, `pfm_core.js`, `pfm_pages.js`,
-> `pfm_analytics.js`, `pfm_features.js` — with the managers below now created by
+> `pfm_analytics.js`, then the `pfm_features.js` … `pfm_palette.js` feature files — with the managers below now created by
 > factory functions (`createAPIClient`, `createAuthManager`, `createNavigationManager`,
 > `createPageManager`, `createModalManager`) rather than classes. The mock data and
 > keyboard shortcuts mentioned below no longer exist. For the current reference see

@@ -1,11 +1,11 @@
-// Tests for the web client's pure utilities + a load/smoke test for the
-// 4-file split of the former portfolio_debug.js.
+// Tests for the web client's pure utilities + a load/smoke test for its
+// classic scripts.
 //
 // No npm dependencies: uses Node's built-in test runner (`node --test`) and the
-// `vm` module. The four classic scripts share one global scope in the browser,
-// so we load them concatenated into a single vm context with minimal DOM stubs
-// — which also verifies the split loads cleanly together (a load-time cross-file
-// reference would throw here).
+// `vm` module. The scripts share one global scope in the browser, so we run
+// them one by one in a single vm context with minimal DOM stubs — which also
+// verifies they load cleanly together (a load-time reference to a later file
+// would throw here).
 //
 // Run:  node --test web_client/js/tests/
 import { test } from "node:test";
@@ -13,22 +13,26 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadAppIntoContext } from "./helpers.mjs";
+import { loadAppIntoContext, FILES } from "./helpers.mjs";
 
 const JS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
-// Must match the load order in index.html.
-const FILES = ["pfm_core.js", "pfm_pages.js", "pfm_analytics.js", "pfm_features.js"];
+
+test("index.html loads exactly the files the tests load, in the same order", () => {
+    const html = readFileSync(join(JS_DIR, "..", "index.html"), "utf8");
+    const loaded = [...html.matchAll(/<script src="js\/(pfm_\w+\.js)\?v=/g)].map((m) => m[1]);
+    assert.deepEqual(loaded, FILES);
+});
 
 test("split loads in one scope and defines functions from every file", () => {
     const w = loadAppIntoContext();
-    // One representative top-level function from each of the four files —
-    // proves all four executed without a load-time error.
+    // One representative top-level function from several files —
+    // proves they executed without a load-time error.
     assert.equal(typeof w.esc, "function", "pfm_core: esc");
     assert.equal(typeof w.createAPIClient, "function", "pfm_core: createAPIClient");
     assert.equal(typeof w.createPageManager, "function", "pfm_pages: createPageManager");
     assert.equal(typeof w.setupAnalyticsTabs, "function", "pfm_analytics: setupAnalyticsTabs");
-    assert.equal(typeof w.setupResearchPage, "function", "pfm_features: setupResearchPage");
-    assert.equal(typeof w.setupSettings, "function", "pfm_features: setupSettings");
+    assert.equal(typeof w.setupResearchPage, "function", "pfm_init: setupResearchPage");
+    assert.equal(typeof w.setupSettings, "function", "pfm_init: setupSettings");
     // Shared singletons exported onto window.
     assert.equal(typeof w.Fmt, "object", "window.Fmt present");
     assert.ok(w.PREFS && w.PREFS.defaultCurrency === "EUR", "PREFS seeded from defaults");

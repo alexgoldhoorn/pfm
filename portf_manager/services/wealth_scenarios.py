@@ -3,7 +3,7 @@
 A scenario is the set of inputs of the Wealth Simulator page saved under a
 name, with a baseline (the date and the balance-sheet net worth on the day
 it was saved). The projection here mirrors ``runProjection`` in
-``web_client/js/pfm_features.js`` point for point — a change to one must be
+``web_client/js/pfm_invest.js`` point for point — a change to one must be
 made to the other (``tests/unit/test_wealth_scenarios.py`` and
 ``web_client/js/tests/wealth_scenarios.test.mjs`` pin the same fixture) — so
 the dashboard, the chat tool and the Action Items see the same numbers as
@@ -107,7 +107,7 @@ def params_from_json(text: Optional[str]) -> dict[str, float]:
         return dict(DEFAULT_PARAMS)
 
 
-# ── projection (mirrors pfm_features.js projectAccount/runProjection) ──────
+# ── projection (mirrors pfm_invest.js projectAccount/runProjection) ──────
 
 
 def project_account_at(

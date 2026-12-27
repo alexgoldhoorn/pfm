@@ -39,7 +39,16 @@ web_client/
 │   ├── pfm_core.js     # Prefs, Fmt, esc, API client, modal manager, shared chart helpers, notify/confirmDialog
 │   ├── pfm_pages.js    # Page manager: dashboard, transactions, assets, help/resources
 │   ├── pfm_analytics.js # Analytics, net worth and chart code
-│   ├── pfm_features.js # Navigation + auth managers, all other pages, DOMContentLoaded bootstrap
+│   ├── pfm_features.js # Watchlist, goals, decisions, action items
+│   ├── pfm_nav.js      # Navigation, deep links, share target, auth
+│   ├── pfm_chat.js     # Chat and reports
+│   ├── pfm_portfolios.js # Portfolios, import/export, Sheets sync
+│   ├── pfm_invest.js   # Forecast, rebalance, next euro, scorecard, caps
+│   ├── pfm_init.js     # Add forms, research, settings, DOMContentLoaded bootstrap
+│   ├── pfm_spending.js # Spending
+│   ├── pfm_budget.js   # Budget and cost control
+│   ├── pfm_dashboard.js # Dashboard cards and layout, month close
+│   ├── pfm_palette.js  # Command palette and keyboard shortcuts
 │   └── tests/          # Node built-in test runner (`make test-js`), DOM-free
 ├── nginx.conf          # Container nginx config: SPA fallback, /api/ proxy, CSP
 ├── Dockerfile, docker-build.sh, DOCKER.md

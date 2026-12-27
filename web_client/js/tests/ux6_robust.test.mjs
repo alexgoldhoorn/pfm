@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadAppIntoContext } from "./helpers.mjs";
+import { loadAppIntoContext, FEATURE_FILES, readFeatures } from "./helpers.mjs";
 
 const win = loadAppIntoContext();
 const JS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -198,7 +198,7 @@ test("pfmWithKeepalive marks the fetches fn starts and restores fetch", async ()
 });
 
 test("single-row deletes use deferredDelete, bulk ones keep confirmDialog", () => {
-    const all = ["pfm_core.js", "pfm_analytics.js", "pfm_features.js"].map(read).join("\n");
+    const all = ["pfm_core.js", "pfm_analytics.js", ...FEATURE_FILES].map(read).join("\n");
     for (const title of [
         "Delete goal", "Delete item", "Delete cash-flow entry",
         "Delete fixed deposit", "Remove from watchlist", "Delete rule",
@@ -213,11 +213,11 @@ test("single-row deletes use deferredDelete, bulk ones keep confirmDialog", () =
         assert.ok(all.includes(`title: '${title}'`), `${title} should keep its confirmation`);
     }
     // spending: one selected row uses Undo, two or more the confirmation
-    assert.match(read("pfm_features.js"), /if \(ids\.length === 1\) \{[\s\S]{0,400}deferredDeleteRow\(cb,/);
+    assert.match(readFeatures(), /if \(ids\.length === 1\) \{[\s\S]{0,400}deferredDeleteRow\(cb,/);
 });
 
 test("navigation sends waiting deletes before the next page loads", () => {
-    assert.match(read("pfm_features.js"), /showPage: function\(pageName, opts\) \{[\s\S]{0,300}pfmDeletes\.flush\(\)/);
+    assert.match(readFeatures(), /showPage: function\(pageName, opts\) \{[\s\S]{0,300}pfmDeletes\.flush\(\)/);
 });
 
 // ── Startup ─────────────────────────────────────────────────────────────
@@ -263,7 +263,7 @@ test("checkApiKey never throws: network errors and timeouts become results", asy
 });
 
 test("the global auth handler signs out on 401 and 403 only, never during the startup check", () => {
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     assert.match(src, /\(resp\.status === 401 \|\| resp\.status === 403\)[^\n]*!window\.__pfmBooting/);
     // the old bootstrap (any non-200 deletes the key, no .catch) is gone
     assert.ok(!src.includes("validateApiKey(existingKey).then"));
@@ -310,7 +310,7 @@ test("Wealth Simulator: amount fields are text with a decimal keypad, no Run but
 });
 
 test("Wealth Simulator recomputes on input, debounced", () => {
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     assert.match(src, /const FORECAST_AUTORUN_MS = 400;/);
     assert.match(src, /inputsCol\.addEventListener\('input', onInputChange\)/);
     // amounts are read through the parser, never parseFloat of the shown text

@@ -2,7 +2,7 @@
 // Pages: page/nav/auth managers, dashboard, transactions, assets, holdings, help/resources.
 // Classic script (no build step): these files share one global scope
 // and MUST load in this order: pfm_core, pfm_pages, pfm_analytics,
-// pfm_features. See index.html.
+// then the feature files (pfm_features … pfm_palette). See index.html.
 
 // Dashboard Top Positions state + rendering. _dashHoldingsAll backs the KPIs,
 // donut and the table when broker=all; _dashTopHoldings backs the table when a
