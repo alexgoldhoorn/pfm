@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadAppIntoContext } from "./helpers.mjs";
+import { loadAppIntoContext, FEATURE_FILES, readFeatures } from "./helpers.mjs";
 
 const win = loadAppIntoContext();
 const JS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -150,7 +150,7 @@ test("withoutPendingDeletes asks the app queue; the row is back once it is no lo
 });
 
 test("every deferredDeleteRow caller names its kind and key, and that kind's renderer skips pending rows", () => {
-    const all = ["pfm_pages.js", "pfm_analytics.js", "pfm_features.js"].map(read).join("\n");
+    const all = ["pfm_pages.js", "pfm_analytics.js", ...FEATURE_FILES].map(read).join("\n");
     const calls = [...all.matchAll(/deferredDeleteRow\([^,]+, \{([\s\S]*?)commit:/g)].map((m) => m[1]);
     assert.ok(calls.length >= 16, `found ${calls.length} callers`);
     const kinds = new Set();
@@ -178,7 +178,7 @@ test("undoLabel adds the details that tell two rows apart", () => {
 });
 
 test("no generic Undo labels are left", () => {
-    const all = ["pfm_analytics.js", "pfm_features.js"].map(read).join("\n");
+    const all = ["pfm_analytics.js", ...FEATURE_FILES].map(read).join("\n");
     for (const generic of [
         "label: 'net worth item',", "label: 'fixed deposit',", "label: 'cash-flow entry',",
         "label: 'rate period',", "label: 'account valuation',", "label: 'cash booking',",
@@ -230,12 +230,12 @@ test("errSentence capitalises and ends with one full stop", () => {
 });
 
 test("notify(… err.message) is left only inside add/edit form save handlers (the forms work)", () => {
-    const files = ["pfm_core.js", "pfm_analytics.js", "pfm_features.js"];
+    const files = ["pfm_core.js", "pfm_analytics.js", ...FEATURE_FILES];
     const left = files.flatMap((f) => read(f).split("\n")
         .filter((l) => /notify\(.*\b(err|e|error)\.message/.test(l)).map((l) => l.trim()));
     // the forms round owns these: each is the catch of a form submit/save
     assert.ok(left.length <= 13, `${left.length} raw messages left:\n${left.join("\n")}`);
-    const chat = read("pfm_features.js");
+    const chat = readFeatures();
     assert.ok(!chat.includes("'Error: ' + err.message, new Date()"), "chat send still shows the raw message");
     assert.ok(!/status\.textContent = err\.message; \}\n\s*\}\);\n\s*\}\n\s*if \(saveBtn/.test(chat), "import suggestions still show the raw message");
 });
@@ -272,7 +272,7 @@ test("addUndoImportAction adds the action only when the import wrote rows", () =
 test("every import result path can offer Undo import", () => {
     const core = read("pfm_core.js");
     assert.match(core, /function showImportResult\(result, opts\) \{[\s\S]{0,300}addUndoImportAction\(model, result && result\.undo/);
-    assert.match(read("pfm_features.js"), /addUndoImportAction\(model, res && res\.undo\);\n\s*showResultDialog\(model\);/);
+    assert.match(readFeatures(), /addUndoImportAction\(model, res && res\.undo\);\n\s*showResultDialog\(model\);/);
 });
 
 // ── Task 4: wording ──────────────────────────────────────────────────────
@@ -282,7 +282,7 @@ test("importNothingSelectedText: all duplicates says so, like the bank import", 
     assert.equal(win.importNothingSelectedText([dup, dup], [dup], []), "Nothing new to import: all 3 rows are already in pfm.");
     assert.equal(win.importNothingSelectedText([dup], [], []), "Nothing new to import: all 1 row is already in pfm.");
     assert.equal(win.importNothingSelectedText([dup, {}], [], []), "No rows selected: tick the rows to import.");
-    const all = ["pfm_core.js", "pfm_features.js"].map(read).join("\n");
+    const all = ["pfm_core.js", ...FEATURE_FILES].map(read).join("\n");
     assert.ok(!all.includes("notify('No data selected.')"));
 });
 
@@ -291,7 +291,7 @@ test("the import preview no longer says bookings were auto-saved", () => {
 });
 
 test("inline category and budget edits offer Undo with the previous value", () => {
-    const f = read("pfm_features.js");
+    const f = readFeatures();
     assert.match(f, /pfmUndoChangeToast\(\{\s*message: `Category of[\s\S]{0,300}restore: \(\) => window\.apiClient\.updateSpendingCategory\(row\.id, previous\)/);
     assert.match(f, /pfmUndoChangeToast\(\{[\s\S]{0,300}restore: \(\) => window\.apiClient\.updateBudgetLine\(budgetId, lineId, \{ monthly_amount: before \}\)/);
 });

@@ -1,7 +1,7 @@
 // Network-pass-through service worker with push notification support and the
 // share target: a statement file shared to the installed app is posted to
 // SHARE_PATH (manifest.json "share_target"), parked in the Cache API and picked
-// up by the page (takeSharedFile in pfm_features.js, same SHARE_* names).
+// up by the page (takeSharedFile in pfm_nav.js, same SHARE_* names).
 const SHARE_PATH = '/share-target';
 const SHARE_CACHE = 'pfm-share';
 const SHARE_KEY = '/_shared-file';

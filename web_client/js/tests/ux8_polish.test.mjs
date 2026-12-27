@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadAppIntoContext } from "./helpers.mjs";
+import { loadAppIntoContext, FEATURE_FILES, readFeatures } from "./helpers.mjs";
 
 const win = loadAppIntoContext();
 const JS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -34,7 +34,7 @@ test("shared percent helpers carry the true minus", () => {
 
 test("no hand-built hyphen signs in percent builders outside the Dashboard", () => {
     // (loadDashboardReturn belongs to the Dashboard round and is left out.)
-    const src = read("pfm_features.js") + read("pfm_analytics.js").replace(/async function loadDashboardReturn[\s\S]*?\n}\n/, "");
+    const src = readFeatures() + read("pfm_analytics.js").replace(/async function loadDashboardReturn[\s\S]*?\n}\n/, "");
     assert.doesNotMatch(src, /\? '\+' : ''\) \+ [a-zA-Z.]+\.toFixed\(\d\) \+ '%'/);
     assert.doesNotMatch(src, /toFixed\(2\)\} pts/);
 });
@@ -52,11 +52,11 @@ test("Fmt.month: 'Oct 2026', short 'Oct ’26', long 'October 2026'", () => {
 });
 
 test("chart and prose dates go through Fmt.date / Fmt.month, never toLocaleDateString", () => {
-    for (const f of ["pfm_analytics.js", "pfm_features.js", "pfm_pages.js"]) {
+    for (const f of ["pfm_analytics.js", ...FEATURE_FILES, "pfm_pages.js"]) {
         assert.doesNotMatch(read(f), /toLocaleDateString/, f);
     }
     // .map(monthKeyLabel) would pass the index as the "short" flag.
-    assert.doesNotMatch(read("pfm_features.js"), /\.map\(monthKeyLabel\)/);
+    assert.doesNotMatch(readFeatures(), /\.map\(monthKeyLabel\)/);
 });
 
 // ── Cents ────────────────────────────────────────────────────────────────
@@ -121,7 +121,7 @@ test("tier tags in tables are neutral text; the legend keeps its swatches", () =
     for (const t of ["fixed", "flexible", "optional"]) {
         assert.doesNotMatch(win.tierBadgeHtml(t), /pfm-swatch|pfm-chip-(good|bad|warn)/);
     }
-    assert.match(read("pfm_features.js"), /tierRows\.map\(t => `<span><span class="pfm-swatch"/);
+    assert.match(readFeatures(), /tierRows\.map\(t => `<span><span class="pfm-swatch"/);
 });
 
 // ── Goals ────────────────────────────────────────────────────────────────
@@ -155,7 +155,7 @@ test("chatDisplayText keeps the Help page's instruction out of the bubble", () =
     assert.match(sent, /get_app_help/);
     assert.equal(win.chatDisplayText(sent), "What is capex?");
     assert.equal(win.chatDisplayText("Plain question (with brackets)"), "Plain question (with brackets)");
-    assert.match(read("pfm_features.js"), /escapeHtml\(chatDisplayText\(text\)\)/);
+    assert.match(readFeatures(), /escapeHtml\(chatDisplayText\(text\)\)/);
 });
 
 // ── Small copy ───────────────────────────────────────────────────────────

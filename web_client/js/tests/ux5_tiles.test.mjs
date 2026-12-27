@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadAppIntoContext } from "./helpers.mjs";
+import { loadAppIntoContext, readFeatures } from "./helpers.mjs";
 
 const w = loadAppIntoContext();
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -109,7 +109,7 @@ test("Colour rules: loan pair tokens, cash neutral, no stray hex fallback", () =
     assert.match(an, /fill:\$\{vizTypeColor\('cash'\)\}/);
     const html = read("index.html");
     assert.match(html, /background:var\(--viz-neutral\);" aria-hidden="true"><\/span> Cash/);
-    const feat = read("js/pfm_features.js");
+    const feat = readFeatures();
     assert.doesNotMatch(feat, /#dc2626/);
     assert.match(feat, /key: 'cash_eur', label: 'Cash', color: '--viz-neutral'/);
     assert.doesNotMatch(feat, /bg-success text-white/);

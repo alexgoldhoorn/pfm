@@ -94,7 +94,7 @@ Pages that need fresh data each time they are opened should expose a reset funct
 window.loadFooPage = () => setupFooTabs();
 ```
 
-Wire it in the navigation switch in `pfm_features.js`:
+Wire it in the navigation switch (`loadPageData` in `pfm_nav.js`):
 
 ```javascript
 case 'foo': if (window.loadFooPage) window.loadFooPage(); break;

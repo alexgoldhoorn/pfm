@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import vm from "node:vm";
 import { File as BufferFile } from "node:buffer";
-import { loadAppIntoContext } from "./helpers.mjs";
+import { loadAppIntoContext, readFeatures } from "./helpers.mjs";
 
 // `make test-js` runs /usr/bin/node (18), which has no global File; 20+ does.
 const File = globalThis.File ?? BufferFile;
@@ -52,11 +52,11 @@ test("manifest: the share target matches the service worker, nginx and the page"
     assert.ok(sw.includes(`const SHARE_PATH = '${target.action}';`));
     assert.ok(read("nginx.conf").includes(`location = ${target.action} {`));
     // The page reads the cache entry the worker writes.
-    const features = read("js/pfm_features.js");
+    const features = readFeatures();
     for (const name of ["SHARE_CACHE", "SHARE_KEY"]) {
         const line = sw.split("\n").find((l) => l.startsWith(`const ${name} = `));
         assert.ok(line, `${name} missing in sw.js`);
-        assert.ok(features.includes(line), `${name} differs between sw.js and pfm_features.js`);
+        assert.ok(features.includes(line), `${name} differs between sw.js and the page scripts`);
     }
 });
 

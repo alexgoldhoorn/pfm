@@ -2,7 +2,7 @@
 // Analytics: net-worth + dividend + analytics-tab + diversification charts and loaders.
 // Classic script (no build step): these files share one global scope
 // and MUST load in this order: pfm_core, pfm_pages, pfm_analytics,
-// pfm_features. See index.html.
+// then the feature files (pfm_features … pfm_palette). See index.html.
 
 // Net Worth page — brokerage value (auto) + manual assets/liabilities.
 const NW_CATEGORY_LABELS = {

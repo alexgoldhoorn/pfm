@@ -65,7 +65,7 @@ Portfolio Manager: a Python CLI + FastAPI server + web client for tracking stock
 Cross-cutting rule: route ordering — single-segment GETs (`/summary`, `/prefill`, `/detect`, `/scorecard`, …) must be registered before `/{id}` routes.
 
 ## Web Client (`web_client/`)
-`index.html` loads, in order, sharing one global scope: `help_text.js` → `pfm_core.js` → `pfm_pages.js` → `pfm_analytics.js` → `pfm_features.js`. Core rules:
+`index.html` loads, in order, sharing one global scope: `help_text.js` → `pfm_core.js` → `pfm_pages.js` → `pfm_analytics.js` → `pfm_features.js` → `pfm_nav.js` → `pfm_chat.js` → `pfm_portfolios.js` → `pfm_invest.js` → `pfm_init.js` → `pfm_spending.js` → `pfm_budget.js` → `pfm_dashboard.js` → `pfm_palette.js`. Core rules:
 - Escape dynamic text before `innerHTML` (`esc(...)`); server-written sentences go through `serverTextHtml(text)`.
 - `notify()` / `await confirmDialog({...})`, no native `alert()`/`confirm()`.
 - Money via `Fmt.money(v, currency)` only; numbers `Fmt.num()`, dates `Fmt.date()`. `Fmt.amt` formatters emit a `<span>` — never put them in an attribute.

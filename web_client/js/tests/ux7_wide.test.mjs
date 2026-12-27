@@ -7,13 +7,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadAppIntoContext } from "./helpers.mjs";
+import { loadAppIntoContext, FEATURE_FILES, readFeatures } from "./helpers.mjs";
 
 const w = loadAppIntoContext();
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (f) => readFileSync(join(WEB, f), "utf8");
 const text = (html) => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-const JS = ["js/pfm_core.js", "js/pfm_pages.js", "js/pfm_analytics.js", "js/pfm_features.js"];
+const JS = ["js/pfm_core.js", "js/pfm_pages.js", "js/pfm_analytics.js", ...FEATURE_FILES.map((f) => `js/${f}`)];
 
 test("pfmTrueMinus: the sign becomes U+2212 in front of the currency", () => {
     assert.equal(w.pfmTrueMinus("-€1,234.50"), "−€1,234.50");
@@ -196,7 +196,7 @@ test("List First: Goals and Loans rate history forms wait behind outline toggles
 
 test("Budget: Active is a status chip, not a disabled button", () => {
     assert.match(read("index.html"), /id="bgActiveChip"[^>]*>.*Active<\/span>/);
-    const src = read("js/pfm_features.js");
+    const src = readFeatures();
     assert.doesNotMatch(src, /'<i class="bi bi-star-fill me-1"><\/i>Active'/);
 });
 

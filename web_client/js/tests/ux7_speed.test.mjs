@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadAppIntoContext } from "./helpers.mjs";
+import { loadAppIntoContext, readFeatures } from "./helpers.mjs";
 
 const win = loadAppIntoContext();
 const JS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -125,7 +125,7 @@ test("createGetShare: a write clears everything; a page load keeps what is in fl
 test("the share wraps window.fetch and the page loads clear it", () => {
     const core = read("pfm_core.js");
     assert.match(core, /window\.fetch = \(input, init\) => share\.fetch\(input, init, baseFetch\)/);
-    assert.match(read("pfm_features.js"), /loadPageData: function\(pageName\) \{\s*if \(window\.apiClient && window\.apiClient\.clearGetCache\) window\.apiClient\.clearGetCache\(\);/);
+    assert.match(readFeatures(), /loadPageData: function\(pageName\) \{\s*if \(window\.apiClient && window\.apiClient\.clearGetCache\) window\.apiClient\.clearGetCache\(\);/);
     assert.match(read("pfm_pages.js"), /loadDashboardPage: async function\(\) \{[\s\S]{0,400}clearGetCache\(\)/);
 });
 
@@ -227,7 +227,7 @@ test("Budget: skeleton tiles and one named loading line, no bare Loading…", ()
         assert.match(INDEX, new RegExp(`id="${id}"><span class="pfm-skel"`), id);
     }
     assert.match(INDEX, /<div id="bgVarianceArea"><\/div>/);
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     assert.match(src, /_bgStatus\('Loading the budget…'\)/);
     assert.doesNotMatch(src, /_bgStatus\('Loading…'\)/);
     // The Overview renders from the variance alone, before the Edit lists.
@@ -300,7 +300,7 @@ test("palette: typing a tab's name lands on the tab; tabs hide on an empty query
 });
 
 test("palette: a tab item opens its page, then the tab (as ?page=&tab=)", () => {
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     assert.match(src, /item\.kind === 'tab'\) \{\s*\/\/[^\n]*\n\s*window\.navigationManager\.showPage\(item\.page, \{ tab: item\.tab \}\);\s*pfmShowTab\(item\.page, item\.tab\);/);
     assert.match(src, /_cmdkTabs\(\)/);
 });
@@ -373,7 +373,7 @@ test("row buttons name their row: watchlist, net worth items, loans, periods, ca
     const cf = win.cfItemRowHtml({ id: 2, label: "Example salary", category: "salary", amount: 1, amount_eur: 1, currency: "EUR" });
     assert.match(cf, /aria-label="Delete Example salary"/);
     // No per-row button keeps a bare, identical name.
-    const all = read("pfm_analytics.js") + read("pfm_features.js") + read("pfm_pages.js");
+    const all = read("pfm_analytics.js") + readFeatures() + read("pfm_pages.js");
     for (const bare of ['aria-label="Delete asset"', 'aria-label="Edit loan"', 'aria-label="Delete loan"', 'aria-label="Delete deposit"', 'aria-label="Delete entry"', 'aria-label="Edit income"', 'aria-label="Delete transaction"', 'aria-label="Edit"', 'aria-label="Delete"']) {
         assert.ok(!all.includes(bare), bare);
     }
@@ -388,7 +388,7 @@ test("startupRetryAnnouncement: silent before the first retry, then says it trie
 });
 
 test("startup: a failed retry updates the state in place (focus stays), politely", () => {
-    const src = read("pfm_features.js");
+    const src = readFeatures();
     const fn = src.slice(src.indexOf("function _pfmBootShowUnreachable"), src.indexOf("function _pfmBootCountdown"));
     // The existing section is updated, never re-rendered, so focus survives.
     assert.match(fn, /if \(existing\) \{[\s\S]*?live\.textContent = startupRetryAnnouncement\(tries, waitMs\);\s*return;\s*\}/);

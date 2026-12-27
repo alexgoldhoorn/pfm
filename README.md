@@ -620,7 +620,16 @@ pfm/
 │   │   ├── pfm_core.js         # Prefs, Fmt, AssetSearch, API/modal managers
 │   │   ├── pfm_pages.js        # Nav, dashboard, transactions, assets, holdings
 │   │   ├── pfm_analytics.js    # Net-worth/dividend/analytics/diversification charts
-│   │   └── pfm_features.js     # Watchlist, goals, chat, portfolios, import/export, research
+│   │   ├── pfm_features.js     # Watchlist, goals, decisions, action items
+│   │   ├── pfm_nav.js          # Navigation, deep links, share target, auth
+│   │   ├── pfm_chat.js         # Chat and reports
+│   │   ├── pfm_portfolios.js   # Portfolios, import/export, Sheets sync
+│   │   ├── pfm_invest.js       # Forecast, rebalance, next euro, scorecard, caps
+│   │   ├── pfm_init.js         # Add forms, research, settings, bootstrap
+│   │   ├── pfm_spending.js     # Spending
+│   │   ├── pfm_budget.js       # Budget and cost control
+│   │   ├── pfm_dashboard.js    # Dashboard cards and layout, month close
+│   │   └── pfm_palette.js      # Command palette and shortcuts
 │   └── css/
 ├── mcp/                        # pfm-mcp package: 48 read-only MCP tools backed by the FastAPI server
 │   ├── pfm_mcp/                # client.py, config.py, tools/ (one module per area)

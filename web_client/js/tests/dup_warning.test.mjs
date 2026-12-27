@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadAppIntoContext } from "./helpers.mjs";
+import { loadAppIntoContext, FEATURE_FILES, readFeatures } from "./helpers.mjs";
 
 const win = loadAppIntoContext();
 const JS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -48,7 +48,7 @@ test("confirmManualDuplicate asks only when the server finds a match", async () 
 });
 
 test("the add-transaction form checks before saving, with confirmDialog", () => {
-    const f = read("pfm_features.js");
+    const f = readFeatures();
     assert.match(f, /if \(!\(await confirmManualDuplicate\(payload, window\.apiClient, confirmDialog\)\)\) return;\s*const res = await window\.apiClient\.createTransaction\(payload\);/);
     assert.ok(read("pfm_core.js").includes("'/api/v1/transactions/duplicate-check?'"));
 });
@@ -77,7 +77,7 @@ test("importClaimedIds: only flagged rows left out of the save", () => {
 });
 
 test("every import save that follows a duplicate preview sends the claimed ids", () => {
-    const all = ["pfm_core.js", "pfm_features.js"].map(read).join("\n");
+    const all = ["pfm_core.js", ...FEATURE_FILES].map(read).join("\n");
     const saves = all.match(/saveImportedTransactions\([^)]*_dupAction\(\)[^)]*\)/g) || [];
     assert.equal(saves.length, 3);
     saves.forEach((s) => assert.match(s, /, claimed\)$/));

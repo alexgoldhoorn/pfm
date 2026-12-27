@@ -20,7 +20,7 @@ Net worth = cash + stocks + bonds − remaining mortgage.
 The model exists twice, on purpose, and the two copies are pinned to the same
 fixture:
 
-- `web_client/js/pfm_features.js` — `projectAccount`, `runProjection`,
+- `web_client/js/pfm_invest.js` — `projectAccount`, `runProjection`,
   `runProjectionFromParams(params)` (the API's params object instead of 13
   positionals). The page, the comparison overlays and the Dashboard card use
   these.

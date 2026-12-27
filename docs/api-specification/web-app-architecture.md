@@ -3,7 +3,7 @@
 > **Status note (2026-10-23).** This is the original design specification, kept for history. The implementation diverged from it and nothing below has been updated:
 > - The shipped frontend (`web_client/`) is vanilla JavaScript + Bootstrap 5.3 with **no
 >   build step**: `index.html` loads `help_text.js` → `pfm_core.js` → `pfm_pages.js` →
->   `pfm_analytics.js` → `pfm_features.js` in that order, sharing one global scope, plus
+>   `pfm_analytics.js` → the `pfm_features.js` … `pfm_palette.js` feature files in that order, sharing one global scope, plus
 >   Chart.js from a CDN; it is baked into an nginx image. None of React, TypeScript, Vite,
 >   React Router, TanStack Query, Zustand, Tailwind or Recharts is used.
 > - Authentication is an API key in `X-API-Key` (obtained via `/api/v1/auth/login-key`

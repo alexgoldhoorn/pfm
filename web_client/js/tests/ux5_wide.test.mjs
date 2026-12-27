@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadAppIntoContext } from "./helpers.mjs";
+import { loadAppIntoContext, readFeatures } from "./helpers.mjs";
 
 const w = loadAppIntoContext();
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -68,7 +68,7 @@ test("pfmPaletteEnterHint: Enter opens only when an option is active", () => {
 });
 
 test("palette footer has a hint slot the runtime rewrites", () => {
-    const src = read("js/pfm_features.js");
+    const src = readFeatures();
     assert.match(src, /id="pfmCmdkEnterHint"/);
     assert.match(src, /pfmPaletteEnterHint\(_cmdk\.active, _cmdk\.results\.length\)/);
 });
