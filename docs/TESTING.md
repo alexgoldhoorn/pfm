@@ -362,13 +362,16 @@ read-only token, in five jobs:
    `flake8 portf_manager portf_server --max-line-length=88 --extend-ignore=E203,W503,E501`
 2. **test** - the unit suite:
    `uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e -q -n auto`
-3. **test-integration-e2e** - `playwright install --with-deps chromium`, then
+3. **test-integration-e2e** - on `ubuntu-24.04` (the locked Playwright has no
+   Chromium for 26.04): `playwright install --with-deps chromium`, then
    `uv run pytest tests/integration tests/e2e -q`. The tests start the app
    themselves on a temp database. With `CI` set, a Chromium that will not launch
    fails the e2e test instead of skipping it.
 4. **test-mcp** - the MCP package's suite, run in `mcp/` with only that
    package's dependencies and pytest:
    `uv run --isolated --no-project --with-editable . --with pytest python -m pytest -q`
+   Unlike the other jobs, its dependencies are not locked: each run resolves
+   the newest versions `mcp/pyproject.toml` allows.
 5. **test-js** - `node --test web_client/js/tests/` on Node 20
 
 Docker images are built by

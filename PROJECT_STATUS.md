@@ -5,7 +5,7 @@
 > Data Import table) may lag the code — verify against `CLAUDE.md` and the
 > codebase before relying on them.
 
-Last updated: 2026-12-19
+Last updated: 2026-12-27
 
 **Recent (2026-12-19):** **Fund prices are stored under the day they are for.** The daily update stored every price under the fetch day; Yahoo publishes a mutual fund's value about two trading days late, so the funds' history and the total value ran behind. `fetch_latest_prices` now keeps each price's own day and `run_price_update` stores under it; a fund gets 3 extra days before its price counts as stale. One-off repair of the stored history: `scripts/redate_fund_prices.py`. Docs `prices-market.md`.
 
@@ -433,7 +433,7 @@ See `git log --oneline` for full history and the "Recent" paragraphs above for p
 ## Pending Work
 
 ### Low Priority
-- [x] **Web client smoke test** — one hermetic Playwright e2e test (`tests/e2e/`) visits every sidebar page and fails on any uncaught JS error or 5xx; needs Chromium, not run in CI
+- [x] **Web client smoke test** — one hermetic Playwright e2e test (`tests/e2e/`) visits every sidebar page and fails on any uncaught JS error or 5xx; needs Chromium; CI runs it
 
 ## Data Import Support
 

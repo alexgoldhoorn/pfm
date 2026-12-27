@@ -41,7 +41,8 @@ jobs:
         run: uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e -q -n auto
 
   test-integration-e2e:
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest (26.04): the locked Playwright has no Chromium build for it.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +65,7 @@ jobs:
 
   test-mcp:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Install uv

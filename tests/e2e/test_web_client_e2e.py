@@ -66,19 +66,33 @@ def server_url(tmp_path_factory):
     )
     proc.start()
     url = f"http://127.0.0.1:{port}"
+
+    def stop():
+        proc.terminate()
+        proc.join(5)
+        if proc.is_alive():
+            proc.kill()
+            proc.join(5)
+
     deadline = time.time() + 60  # a cold import alone can take 10s
-    while time.time() < deadline:
+    while time.time() < deadline and proc.is_alive():
         try:
             if httpx.get(f"{url}/health").status_code == 200:
                 break
         except httpx.RequestError:
-            time.sleep(0.1)
+            pass
+        time.sleep(0.1)
     else:
-        proc.kill()
-        pytest.fail("e2e server did not start")
+        exitcode = proc.exitcode
+        stop()
+        reason = (
+            "did not answer in time"
+            if exitcode is None
+            else f"exited with code {exitcode} (see captured stderr)"
+        )
+        pytest.fail(f"e2e server {reason}")
     yield url
-    proc.terminate()
-    proc.join(5)
+    stop()
 
 
 @pytest.fixture(scope="module")
@@ -97,11 +111,12 @@ def browser():
         b.close()
 
 
-@pytest.fixture
-def page(browser, server_url):
-    context = browser.new_context(viewport={"width": 1280, "height": 900})
+def _open_page(browser, server_url: str, service_workers: str):
+    """A logged-in page whose context answers every external request itself."""
+    context = browser.new_context(
+        viewport={"width": 1280, "height": 900}, service_workers=service_workers
+    )
     context.add_init_script(f"localStorage.setItem('apiKey', '{API_KEY}');")
-    page = context.new_page()
 
     def route_external(route):
         url = route.request.url
@@ -114,7 +129,10 @@ def page(browser, server_url):
         else:
             route.fulfill(status=204, body="")
 
-    page.route("**/*", route_external)
+    # On the context, not the page: a service worker's own requests only pass
+    # through context routes.
+    context.route("**/*", route_external)
+    page = context.new_page()
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(f"JS error: {e}"))
     page.on(
@@ -125,6 +143,18 @@ def page(browser, server_url):
     )
     yield page
     context.close()
+
+
+@pytest.fixture
+def page(browser, server_url):
+    # No service worker: it takes over after the first load and fetches for itself
+    yield from _open_page(browser, server_url, "block")
+
+
+@pytest.fixture
+def sw_page(browser, server_url):
+    """Like ``page``, with the app's service worker running (the share target)."""
+    yield from _open_page(browser, server_url, "allow")
 
 
 def test_every_page_renders_without_errors(page, server_url):
@@ -165,7 +195,7 @@ def test_logs_tab_loads_from_the_real_api(page, server_url):
 
 
 def test_bad_api_key_keeps_app_hidden(browser, server_url):
-    context = browser.new_context()
+    context = browser.new_context(service_workers="block")
     context.add_init_script("localStorage.setItem('apiKey', 'wrong-key');")
     page = context.new_page()
     page.route(
@@ -771,8 +801,9 @@ def test_cost_control3_views_render_against_real_data(page, server_url):
         httpx.delete(f"{server_url}/api/v1/portfolios/{pid}", headers=headers)
 
 
-def test_shortcut_launch_and_shared_statement_import(page, server_url):
+def test_shortcut_launch_and_shared_statement_import(sw_page, server_url):
     """A manifest shortcut opens its page; a shared file is imported once."""
+    page = sw_page
     headers = {"X-API-Key": API_KEY}
     pf = httpx.post(
         f"{server_url}/api/v1/portfolios/",
@@ -1109,7 +1140,7 @@ def test_single_delete_hides_the_row_and_undo_brings_it_back(page, server_url):
 
 def test_unreachable_backend_keeps_the_key_and_retries(browser, server_url):
     """No answer at startup: a "Can't reach the server" page, key kept, Retry works."""
-    context = browser.new_context()
+    context = browser.new_context(service_workers="block")
     context.add_init_script(f"localStorage.setItem('apiKey', '{API_KEY}');")
     page = context.new_page()
     state = {"down": True}
