@@ -10,9 +10,9 @@ sheet, allocator, scenarios, PDT reconciliation, ...) is in `PROJECT_STATUS.md` 
 No feature phase is planned at the moment. A new one goes here, with its spec in
 `docs/superpowers/specs/`. What the docs and CI record as still open:
 
-- ☐ **Tests that CI does not run.** `.github/workflows/ci.yml` runs the unit tests and
-  the web client JS tests. It skips `tests/integration/`, the Playwright smoke test in
-  `tests/e2e/` (needs Chromium) and the MCP package's own suite (`cd mcp && pytest`).
+- ☑ **Tests that CI does not run.** `.github/workflows/ci.yml` now also runs
+  `tests/integration/`, the Playwright smoke test in `tests/e2e/` and the MCP
+  package's own suite, each outside the unit test job.
 - ☐ **Allocator limits** (`docs/features/allocator.md`, "Known limits"): an asset held
   in two portfolios is attributed to the larger one; Modelo 130 is a flat per-quarter
   estimate; traspasos are only shown when there is new money to deploy.

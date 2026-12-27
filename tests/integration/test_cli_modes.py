@@ -45,7 +45,7 @@ class EphemeralFastAPIServer:
         self.server_url = None
         self.api_key = None
 
-    def start(self, timeout: int = 10):
+    def start(self, timeout: int = 60):
         """Start the ephemeral server."""
         import socket
 
@@ -64,9 +64,9 @@ class EphemeralFastAPIServer:
         )
         self.process.start()
 
-        # Wait for server to be ready
+        # Wait for server to be ready, or for it to die
         start_time = time.time()
-        while time.time() - start_time < timeout:
+        while time.time() - start_time < timeout and self.process.is_alive():
             try:
                 response = httpx.get(f"{self.server_url}/health")
                 if response.status_code == 200:
@@ -75,7 +75,14 @@ class EphemeralFastAPIServer:
                 pass
             time.sleep(0.1)
 
-        raise RuntimeError(f"Server failed to start within {timeout} seconds")
+        exitcode = self.process.exitcode
+        self.stop()
+        reason = (
+            f"did not answer within {timeout} seconds"
+            if exitcode is None
+            else f"exited with code {exitcode} (see captured stderr)"
+        )
+        raise RuntimeError(f"Server {reason}")
 
     def stop(self):
         """Stop the ephemeral server."""
