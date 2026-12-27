@@ -66,7 +66,7 @@ def server_url(tmp_path_factory):
     )
     proc.start()
     url = f"http://127.0.0.1:{port}"
-    deadline = time.time() + 20
+    deadline = time.time() + 60  # a cold import alone can take 10s
     while time.time() < deadline:
         try:
             if httpx.get(f"{url}/health").status_code == 200:
@@ -90,6 +90,8 @@ def browser():
         try:
             b = p.chromium.launch(**kwargs)
         except Exception as e:
+            if os.environ.get("CI"):
+                raise  # CI installs Chromium: a skip would hide a broken job
             pytest.skip(f"Chromium unavailable: {e}")
         yield b
         b.close()

@@ -355,16 +355,23 @@ def server_config(ephemeral_server):
 ### GitHub Actions Workflow
 
 `.github/workflows/ci.yml` runs on pushes and pull requests to `main`, on
-Python 3.13 with `uv sync --frozen`, in three jobs:
+Python 3.13 (`uv sync --frozen` where the pfm dependencies are needed), with a
+read-only token, in five jobs:
 
 1. **lint** - `black --check .`, `ruff check portf_manager portf_server`,
    `flake8 portf_manager portf_server --max-line-length=88 --extend-ignore=E203,W503,E501`
 2. **test** - the unit suite:
-   `uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e -q`
-3. **test-js** - `node --test web_client/js/tests/` on Node 20
+   `uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e -q -n auto`
+3. **test-integration-e2e** - `playwright install --with-deps chromium`, then
+   `uv run pytest tests/integration tests/e2e -q`. The tests start the app
+   themselves on a temp database. With `CI` set, a Chromium that will not launch
+   fails the e2e test instead of skipping it.
+4. **test-mcp** - the MCP package's suite, run in `mcp/` with only that
+   package's dependencies and pytest:
+   `uv run --isolated --no-project --with-editable . --with pytest python -m pytest -q`
+5. **test-js** - `node --test web_client/js/tests/` on Node 20
 
-Integration and e2e tests are **not** run in CI (they need a spawned server
-and Chromium); run them locally before pushing. Docker images are built by
+Docker images are built by
 `.github/workflows/docker-build-push.yml` only on `v*` tags or manual dispatch
 (see `docs/DOCKER_CI_CD.md`).
 
@@ -384,6 +391,8 @@ uv run black --check .
 uv run ruff check portf_manager portf_server
 uv run flake8 portf_manager portf_server --max-line-length=88 --extend-ignore=E203,W503,E501
 uv run pytest tests/ --ignore=tests/integration --ignore=tests/e2e -q
+uv run pytest tests/integration tests/e2e -q
+(cd mcp && uv run --isolated --no-project --with-editable . --with pytest python -m pytest -q)
 make test-js
 ```
 
@@ -575,7 +584,7 @@ This comprehensive testing suite ensures high code quality, reliability, and mai
   starts the real app in a **spawned** (not forked — a fork inherits
   already-imported settings) process on a temp DB with `SERVER_API_KEY` seeded.
   The e2e smoke test mounts `web_client/`, stubs the CDN libraries, and fails on
-  any uncaught JS error or 5xx across every sidebar page. Needs Chromium; not in CI.
+  any uncaught JS error or 5xx across every sidebar page. Needs Chromium.
 - **Tests can't reach the network.** An autouse guard in `tests/conftest.py` fails
   any real HTTP call, even one the app swallows. Mock at the seam:
   `portf_manager.market._fetch_quote_live`, `currency_utils.is_gbx`,

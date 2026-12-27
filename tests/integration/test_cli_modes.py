@@ -45,7 +45,7 @@ class EphemeralFastAPIServer:
         self.server_url = None
         self.api_key = None
 
-    def start(self, timeout: int = 10):
+    def start(self, timeout: int = 60):
         """Start the ephemeral server."""
         import socket
 
