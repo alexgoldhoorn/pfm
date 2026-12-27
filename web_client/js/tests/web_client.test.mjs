@@ -10,7 +10,7 @@
 // Run:  node --test web_client/js/tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { loadAppIntoContext, FILES } from "./helpers.mjs";
@@ -21,6 +21,14 @@ test("index.html loads exactly the files the tests load, in the same order", () 
     const html = readFileSync(join(JS_DIR, "..", "index.html"), "utf8");
     const loaded = [...html.matchAll(/<script src="js\/(pfm_\w+\.js)\?v=/g)].map((m) => m[1]);
     assert.deepEqual(loaded, FILES);
+    // A pfm_*.js file that index.html doesn't load is dead in the browser.
+    const onDisk = readdirSync(JS_DIR).filter((f) => /^pfm_.*\.js$/.test(f));
+    assert.deepEqual(onDisk.sort(), [...loaded].sort());
+    // defer, async or a type would change when (or how) a script runs.
+    const tags = html.match(/<script\b[^>]*\bsrc="js\/[^>]*>/g);
+    for (const tag of tags) {
+        assert.doesNotMatch(tag, /\s(defer|async|type)\b/, tag);
+    }
 });
 
 test("split loads in one scope and defines functions from every file", () => {

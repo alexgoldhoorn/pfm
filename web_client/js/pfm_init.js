@@ -1,3 +1,6 @@
+// pfm_init.js — add forms, research, settings, the DOMContentLoaded bootstrap, startup.
+// Classic script sharing one global scope; load order is defined in index.html.
+
 // Initialisation
 // ---------------------------------------------------------------------------
 // Pure: the total a manual transaction books. Split: 0 (the ratio sits in

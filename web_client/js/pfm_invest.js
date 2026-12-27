@@ -1,3 +1,6 @@
+// pfm_invest.js — forecast, rebalancing, next euro, research scorecard, position caps.
+// Classic script sharing one global scope; load order is defined in index.html.
+
 // Forecast page
 // ---------------------------------------------------------------------------
 

@@ -1,3 +1,6 @@
+// pfm_chat.js — the Chat and Reports pages.
+// Classic script sharing one global scope; load order is defined in index.html.
+
 // Chat page
 // ---------------------------------------------------------------------------
 

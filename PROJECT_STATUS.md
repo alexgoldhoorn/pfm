@@ -7,7 +7,7 @@
 
 Last updated: 2026-12-27
 
-**Recent (2026-12-27):** **`pfm_features.js` is split into ten files by feature area** (`pfm_features`, `pfm_nav`, `pfm_chat`, `pfm_portfolios`, `pfm_invest`, `pfm_init`, `pfm_spending`, `pfm_budget`, `pfm_dashboard`, `pfm_palette`; contiguous ranges, no behaviour change). Load order and file contents: `web-client.md`.
+**Recent (2026-12-27):** **`pfm_features.js` is split into ten files by feature area** (`pfm_features`, `pfm_nav`, `pfm_chat`, `pfm_portfolios`, `pfm_invest`, `pfm_init`, `pfm_spending`, `pfm_budget`, `pfm_dashboard`, `pfm_palette`; contiguous ranges, no behaviour change). Load order and file contents: `web-client.md`. nginx now serves `index.html` with `no-cache`, so a cached old page can't load the old script list against the new files.
 
 **Recent (2026-12-19):** **Fund prices are stored under the day they are for.** The daily update stored every price under the fetch day; Yahoo publishes a mutual fund's value about two trading days late, so the funds' history and the total value ran behind. `fetch_latest_prices` now keeps each price's own day and `run_price_update` stores under it; a fund gets 3 extra days before its price counts as stale. One-off repair of the stored history: `scripts/redate_fund_prices.py`. Docs `prices-market.md`.
 

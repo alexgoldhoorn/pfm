@@ -1,3 +1,6 @@
+// pfm_portfolios.js — transaction edit/delete, portfolios, import/export, Sheets sync.
+// Classic script sharing one global scope; load order is defined in index.html.
+
 // Transaction edit / delete
 // ---------------------------------------------------------------------------
 

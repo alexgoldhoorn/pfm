@@ -1,3 +1,6 @@
+// pfm_nav.js — history and deep links, tab strips, navigation, share target, auth.
+// Classic script sharing one global scope; load order is defined in index.html.
+
 // ---------------------------------------------------------------------------
 // History and deep links: every page has an address (?page=<name>, plus
 // &tab=<pane id> for a Bootstrap tab), Back / Forward move between pages

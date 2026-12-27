@@ -1,3 +1,6 @@
+// pfm_spending.js — the Spending page.
+// Classic script sharing one global scope; load order is defined in index.html.
+
 // Spending Page
 // ---------------------------------------------------------------------------
 

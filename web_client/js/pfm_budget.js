@@ -1,3 +1,6 @@
+// pfm_budget.js — the Budget page, cost control and its forecast.
+// Classic script sharing one global scope; load order is defined in index.html.
+
 // ─────────────────────────────────────────────────────────────────────────
 // Budget page
 //

@@ -1,3 +1,6 @@
+// pfm_dashboard.js — net-worth history, month close, Dashboard layout and cards.
+// Classic script sharing one global scope; load order is defined in index.html.
+
 // ─────────────────────────────────────────────────────────────────────────
 // Cost control 3: net-worth history, recurring resolutions, month close.
 // Pure helpers first (window-exported, tested in tests/cost_control3.test.mjs),

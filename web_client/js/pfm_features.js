@@ -1,8 +1,7 @@
 // pfm_features.js — part of the portfolio_debug.js split.
-// Features: watchlist, goals, chat, portfolios, import/export, forecast, rebalance, research, settings — plus the DOMContentLoaded bootstrap (must stay last in load order).
-// Classic script (no build step): these files share one global scope
-// and MUST load in this order: pfm_core, pfm_pages, pfm_analytics,
-// pfm_features. See index.html.
+// Features: watchlist, goals, the Decisions page and action items.
+// Classic script (no build step): these files share one global scope;
+// the load order is defined in index.html.
 
 
 function setupWatchlistPage() {
@@ -1422,7 +1421,7 @@ function _aiEntryHtml(item) {
 function _aiRowHtml(item, isChild, grp) {
     // Research-linked items carry the specific symbol in context — pass it
     // through as data-symbol so the nav click handler (createNavigationManager
-    // in this file) can load it straight into the Workbench instead of
+    // in pfm_nav.js) can load it straight into the Workbench instead of
     // landing on a blank Research page.
     const sym = item.link_page === 'research' && item.context && item.context.symbol;
     const symAttr = sym ? ` data-symbol="${esc(sym)}"` : '';
