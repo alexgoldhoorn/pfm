@@ -224,6 +224,20 @@ ticked and its level changed before anything is saved; `spendingEssentialitySugg
 drops unknown names, invalid levels and categories outside Spend. The levels drive
 the chat's "what to cut first" answers (explained in the Spending help).
 
+## Shared login (OpenID Connect)
+
+Off unless `PORTF_OIDC_ISSUER`, `PORTF_OIDC_CLIENT_ID`,
+`PORTF_OIDC_CLIENT_SECRET` and `PORTF_PUBLIC_URL` (all https) are set; a half
+configuration makes the routes fail, never open. `GET /api/v1/auth/sso` tells
+the web client to show "Sign in with passkey" in the login modal (`#ssoBlock`,
+`showSharedLoginButton`). `/auth/sso/login` goes to the login server;
+`/auth/sso/callback` (register `<PORTF_PUBLIC_URL>/api/v1/auth/sso/callback`)
+checks the answer, sets a one-time HttpOnly ticket (60 s) and returns to
+`/?sso=done`; `finishSharedLogin` swaps the ticket for the shared API key with
+`POST /auth/sso/key`, so the key is never in an address. Whoever the login
+server lets in gets full access, like a valid password: restrict it there.
+Username and password, and the API key, work as before.
+
 ## Untrusted Markdown
 
 Model-written Markdown (chat answers, reports, the dashboard chat bubble) goes

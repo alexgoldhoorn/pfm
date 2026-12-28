@@ -4,11 +4,15 @@ Authentication Router for Portfolio Management API
 Handles user registration, login, logout, and user management.
 """
 
+import logging
 import os
 import time
 from collections import defaultdict, deque
+from functools import lru_cache
+from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.security import HTTPBearer
 from pydantic import BaseModel, Field
 
@@ -17,6 +21,13 @@ from portf_manager.database import Database
 
 from ..dependencies import get_database, get_auth_manager, get_current_user
 from ..settings import get_settings
+from ..shared_login import (
+    FLOW_SECONDS,
+    TICKET_SECONDS,
+    SharedLogin,
+    SharedLoginError,
+    from_settings,
+)
 from ..schemas.auth import (
     UserRegistrationRequest,
     UserLoginRequest,
@@ -28,6 +39,7 @@ from ..schemas.auth import (
 
 router = APIRouter()
 security = HTTPBearer()
+logger = logging.getLogger(__name__)
 
 # Brute-force slowdown for credential endpoints. In-process (per worker), keyed
 # by client IP + username: enough to throttle online guessing without external
@@ -84,6 +96,100 @@ async def login_for_api_key(
             detail="Server API key is not configured",
         )
     return LoginKeyResponse(api_key=api_key, username=login_data.username)
+
+
+# --- Shared login (OpenID Connect), see shared_login.py ---------------------
+_SSO_PATH = "/api/v1/auth/sso"
+_SSO_FLOW_COOKIE = "pfm_signin"
+_SSO_TICKET_COOKIE = "pfm_ticket"
+
+
+@lru_cache(maxsize=1)
+def get_shared_login() -> Optional[SharedLogin]:
+    """The configured shared login, or None when it is off."""
+    return from_settings(get_settings(), _SSO_PATH + "/callback")
+
+
+def _require_shared_login() -> SharedLogin:
+    login = get_shared_login()
+    if login is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "The shared login is off")
+    return login
+
+
+def _sso_cookie(response: Response, name: str, value: str, seconds: int) -> None:
+    response.set_cookie(
+        name,
+        value,
+        max_age=seconds,
+        path=_SSO_PATH,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+    )
+
+
+@router.get("/sso")
+def shared_login_state() -> dict:
+    """Whether the web client should offer the shared login."""
+    return {"enabled": get_shared_login() is not None}
+
+
+@router.get("/sso/login")
+def shared_login_start(
+    request: Request, login: SharedLogin = Depends(_require_shared_login)
+) -> Response:
+    """Send the browser to the login server."""
+    if request.headers.get("host", "").lower() != login.host:
+        # Opened on another address (the LAN one): the answer comes back to the
+        # public address, so the cookie has to be set there.
+        return RedirectResponse(f"https://{login.host}{_SSO_PATH}/login", 303)
+    try:
+        url, kept = login.start()
+    except SharedLoginError as exc:
+        logger.warning("Shared login not started: %s", exc)
+        return RedirectResponse("/?sso=failed", 303)
+    response = RedirectResponse(url, 303, {"cache-control": "no-store"})
+    _sso_cookie(response, _SSO_FLOW_COOKIE, kept, FLOW_SECONDS)
+    return response
+
+
+@router.get("/sso/callback")
+def shared_login_callback(
+    request: Request,
+    code: str = "",
+    state: str = "",
+    login: SharedLogin = Depends(_require_shared_login),
+) -> Response:
+    """Check the login server's answer and leave a one-time ticket for the key."""
+    try:
+        login.finish(code, state, request.cookies.get(_SSO_FLOW_COOKIE, ""))
+        response = RedirectResponse("/?sso=done", 303, {"cache-control": "no-store"})
+        _sso_cookie(response, _SSO_TICKET_COOKIE, login.new_ticket(), TICKET_SECONDS)
+    except SharedLoginError as exc:
+        logger.warning("Shared login refused: %s", exc)
+        response = RedirectResponse("/?sso=failed", 303, {"cache-control": "no-store"})
+    response.delete_cookie(_SSO_FLOW_COOKIE, path=_SSO_PATH)
+    return response
+
+
+@router.post("/sso/key")
+def shared_login_key(
+    request: Request, login: SharedLogin = Depends(_require_shared_login)
+) -> Response:
+    """Swap the one-time ticket for the API key, like ``/login-key`` does."""
+    if not login.use_ticket(request.cookies.get(_SSO_TICKET_COOKIE, "")):
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED, "That sign-in has expired. Try again."
+        )
+    api_key = os.getenv("SERVER_API_KEY")
+    if not api_key:
+        raise HTTPException(
+            status.HTTP_500_INTERNAL_SERVER_ERROR, "Server API key is not configured"
+        )
+    response = JSONResponse({"api_key": api_key}, headers={"cache-control": "no-store"})
+    response.delete_cookie(_SSO_TICKET_COOKIE, path=_SSO_PATH)
+    return response
 
 
 class ChangePasswordKeyRequest(BaseModel):

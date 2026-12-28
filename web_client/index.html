@@ -48,6 +48,14 @@
                     </h5>
                 </div>
                 <div class="modal-body">
+                    <!-- Shared login: shown when the server has one (setupSharedLogin) -->
+                    <div id="ssoBlock" class="d-grid mb-3" hidden>
+                        <a class="btn btn-primary" href="/api/v1/auth/sso/login">
+                            <i class="bi bi-fingerprint me-2"></i>Sign in with passkey
+                        </a>
+                        <div class="text-muted small text-center mt-3">or use</div>
+                    </div>
+                    <div id="ssoError" class="text-danger small mb-2" role="alert"></div>
                     <ul class="nav nav-pills nav-fill mb-3" role="tablist">
                         <li class="nav-item" role="presentation">
                             <button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tabPassword" type="button">Password</button>

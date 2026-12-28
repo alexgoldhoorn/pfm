@@ -3228,6 +3228,14 @@ function startupAuthAction(result) {
 }
 window.startupAuthAction = startupAuthAction;
 
+// Pure: how a shared login ended, from the page address: 'done', 'failed' or
+// null (this load is not the return of a sign-in).
+function sharedLoginOutcome(search) {
+    const m = /[?&]sso=(done|failed)(?:&|$)/.exec(search || '');
+    return m ? m[1] : null;
+}
+window.sharedLoginOutcome = sharedLoginOutcome;
+
 // Wait before automatic retry number `attempt` (0-based): 2 s, 5 s, 10 s,
 // 20 s, then every 30 s.
 function startupRetryDelay(attempt) {
@@ -3397,6 +3405,32 @@ function createAPIClient() {
             }
             // Remember username so the Settings → Change password form can prefill it
             try { localStorage.setItem('pfm_username', username); } catch (e) { /* ignore */ }
+            return (await resp.json()).api_key;
+        },
+
+        // Shared login: does the server offer one? Any trouble means no button.
+        sharedLoginEnabled: async function() {
+            try {
+                const resp = await fetch(this.baseURL + '/api/v1/auth/sso');
+                return resp.ok && (await resp.json()).enabled === true;
+            } catch (e) {
+                return false;
+            }
+        },
+
+        // After the login server sent the browser back (/?sso=done): swap the
+        // one-time HttpOnly ticket for the API key.
+        sharedLoginKey: async function() {
+            let resp;
+            try {
+                resp = await fetch(this.baseURL + '/api/v1/auth/sso/key', { method: 'POST' });
+            } catch (error) {
+                throw new Error('Cannot reach the server. Please check that the backend is running.');
+            }
+            if (!resp.ok) {
+                const err = await resp.json().catch(() => ({}));
+                throw pfmHttpError(resp, err.detail || 'Sign-in failed');
+            }
             return (await resp.json()).api_key;
         },
 

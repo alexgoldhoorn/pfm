@@ -1499,12 +1499,45 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     const existingKey = localStorage.getItem('apiKey');
-    if (existingKey) {
+    const sso = sharedLoginOutcome(window.location.search);
+    if (sso) {
+        finishSharedLogin(sso, existingKey);
+    } else if (existingKey) {
         pfmStartWithKey(existingKey);
     } else {
         window.authManager.showLoginModal();
     }
+    showSharedLoginButton();
 });
+
+// The "Sign in with passkey" button, only when the server has a shared login.
+async function showSharedLoginButton() {
+    const block = document.getElementById('ssoBlock');
+    if (block && await window.apiClient.sharedLoginEnabled()) block.hidden = false;
+}
+
+// Back from the login server. The address is cleaned first, so a reload does
+// not try the used-up ticket again. A key that was already stored still counts
+// when the sign-in did not work.
+async function finishSharedLogin(outcome, existingKey) {
+    window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+    let problem = 'The sign-in did not work. Try again or use the password.';
+    if (outcome === 'done') {
+        try {
+            pfmStartWithKey(await window.apiClient.sharedLoginKey());
+            return;
+        } catch (err) {
+            problem = err.message;
+        }
+    }
+    if (existingKey) {
+        pfmStartWithKey(existingKey);
+        return;
+    }
+    const el = document.getElementById('ssoError');
+    if (el) el.textContent = problem;
+    window.authManager.showLoginModal();
+}
 
 // ---------------------------------------------------------------------------
 // Startup with a stored key. While the key is checked the app shell shows

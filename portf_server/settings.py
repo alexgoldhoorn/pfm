@@ -63,6 +63,15 @@ class ServerSettings(BaseSettings):
         description="Allow self-service user registration (PORTF_ALLOW_REGISTRATION)",
     )
 
+    # Sign in with a shared OpenID Connect server next to the password
+    # (portf_server/shared_login.py). All four or none.
+    oidc_issuer: str = Field(default="", description="Login server, https")
+    oidc_client_id: str = Field(default="", description="Client id at that server")
+    oidc_client_secret: str = Field(default="", description="Client secret")
+    public_url: str = Field(
+        default="", description="Https address the browser uses for this app"
+    )
+
     # CORS settings
     cors_origins: List[str] = Field(
         default=[
