@@ -4629,6 +4629,31 @@ function createAPIClient() {
             if (!resp.ok) throw pfmHttpError(resp, (await resp.json().catch(() => ({}))).detail || 'Failed to update the period');
             return resp.json().catch(() => ({}));
         },
+        // Utilities page. A 409 carries {message, id} as its detail.
+        async _utilities(path, opts, what) {
+            const resp = await fetch(this.baseURL + '/api/v1/utilities' + path, Object.assign({}, opts, {
+                headers: Object.assign({ 'X-API-Key': this.apiKey }, (opts && opts.headers) || {}) }));
+            if (!resp.ok) {
+                const detail = (await resp.json().catch(() => ({}))).detail;
+                throw pfmHttpError(resp, (detail && detail.message) || detail || what);
+            }
+            return resp.json();
+        },
+        _utilitiesJson(method, path, body, what) {
+            return this._utilities(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, what);
+        },
+        async getUtilitySummary() { return this._utilities('/summary?months=24', {}, 'Failed to load the summary'); },
+        async getUtilityBills() { return this._utilities('/bills', {}, 'Failed to load the bills'); },
+        async parseUtilityBill(file) {
+            const body = new FormData();
+            body.append('file', file);
+            return this._utilities('/parse', { method: 'POST', body }, 'Failed to read the file');
+        },
+        async createUtilityBill(body) { return this._utilitiesJson('POST', '/bills', body, 'Failed to save the bill'); },
+        async updateUtilityBill(id, body) { return this._utilitiesJson('PUT', '/bills/' + id, body, 'Failed to save the bill'); },
+        async deleteUtilityBill(id) { return this._utilities('/bills/' + id, { method: 'DELETE' }, 'Failed to delete the bill'); },
+        async getUtilityCandidates(id) { return this._utilities('/bills/' + id + '/candidates', {}, 'Failed to look at the bank rows'); },
+        async linkUtilityBill(id, spendingId) { return this._utilitiesJson('PUT', '/bills/' + id + '/link', { spending_id: spendingId }, 'Failed to change the link'); },
         async deleteLoanRatePeriod(loanId, periodId) {
             const resp = await fetch(this.baseURL + '/api/v1/networth/loans/' + loanId + '/rate-periods/' + periodId, {
                 method: 'DELETE', headers: { 'X-API-Key': this.apiKey } });

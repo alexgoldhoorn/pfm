@@ -5,7 +5,9 @@
 > Data Import table) may lag the code — verify against `CLAUDE.md` and the
 > codebase before relying on them.
 
-Last updated: 2026-12-27
+Last updated: 2026-12-31
+
+**Recent (2026-12-31):** **Utilities page: electricity, gas and water from the bills.** Schema v51 `utility_bills`. Upload Som Energia PDFs (checked before saving, the PDF is not kept) or type any bill; the page shows cost, usage and cost per unit by month, the last 12 months against the 12 before, why the latest bill changed (usage, price, fixed costs, tax) and whether each bill's bank charge was found. A bill never adds to spending. Action Item for a bill without a charge; MCP `utilities`. New dependency `pypdf`. Docs `utilities.md`.
 
 **Recent (2026-12-27):** **`pfm_features.js` is split into ten files by feature area** (`pfm_features`, `pfm_nav`, `pfm_chat`, `pfm_portfolios`, `pfm_invest`, `pfm_init`, `pfm_spending`, `pfm_budget`, `pfm_dashboard`, `pfm_palette`; contiguous ranges, no behaviour change). Load order and file contents: `web-client.md`. nginx now serves `index.html` with `no-cache`, so a cached old page can't load the old script list against the new files.
 

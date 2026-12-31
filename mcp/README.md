@@ -105,6 +105,7 @@ Never print to stdout from a tool: stdout is the protocol channel.
 | `spending_review` | Monthly spending review in one call |
 | `month_close` | Month-end close: checklist per step, the month's figures, closed or stale |
 | `subscriptions` | Recurring charges by yearly cost with status (cancelled, paid elsewhere, came back) and totals |
+| `utilities` | Electricity, gas and water from the bills: cost, usage and cost per unit by month, last 12 months against the 12 before, why the latest bill changed, gaps and bills without a bank charge |
 | `networth` | Total net worth with accounts and balance sheet |
 | `loans` | Every loan: balance, rate, payment, end date, interest, paid to date with the rate history, equity/LTV and whether the bank charged the scheduled payment |
 | `loan_what_if` | A lump sum, extra monthly payments or a rate change on one loan: new end date, payment and interest (read-only) |

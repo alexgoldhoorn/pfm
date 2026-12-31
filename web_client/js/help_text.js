@@ -3,6 +3,8 @@
 
 // Short metric explanations for tooltips (data-bs-toggle="tooltip" title=...).
 window.METRIC_HELP = {
+  utCost12: "The 12 months up to the last one your bills cover in full. Each bill is spread evenly over its days, so a bill from mid-month to mid-month counts in both.",
+  utUnitCost: "The whole bill divided by what you used: tariff, fixed costs, taxes and extras. It goes up when you use less, because the fixed costs are spread over fewer units.",
   loanLtv: "Loan-to-value: the loan balance as a share of the value of your property assets on Net Worth. Lower is safer; the property value is only as fresh as its 'as of' date.",
   loanEquity: "Property value less the loan balance. Only as good as the property value you entered.",
   loanPaidToDate: "Principal and interest paid since the loan started, rebuilt from the rate history plus the schedule from the recorded balance. Only shown when the history makes it complete.",
@@ -207,6 +209,17 @@ window.PAGE_HELP = {
         <li><strong>Payments vs bank.</strong> The scheduled payment against the debits in a bank category (the one named like the loan, else <em>Mortgage</em>; type another to override). <em>Differs</em> means the bank charged another amount; two months in a row with the same difference usually means the rate was revised, so update the rate and balance on Net Worth. <em>Not charged</em> appears only when a statement reaches past the month; <em>Pending</em> means the statement does not cover the month yet.</li>
         <li><strong>What if I pay extra?</strong> A lump sum and/or an extra amount each month, used either to finish sooner (same payment) or to lower the payment (same end date). The optional investment comparison is a simple compound return before tax and costs. It is not advice. A <strong>rate change</strong> (a new rate, or a change in points, from a date) recalculates the payment over the payments that remain and shows the new payment and the interest difference; it is shown on its own, never combined with a repayment.</li>
         <li><strong>Detect from bank.</strong> On Net Worth, the loan form can fill itself from a recurring monthly debit in your bank rows (enter the principal and months to get the rate). Nothing is saved until you save the form.</li>
+      </ul>`
+  },
+  utilities: {
+    title: "Utilities",
+    body: `
+      <p>Electricity, gas and water from the bills themselves: what you used, what a unit really costs, and why a bill went up or down. The payments stay on Spending; a bill only explains them and is never counted twice.</p>
+      <ul>
+        <li><strong>Adding bills.</strong> Upload one or more Som Energia PDFs: each is shown for checking before it is saved, and a figure that does not add up is left empty with the reason. Other bills are typed: supplier, period, usage and total are enough. The PDF itself is not kept.</li>
+        <li><strong>By month.</strong> A bill is spread evenly over its days. A lighter bar is a month your bills do not cover in full; it is left out of the 12-month totals. Bills longer than 45 days give an estimate per month, not a reading.</li>
+        <li><strong>Why it changed.</strong> The difference with another bill, split into usage, price (the tariff), fixed costs, tax and other; the parts add up to the total change. Moving usage to a cheaper hour counts as usage. It needs the cost parts of both bills.</li>
+        <li><strong>Bank charge.</strong> A bill is linked by itself when exactly one bank row has the amount around the due date and names the supplier. <em>Waiting for bank data</em> means your statements do not reach that far yet. <em>No charge found</em> means they do and it is not there; after a week it also shows in Action Items. When the bank uses another name, link one bill by hand and the next ones follow.</li>
       </ul>`
   },
   decisions: {
@@ -542,7 +555,7 @@ window.PAGE_HELP = {
         <li><strong>Ctrl K</strong> (<strong>⌘K</strong> on a Mac), <kbd>/</kbd>, or <strong>Search</strong> at the top of the sidebar (the magnifier on a phone) opens the <strong>command palette</strong>. Type part of a page, action or asset name: a word start, the initials (<em>nw</em> for Net Worth) or a few letters in order all match. <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Enter</kbd> opens, <kbd>Esc</kbd> closes. With an empty search the items you used last come first.</li>
         <li>Choosing an <strong>asset</strong> opens it in the Research workbench. <strong>Ask AI</strong> (at the bottom when you typed three letters or more) starts a new chat thread with what you typed as the question.</li>
         <li>Actions: refresh this page, refresh prices, new transaction, add asset, settings, privacy blur, dark mode, this list.</li>
-        <li><kbd>G</kbd> then a letter goes to a page: <kbd>D</kbd> Dashboard, <kbd>A</kbd> Action Items, <kbd>S</kbd> Spending, <kbd>T</kbd> Transactions, <kbd>I</kbd> Assets, <kbd>K</kbd> Brokers, <kbd>Y</kbd> Analytics, <kbd>R</kbd> Research, <kbd>J</kbd> Decisions, <kbd>E</kbd> Reports, <kbd>V</kbd> Watchlist, <kbd>B</kbd> Budget, <kbd>O</kbd> Goals, <kbd>W</kbd> Wealth Simulator, <kbd>N</kbd> Net Worth, <kbd>L</kbd> Loans &amp; Mortgage, <kbd>C</kbd> AI Chat, <kbd>M</kbd> Import / Export, <kbd>X</kbd> Diagnostics, <kbd>H</kbd> Help &amp; Guide.</li>
+        <li><kbd>G</kbd> then a letter goes to a page: <kbd>D</kbd> Dashboard, <kbd>A</kbd> Action Items, <kbd>S</kbd> Spending, <kbd>T</kbd> Transactions, <kbd>I</kbd> Assets, <kbd>K</kbd> Brokers, <kbd>Y</kbd> Analytics, <kbd>R</kbd> Research, <kbd>J</kbd> Decisions, <kbd>E</kbd> Reports, <kbd>V</kbd> Watchlist, <kbd>B</kbd> Budget, <kbd>U</kbd> Utilities, <kbd>O</kbd> Goals, <kbd>W</kbd> Wealth Simulator, <kbd>N</kbd> Net Worth, <kbd>L</kbd> Loans &amp; Mortgage, <kbd>C</kbd> AI Chat, <kbd>M</kbd> Import / Export, <kbd>X</kbd> Diagnostics, <kbd>H</kbd> Help &amp; Guide.</li>
         <li><kbd>R</kbd> refreshes the current page's data; <kbd>.</kbd> turns the privacy blur on or off.</li>
       </ul>
       <p class="text-muted small mb-0">Single keys only work when you are not typing in a field and no dialog is open, so they never get in the way of typing. Browser shortcuts are left alone.</p>`

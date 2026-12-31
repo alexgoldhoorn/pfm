@@ -24,6 +24,7 @@ const PFM_PAGES = [
     { page: 'reports', title: 'Reports', group: 'Insights', icon: 'bi-file-earmark-text', go: 'e' },
     { page: 'watchlist', title: 'Watchlist', group: 'Insights', icon: 'bi-eye', go: 'v' },
     { page: 'budget', title: 'Budget', group: 'Planning', icon: 'bi-clipboard-data', go: 'b' },
+    { page: 'utilities', title: 'Utilities', group: 'Planning', icon: 'bi-lightning-charge', go: 'u', keywords: 'electricity gas water bills kwh' },
     { page: 'goals', title: 'Goals', group: 'Planning', icon: 'bi-bullseye', go: 'o' },
     { page: 'forecast', title: 'Wealth Simulator', group: 'Planning', icon: 'bi-graph-up-arrow', go: 'w', keywords: 'forecast projection' },
     { page: 'networth', title: 'Net Worth', group: 'Planning', icon: 'bi-piggy-bank', go: 'n', keywords: 'balance sheet' },

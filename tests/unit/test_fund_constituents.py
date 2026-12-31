@@ -82,7 +82,7 @@ def portfolio(db):
 
 class TestSchema:
     def test_fresh_database_has_the_table(self, db):
-        assert DATABASE_VERSION == 50
+        assert DATABASE_VERSION == 51
         assert db.list_fund_constituents() == []
 
     def test_migration_from_v49_adds_it(self, tmp_path):
@@ -101,7 +101,7 @@ class TestSchema:
             version = conn.execute(
                 "SELECT MAX(version) FROM database_version"
             ).fetchone()[0]
-        assert version == 50
+        assert version == 51
 
     def test_replace_swaps_one_funds_list(self, db, portfolio):
         db.replace_fund_constituents(portfolio["fund"], _rows(3), "2026-06-01")

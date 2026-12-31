@@ -5,7 +5,7 @@
 > **Visual system:** colour tokens, typography, components, states, accessibility and the bans are in [`DESIGN.md`](../../DESIGN.md) (repo root); this file covers wiring and behaviour.
 
 ## Web Client (`web_client/`)
-Single `index.html` + classic JS files (no build step), **must load in order**: `help_text.js` → `pfm_core.js` → `pfm_pages.js` → `pfm_analytics.js` → `pfm_features.js` → `pfm_nav.js` → `pfm_chat.js` → `pfm_portfolios.js` → `pfm_invest.js` → `pfm_init.js` → `pfm_spending.js` → `pfm_budget.js` → `pfm_dashboard.js` → `pfm_palette.js`. They share one global scope. A function declaration is hoisted within its own file only, so code that runs while a file loads can't use anything declared in a later one (`js/tests/helpers.mjs` loads file by file, so it catches this on the paths its stub DOM reaches; the Playwright smoke test covers the rest of what its pages exercise. Its `FEATURE_FILES` list and `index.html` must match).
+Single `index.html` + classic JS files (no build step), **must load in order**: `help_text.js` → `pfm_core.js` → `pfm_pages.js` → `pfm_analytics.js` → `pfm_features.js` → `pfm_nav.js` → `pfm_chat.js` → `pfm_portfolios.js` → `pfm_invest.js` → `pfm_init.js` → `pfm_spending.js` → `pfm_budget.js` → `pfm_utilities.js` → `pfm_dashboard.js` → `pfm_palette.js`. They share one global scope. A function declaration is hoisted within its own file only, so code that runs while a file loads can't use anything declared in a later one (`js/tests/helpers.mjs` loads file by file, so it catches this on the paths its stub DOM reaches; the Playwright smoke test covers the rest of what its pages exercise. Its `FEATURE_FILES` list and `index.html` must match).
 
 - `pfm_core.js`: prefs, `Fmt`, `esc`, `AssetSearch`, API + modal managers (`createAPIClient`, `createModalManager`), shared chart helpers, `notify`/`confirmDialog`, `openChatWithContext()`, Diagnostics page (`loadDiagnosticsPage`)
 - `pfm_pages.js`: page manager (`createPageManager`: dashboard, transactions, assets — positions + catalogue merged, see below), help/resources
@@ -18,6 +18,7 @@ Single `index.html` + classic JS files (no build step), **must load in order**: 
 - `pfm_init.js`: add transaction/cash forms, portfolio health, Research page, settings, `DOMContentLoaded` bootstrap, startup with a stored key
 - `pfm_spending.js`: Spending page
 - `pfm_budget.js`: Budget page, cost control (comparison, forecast tab, planned items)
+- `pfm_utilities.js`: Utilities page (bills, monthly chart, why a bill changed)
 - `pfm_dashboard.js`: net-worth history, month close, Dashboard layout and cards
 - `pfm_palette.js`: command palette and keyboard shortcuts
 
@@ -1732,7 +1733,7 @@ order**, sharing one global scope: `help_text.js` → `pfm_core.js` (prefs, `Fmt
 `esc`, API/modal managers, shared chart helpers, `notify`/`confirmDialog`) →
 `pfm_pages.js` (page manager: dashboard, transactions, assets, help) →
 `pfm_analytics.js` (charts, net worth) → the files split from the former single
-`pfm_features.js`: `pfm_features.js` → `pfm_nav.js` → `pfm_chat.js` → `pfm_portfolios.js` → `pfm_invest.js` → `pfm_init.js` → `pfm_spending.js` → `pfm_budget.js` → `pfm_dashboard.js` → `pfm_palette.js`
+`pfm_features.js`: `pfm_features.js` → `pfm_nav.js` → `pfm_chat.js` → `pfm_portfolios.js` → `pfm_invest.js` → `pfm_init.js` → `pfm_spending.js` → `pfm_budget.js` → `pfm_utilities.js` → `pfm_dashboard.js` → `pfm_palette.js`
 (what each holds: the top of this page).
 Full reference (dashboard layout, chart helpers, page-by-page wiring):
 `docs/features/web-client.md`.

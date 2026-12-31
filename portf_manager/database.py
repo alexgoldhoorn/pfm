@@ -20,7 +20,7 @@ from pathlib import Path
 from portf_manager.services.merchant import fold_for_search, normalize_merchant
 
 # Database version for migration tracking
-DATABASE_VERSION = 50
+DATABASE_VERSION = 51
 
 # ``prices.source`` of a close the snapshot backfill took from Yahoo's history,
 # as opposed to one the daily price update fetched on its day.
@@ -1194,6 +1194,9 @@ class Database:
             "ON fund_constituents(asset_id)"
         )
 
+        # One row per electricity, gas or water bill (v51). See _migrate_to_v51.
+        self._create_utility_bills_table(conn)
+
         # Persistent application log: warnings/errors from pfm code and every
         # LLM call. See _migrate_to_v31 and portf_manager/event_log.py.
         conn.execute(
@@ -1334,6 +1337,8 @@ class Database:
             self._migrate_to_v49(conn)
         if current_version < 50:
             self._migrate_to_v50(conn)
+        if current_version < 51:
+            self._migrate_to_v51(conn)
 
         self._set_database_version(conn, DATABASE_VERSION)
 
@@ -2541,6 +2546,76 @@ class Database:
         )
         conn.commit()
 
+    @staticmethod
+    def _create_utility_bills_table(conn: sqlite3.Connection) -> None:
+        """Create ``utility_bills``: usage and cost parts of one utility bill.
+
+        The bank row (``spending_id``) stays the only source of the money
+        spent: a bill never creates or changes a spending amount. Dates are
+        ISO text and the period is inclusive at both ends. ``variable_eur``,
+        ``fixed_eur``, ``tax_eur`` and ``other_eur`` are filled together or not
+        at all. ``link_source`` ``rejected`` = the user removed the link, so it
+        is never made again automatically.
+        """
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS utility_bills (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind          TEXT NOT NULL
+                                  CHECK (kind IN ('electricity', 'gas', 'water')),
+                supplier      TEXT NOT NULL,
+                invoice_ref   TEXT,
+                issued_on     TEXT,
+                due_on        TEXT,
+                period_start  TEXT NOT NULL,
+                period_end    TEXT NOT NULL,
+                usage         REAL NOT NULL,
+                unit          TEXT NOT NULL CHECK (unit IN ('kWh', 'm3')),
+                usage_lines   TEXT,
+                variable_eur  REAL,
+                fixed_eur     REAL,
+                tax_eur       REAL,
+                other_eur     REAL,
+                total_eur     REAL NOT NULL,
+                spending_id   INTEGER
+                                  REFERENCES spending_transactions(id)
+                                  ON DELETE SET NULL,
+                link_source   TEXT
+                                  CHECK (link_source IN
+                                         ('auto', 'manual', 'rejected')),
+                source        TEXT NOT NULL DEFAULT 'manual'
+                                  CHECK (source IN ('pdf', 'manual')),
+                notes         TEXT,
+                created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                CHECK (period_end >= period_start)
+            )
+            """
+        )
+        # A bill is known by its invoice number, or by its period without one.
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_utility_bills_ref "
+            "ON utility_bills(kind, supplier COLLATE NOCASE, invoice_ref) "
+            "WHERE invoice_ref IS NOT NULL"
+        )
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_utility_bills_period "
+            "ON utility_bills(kind, supplier COLLATE NOCASE, period_start, "
+            "period_end) WHERE invoice_ref IS NULL"
+        )
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_utility_bills_spending "
+            "ON utility_bills(spending_id) WHERE spending_id IS NOT NULL"
+        )
+
+    def _migrate_to_v51(self, conn: sqlite3.Connection) -> None:
+        """Migrate from v50 to v51: utility bills.
+
+        Adds ``utility_bills``. A new table only, so a rerun is harmless.
+        """
+        self._create_utility_bills_table(conn)
+        conn.commit()
+
     def _migrate_to_v50(self, conn: sqlite3.Connection) -> None:
         """Migrate from v49 to v50: fund constituents.
 
@@ -3700,6 +3775,143 @@ class Database:
         """Delete a planned item; True when a row was removed."""
         with self.get_connection() as conn:
             cur = conn.execute("DELETE FROM planned_items WHERE id = ?", (item_id,))
+            conn.commit()
+            return cur.rowcount > 0
+
+    # ── Utility bills (electricity, gas, water; v51) ────────────────────────
+
+    _UTILITY_BILL_FIELDS = (
+        "kind",
+        "supplier",
+        "invoice_ref",
+        "issued_on",
+        "due_on",
+        "period_start",
+        "period_end",
+        "usage",
+        "unit",
+        "usage_lines",
+        "variable_eur",
+        "fixed_eur",
+        "tax_eur",
+        "other_eur",
+        "total_eur",
+        "source",
+        "notes",
+    )
+    _UTILITY_BILL_NULLABLE = {
+        "invoice_ref",
+        "issued_on",
+        "due_on",
+        "usage_lines",
+        "variable_eur",
+        "fixed_eur",
+        "tax_eur",
+        "other_eur",
+        "notes",
+    }
+
+    def create_utility_bill(self, **fields) -> int:
+        """Store a bill and return its id (``usage_lines`` as a list)."""
+        values = {k: fields[k] for k in self._UTILITY_BILL_FIELDS if k in fields}
+        lines = values.get("usage_lines")
+        values["usage_lines"] = json.dumps(lines) if lines else None
+        cols = ", ".join(values)
+        marks = ", ".join("?" for _ in values)
+        with self.get_connection() as conn:
+            cur = conn.execute(
+                f"INSERT INTO utility_bills ({cols}) VALUES ({marks})",
+                tuple(values.values()),
+            )
+            conn.commit()
+            return cur.lastrowid
+
+    def get_utility_bill(self, bill_id: int) -> Optional[Dict]:
+        """One bill, or None."""
+        with self.get_connection() as conn:
+            row = conn.execute(
+                "SELECT * FROM utility_bills WHERE id = ?", (bill_id,)
+            ).fetchone()
+            return self._decode_json_columns(row, ("usage_lines",)) if row else None
+
+    def list_utility_bills(self, kind: Optional[str] = None) -> List[Dict]:
+        """Bills by period, oldest first, with the linked bank row's figures.
+
+        ``linked_date``, ``linked_portfolio_id``, ``linked_merchant`` and
+        ``linked_account`` are None for a bill without a bank row.
+        """
+        sql = (
+            "SELECT b.*, s.date AS linked_date, "
+            "s.portfolio_id AS linked_portfolio_id, "
+            "s.merchant AS linked_merchant, p.name AS linked_account "
+            "FROM utility_bills b "
+            "LEFT JOIN spending_transactions s ON s.id = b.spending_id "
+            "LEFT JOIN portfolios p ON p.id = s.portfolio_id"
+        )
+        params: tuple = ()
+        if kind is not None:
+            sql += " WHERE b.kind = ?"
+            params = (kind,)
+        sql += " ORDER BY b.period_start, b.period_end, b.id"
+        with self.get_connection() as conn:
+            rows = conn.execute(sql, params).fetchall()
+            return [self._decode_json_columns(r, ("usage_lines",)) for r in rows]
+
+    def find_duplicate_utility_bill(
+        self,
+        kind: str,
+        supplier: str,
+        invoice_ref: Optional[str],
+        period_start: str,
+        period_end: str,
+        exclude_id: Optional[int] = None,
+    ) -> Optional[int]:
+        """Id of the stored bill with the same number, or period without one."""
+        sql = (
+            "SELECT id FROM utility_bills WHERE kind = ? "
+            "AND supplier = ? COLLATE NOCASE AND id != ? AND "
+        )
+        params: tuple = (kind, supplier, exclude_id or 0)
+        if invoice_ref:
+            sql += "invoice_ref = ?"
+            params += (invoice_ref,)
+        else:
+            sql += "invoice_ref IS NULL AND period_start = ? AND period_end = ?"
+            params += (period_start, period_end)
+        with self.get_connection() as conn:
+            row = conn.execute(sql, params).fetchone()
+            return row["id"] if row else None
+
+    def update_utility_bill(self, bill_id: int, **fields) -> bool:
+        """Update bill columns; ``None`` clears the optional ones."""
+        if "usage_lines" in fields:
+            lines = fields["usage_lines"]
+            fields["usage_lines"] = json.dumps(lines) if lines else None
+        return self._update_row(
+            "utility_bills",
+            bill_id,
+            set(self._UTILITY_BILL_FIELDS),
+            fields,
+            nullable=self._UTILITY_BILL_NULLABLE,
+        )
+
+    def set_utility_bill_link(
+        self, bill_id: int, spending_id: Optional[int], link_source: Optional[str]
+    ) -> bool:
+        """Point a bill at its bank row, or clear the link."""
+        with self.get_connection() as conn:
+            cur = conn.execute(
+                "UPDATE utility_bills SET spending_id = ?, link_source = ?, "
+                "updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (spending_id, link_source, bill_id),
+            )
+            conn.commit()
+            return cur.rowcount > 0
+
+    def delete_utility_bill(self, bill_id: int) -> bool:
+        """Delete a bill; True when a row was removed."""
+        with self.get_connection() as conn:
+            cur = conn.execute("DELETE FROM utility_bills WHERE id = ?", (bill_id,))
             conn.commit()
             return cur.rowcount > 0
 

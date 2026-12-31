@@ -214,7 +214,7 @@ function createNavigationManager() {
                 networth: 'Net Worth', diagnostics: 'Diagnostics',
                 actionitems: 'Action Items', spending: 'Spending',
                 budget: 'Budget', decisions: 'Decisions', reports: 'Reports',
-                loans: 'Loans & Mortgage',
+                loans: 'Loans & Mortgage', utilities: 'Utilities',
             };
             const titleEl = document.getElementById('mobilePageTitle');
             if (titleEl) titleEl.textContent = PAGE_TITLES[pageName] || pageName;
@@ -252,6 +252,7 @@ function createNavigationManager() {
                 case 'actionitems':  if (window.loadActionItemsPage) window.loadActionItemsPage(); break;
                 case 'spending':     if (window.loadSpendingPage) window.loadSpendingPage(); break;
                 case 'budget':       if (window.loadBudgetPage) window.loadBudgetPage(); break;
+                case 'utilities':    if (window.loadUtilitiesPage) window.loadUtilitiesPage(); break;
                 case 'reports':      if (window.loadReportsPage) window.loadReportsPage(); break;
             }
         },

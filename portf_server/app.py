@@ -43,6 +43,7 @@ from .routers import (
     exports,
     bookings,
     spending,
+    utilities,
     budgets,
     sync,
     rebalance,
@@ -378,6 +379,13 @@ app.include_router(
     spending.router,
     prefix="/api/v1/spending",
     tags=["Spending"],
+    dependencies=_PROTECTED,
+)
+
+app.include_router(
+    utilities.router,
+    prefix="/api/v1/utilities",
+    tags=["Utilities"],
     dependencies=_PROTECTED,
 )
 

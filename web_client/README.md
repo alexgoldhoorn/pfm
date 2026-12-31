@@ -47,6 +47,7 @@ web_client/
 │   ├── pfm_init.js     # Add forms, research, settings, DOMContentLoaded bootstrap
 │   ├── pfm_spending.js # Spending
 │   ├── pfm_budget.js   # Budget and cost control
+│   ├── pfm_utilities.js # Utilities: electricity, gas, water bills
 │   ├── pfm_dashboard.js # Dashboard cards and layout, month close
 │   ├── pfm_palette.js  # Command palette and keyboard shortcuts
 │   └── tests/          # Node built-in test runner (`make test-js`), DOM-free

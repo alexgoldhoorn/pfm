@@ -4,7 +4,7 @@
 
 SQLite by default (`portfolio.db`), PostgreSQL via `DATABASE_URL` env var. Use `portf_manager/database.py` for SQLite, `database_factory.py` for auto-detection.
 
-**Current schema version: 50.** Migrations run automatically on startup.
+**Current schema version: 51.** Migrations run automatically on startup.
 
 **Pre-migration backup.** When `Database()` finds an older schema it first copies
 the file with the SQLite backup API to `$PFM_MIGRATION_BACKUP_DIR` as
@@ -80,3 +80,4 @@ All transaction SELECT queries use `COALESCE(t.currency, a.currency) AS currency
 
 `bookings` table: `id, portfolio_id, date, action (Deposit|Withdrawal), amount, currency`
 - v50: `fund_constituents` (id, asset_id FK cascade, isin nullable, name, kind, weight_pct [percent of the fund], as_of, source default `pdt-xray`; index on asset_id). Per fund the largest holdings, replaced as a whole by `db.replace_fund_constituents(asset_id, rows, as_of)`; read with `db.list_fund_constituents(asset_id=None)`. A new table only. See `docs/features/analytics.md`, "Fund constituents".
+- v51: `utility_bills` (kind electricity/gas/water, supplier, invoice_ref, issued_on, due_on, period_start/end, usage, unit, usage_lines JSON, variable/fixed/tax/other/total_eur, spending_id FK `ON DELETE SET NULL`, link_source auto/manual/rejected, source pdf/manual, notes). Unique by invoice number, by period when there is none, and one bill per bank row. A new table only. See `docs/features/utilities.md`.

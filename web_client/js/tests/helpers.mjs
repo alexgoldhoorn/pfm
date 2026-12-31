@@ -16,6 +16,7 @@ export const FEATURE_FILES = [
     "pfm_init.js",
     "pfm_spending.js",
     "pfm_budget.js",
+    "pfm_utilities.js",
     "pfm_dashboard.js",
     "pfm_palette.js",
 ];

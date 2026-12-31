@@ -165,7 +165,7 @@ test("every deferredDeleteRow caller names its kind and key, and that kind's ren
             || (kind === "transaction" || kind === "booking") && /isPendingDelete\(r\.isBooking \? 'booking' : 'transaction', r\.id\)/.test(all);
         assert.ok(filtered, `the renderer of ${kind} does not skip pending rows`);
     }
-    assert.equal(kinds.size, 16);
+    assert.equal(kinds.size, 17);
 });
 
 // ── Task 4: Undo labels ───────────────────────────────────────────────────

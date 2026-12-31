@@ -1179,3 +1179,65 @@ def subscriptions() -> str:
         f"Saved a year by cancellations: {_eur(data.get('cancelled_annual_eur'))}"
     )
     return "\n".join(lines)
+
+
+def _utility_period_text(label: str, block: Optional[dict], unit: str) -> str:
+    """One line for a 12-month total; says so when it cannot be given."""
+    if not block:
+        return f"  {label}: n/a (needs 12 complete months)"
+    return (
+        f"  {label} ({block['from']} to {block['to']}): {_eur(block['total_eur'])}, "
+        f"{block['usage']:,.0f} {unit}, "
+        f"{_na(block['unit_cost'], lambda v: f'{v:.4f} EUR')} per {unit}"
+    )
+
+
+@tool
+def utilities(months: int = 12) -> str:
+    """
+    Household utilities from the bills themselves (electricity, gas, water):
+    cost, usage and all-in cost per unit by month, the last 12 months against
+    the 12 before, why the latest bill changed (usage, price, fixed costs,
+    tax), days no bill covers and bills without a bank charge. Bills are spread
+    evenly by day over months, so a month is an estimate when marked. The bank
+    charges themselves are in spending_transactions; never add the two up.
+
+    Args:
+        months: how many of the latest months to list (1 to 120).
+    """
+    months = max(1, min(int(months), 120))
+    try:
+        data = client._get("/api/v1/utilities/summary", {"months": months})
+    except Exception as e:
+        return f"Error fetching utilities: {e}"
+
+    kinds = data.get("utilities") or []
+    if not kinds:
+        return "No utility bills saved."
+    lines = []
+    for k in kinds:
+        unit = k["unit"]
+        lines.append(f"{k['kind'].upper()} ({k['bills']} bills):")
+        lines.append(_utility_period_text("Last 12 months", k.get("last_12"), unit))
+        lines.append(_utility_period_text("12 before", k.get("previous_12"), unit))
+        for change in (k.get("changes") or {}).values():
+            if change:
+                lines.append(f"  Latest bill: {change['sentence']}")
+        lines.append("  By month:")
+        for m in k.get("months") or []:
+            notes = []
+            if not m["complete"]:
+                notes.append("not fully covered by bills")
+            if m["estimated"]:
+                notes.append("estimated from a longer bill")
+            note = f" ({', '.join(notes)})" if notes else ""
+            unit_cost = _na(m["unit_cost"], lambda v: f"{v:.4f}")
+            lines.append(
+                f"    {m['month']}: {_eur(m['total_eur'])}, "
+                f"{m['usage']:,.0f} {unit}, {unit_cost} per {unit}{note}"
+            )
+        for gap in k.get("gaps") or []:
+            lines.append(f"  No bill covers {gap['from']} to {gap['to']}.")
+        if k.get("not_found"):
+            lines.append(f"  Bills without a bank charge: {k['not_found']}")
+    return "\n".join(lines)

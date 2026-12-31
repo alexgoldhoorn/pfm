@@ -43,6 +43,7 @@ from portf_manager.services.transfer_linking import (
 from portf_manager.services.budget import build_children_index, subtree_names
 from portf_manager.services.merchant import normalize_merchant
 from portf_manager.services.recurring import load_recurring
+from portf_manager.services.utilities import link_bills_quietly
 from portf_manager.services import (
     cashflow_forecast,
     month_close,
@@ -635,6 +636,8 @@ def _save_rows(
                 logger.warning(f"Transfer settling failed after import: {e}")
         else:
             transfers_linked = settle_transfers(db, saved_ids)["linked"]
+        # After the transfers: a transfer is never a utility's charge.
+        link_bills_quietly(db)
     if batch is not None:
         # The overwritten rows' state after the overwrite and settling, so an
         # undo can tell a later hand edit from the import's own change.
