@@ -160,9 +160,19 @@ class TestPeriodReturn:
         assert period_start_date("1y", ref) == date(2025, 6, 15)
         assert period_start_date("all", ref) is None
 
-    def test_period_return(self):
+    def test_period_return(self, monkeypatch):
+        from datetime import date
+
+        from portf_manager.services import analytics_service
         from portf_manager.services.analytics_service import period_return
 
+        class FixedDate(date):
+            @classmethod
+            def today(cls):
+                return date(2026, 6, 1)
+
+        # The snapshots are from 2026, so "ytd" must mean 2026 in any year.
+        monkeypatch.setattr(analytics_service, "date", FixedDate)
         snaps = [
             {"snapshot_date": "2026-01-01", "total_value_eur": 100000},
             {"snapshot_date": "2026-06-01", "total_value_eur": 130000},

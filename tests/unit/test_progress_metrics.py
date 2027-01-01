@@ -227,8 +227,9 @@ class TestProgressEndpoint:
         d = r.json()
         assert d["contributions"]["net_contributions_eur"] == 1000.0
         assert d["contributions"]["growth_eur"] == 200.0
-        assert [y["year"] for y in d["calendar_years"]] == sorted(
-            {start.year, today.year}
+        # 400 days touch three calendar years when the test runs early in a year.
+        assert [y["year"] for y in d["calendar_years"]] == list(
+            range(start.year, today.year + 1)
         )
         assert all(y["inflation_pct"] is not None for y in d["calendar_years"])
         # A partial first year is deflated over its own months, not 12.

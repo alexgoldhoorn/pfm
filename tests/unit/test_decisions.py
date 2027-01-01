@@ -11,6 +11,7 @@ from portf_manager.services.action_items import (
     check_decision_reviews,
     checks_for_tests,
 )
+from portf_server import chat_tools
 from portf_server.chat_tools import execute_tool
 
 TODAY = date.today()
@@ -240,10 +241,20 @@ class TestDecisionChatTools:
 
 
 class TestAttributionChatTool:
-    def test_ytd_attribution_shape(self, test_database):
+    def test_ytd_attribution_shape(self, test_database, monkeypatch):
+        # On 1 January the opening and the latest price fall on the same day.
+        day = date(2026, 6, 15)
+
+        class FixedDate(date):
+            @classmethod
+            def today(cls):
+                return day
+
+        monkeypatch.setattr(chat_tools, "date", FixedDate)
         pid = test_database.get_or_create_portfolio("Broker", base_currency="EUR")
-        aid = _asset_with_price(test_database, price=120.0)
-        last_year = date(TODAY.year - 1, 12, 1)
+        aid = test_database.create_asset("EXM", "Example Corp", "stock", currency="EUR")
+        test_database.create_price(aid, 120.0, day.isoformat())
+        last_year = date(day.year - 1, 12, 1)
         test_database.create_transaction(
             asset_id=aid,
             transaction_type="buy",
@@ -254,11 +265,11 @@ class TestAttributionChatTool:
             portfolio_id=pid,
             currency="EUR",
         )
-        test_database.create_price(aid, 100.0, date(TODAY.year, 1, 1).isoformat())
+        test_database.create_price(aid, 100.0, date(day.year, 1, 1).isoformat())
         out = json.loads(
             execute_tool("get_return_attribution", {"period": "ytd"}, test_database)
         )
-        assert out["period"]["start"] == f"{TODAY.year}-01-01"
+        assert out["period"]["start"] == "2026-01-01"
         assert out["totals"]["gain_eur"] == 200.0
         assert out["top_contributors"][0]["symbol"] == "EXM"
         assert out["top_detractors"] == []
